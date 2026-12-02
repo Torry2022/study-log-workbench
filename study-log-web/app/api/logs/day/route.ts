@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { getDay, saveDay, deleteDay, LogWriteInputError, LogConflictError } from "@/lib/log-store";
 import { logReadResponse } from "@/lib/log-read-response";
 import { InvalidDayContentError } from "@/lib/day-content";
@@ -8,16 +8,12 @@ import type { SaveDayInput, DeleteDayInput } from "@/lib/types";
 
 export const runtime = "nodejs";
 
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   const date = request.nextUrl.searchParams.get("date") || "";
   return logReadResponse("/api/logs/day", async () => ({ day: await getDay(date) }), 400);
-}
+});
 
-export async function PUT(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const PUT = workspaceRoute(async (request: NextRequest) => {
   const headers = { "Cache-Control": "no-store" };
   let body: SaveDayInput;
   try { body = await request.json(); }
@@ -30,11 +26,9 @@ export async function PUT(request: NextRequest) {
     }
     return Response.json({ error: "日志保存失败，未能确认日志是否已保存，请检查存储状态后重试" }, { status: 500, headers });
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const DELETE = workspaceRoute(async (request: NextRequest) => {
   const headers = { "Cache-Control": "no-store" };
   let body: DeleteDayInput;
   try { body = await request.json(); }
@@ -45,4 +39,4 @@ export async function DELETE(request: NextRequest) {
     if (error instanceof LogWriteInputError) return Response.json({ error: error.message }, { status: 400, headers });
     return Response.json({ error: "日志删除失败，请检查存储状态后重试" }, { status: 500, headers });
   }
-}
+});

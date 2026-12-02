@@ -1,17 +1,34 @@
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 export const LOG_FILE_PATTERN = /^(\d{4})(?:-(\d{2}))?_学习日志\.md$/;
+
+const workspace = new AsyncLocalStorage<string>();
+
+export function withWorkspace<T>(id: string, operation: () => T): T {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+    throw new Error("Invalid workspace identifier");
+  }
+  return workspace.run(id, operation);
+}
+
+function resolveRoot(root: string): string {
+  const id = workspace.getStore();
+  if (id) return path.join(root, id);
+  if (process.env.WORKSPACE_IDENTITY_URL) throw new Error("Workspace identity required");
+  return path.resolve(root);
+}
 
 export function getLogRoot(): string {
   const root = process.env.LOG_ROOT?.trim();
   if (!root || !path.isAbsolute(root)) throw new Error("LOG_ROOT must be an explicit absolute data directory");
-  return path.resolve(root);
+  return resolveRoot(root);
 }
 
 export function getBackupRoot(): string {
   const root = process.env.BACKUP_ROOT?.trim();
   if (!root || !path.isAbsolute(root)) throw new Error("BACKUP_ROOT must be an explicit absolute backup directory");
-  return path.resolve(root);
+  return resolveRoot(root);
 }
 
 function requiredSecret(name: string, minimum: number): string {

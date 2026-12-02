@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import { workspaceIdentity } from "./workspace-identity";
+import { getLogRoot, withWorkspace } from "./config";
 import { NextRequest, NextResponse } from "next/server";
 import { getAppPassword, getCookieSecure, getSessionSecret } from "@/lib/config";
 
@@ -29,6 +32,7 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 export function verifyPassword(password: unknown): boolean {
+  if (process.env.WORKSPACE_IDENTITY_URL) return false;
   if (typeof password !== "string") return false;
   const expected = getAppPassword();
   if (!expected) return false;
@@ -98,6 +102,7 @@ export function isAppTokenAuthenticated(request: NextRequest): boolean {
 }
 
 export function isAuthenticated(request: NextRequest): boolean {
+  if (process.env.WORKSPACE_IDENTITY_URL) return false;
   return isCookieAuthenticated(request) || isAppTokenAuthenticated(request);
 }
 
@@ -122,6 +127,21 @@ export function clearSessionCookie(response: NextResponse): void {
 }
 
 export function requireAuth(request: NextRequest): NextResponse | null {
+  if (process.env.WORKSPACE_IDENTITY_URL) return NextResponse.json({ error: "此功能尚未开放" }, { status: 403 });
   if (isAuthenticated(request)) return null;
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
+export function workspaceRoute(action: (request: NextRequest) => Promise<Response>) {
+  return async (request: NextRequest) => {
+    if (!process.env.WORKSPACE_IDENTITY_URL) {
+      return requireAuth(request) ?? action(request);
+    }
+    const id = await workspaceIdentity(request);
+    if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return withWorkspace(id, async () => {
+      await fs.mkdir(getLogRoot(), { recursive: true, mode: 0o700 });
+      return action(request);
+    });
+  };
 }

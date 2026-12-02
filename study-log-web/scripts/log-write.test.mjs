@@ -208,7 +208,7 @@ test("PUT authenticates before reading body and returns stable 400/409/500 witho
   const module = { exports: {} };
   let authorized = false, operation = saveDay;
   runInNewContext(code, { exports: module.exports, Response, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/log-store") return { getDay, saveDay: (...args) => operation(...args), LogWriteInputError, LogConflictError };
     if (name === "@/lib/log-read-response") return { logReadResponse: () => assert.fail("PUT used read helper") };
     if (name === "@/lib/day-content") return { InvalidDayContentError };

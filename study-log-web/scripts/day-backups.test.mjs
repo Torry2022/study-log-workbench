@@ -8,6 +8,8 @@ import { runInNewContext } from "node:vm";
 import { deleteDay, getDay, saveDay, listMonths, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
 import { listDayBackups, previewDayBackup, restoreDayBackup, DayBackupChangedError, DayBackupInputError, DayBackupNotFoundError } from "../lib/day-backup-store.ts";
 import { dayBackupErrorResponse, dayBackupHeaders } from "../lib/day-backup-response.ts";
+import { randomUUID } from "node:crypto";
+import { getLogRoot, getBackupRoot, withWorkspace } from "../lib/config.ts";
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-day-backups-"));
@@ -25,6 +27,35 @@ async function fixture(t) {
 }
 const create = (date, content) => saveDay({ date, content, baseVersion: null });
 const restoreInput = preview => ({ date: preview.date, kind: "write", id: preview.id, baseVersion: preview.currentVersion, backupVersion: preview.backupVersion });
+
+test("concurrent workspaces isolate same-date Markdown and backup previews", async t => {
+  await fixture(t);
+  const previous = process.env.WORKSPACE_IDENTITY_URL;
+  process.env.WORKSPACE_IDENTITY_URL = "http://localhost";
+  t.after(() => {
+    if (previous === undefined) delete process.env.WORKSPACE_IDENTITY_URL;
+    else process.env.WORKSPACE_IDENTITY_URL = previous;
+  });
+  assert.throws(getLogRoot, /identity required/);
+  assert.throws(getBackupRoot, /identity required/);
+  assert.throws(() => withWorkspace("../outside", getLogRoot), /Invalid workspace/);
+  const ids = [randomUUID(), randomUUID()];
+  const date = "2026-01-03";
+  const backups = await Promise.all(ids.map(id => withWorkspace(id, async () => {
+    await fs.mkdir(getLogRoot());
+    const first = await create(date, id + " original");
+    await saveDay({ date, baseVersion: first.version, content: id + " edited" });
+    const current = await getDay(date);
+    assert.ok(current.content.includes(id + " edited"));
+    const history = await listDayBackups(date);
+    assert.equal(history.write.length, 1);
+    const backup = history.write[0].id;
+    assert.ok((await previewDayBackup(date, "write", backup)).historicalContent.includes(id + " original"));
+    return backup;
+  })));
+  await Promise.all(ids.map((id, index) => withWorkspace(id, () =>
+    assert.rejects(previewDayBackup(date, "write", backups[1 - index]), DayBackupNotFoundError))));
+});
 
 test("versioned append preserves the existing body and non-target CRLF bytes", async t => {
   const { data, backups } = await fixture(t);
@@ -265,7 +296,7 @@ test("backup routes authenticate before parameters and bodies, preserve status a
       runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
         exports: module.exports, Response,
         require(name) {
-          if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+          if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
           if (name === "@/lib/day-backup-store") return { listDayBackups, previewDayBackup, restoreDayBackup };
           if (name === "@/lib/day-backup-response") return { dayBackupErrorResponse, dayBackupHeaders };
           throw new Error(`unexpected ${name}`);
@@ -308,7 +339,7 @@ test("DELETE authenticates before the body and exposes version conflicts without
   const source = await fs.readFile(new URL("../app/api/logs/day/route.ts", import.meta.url), "utf8");
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
     exports: module.exports, Response, require(name) {
-      if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+      if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
       if (name === "@/lib/log-store") return { getDay, saveDay, deleteDay: (...args) => operation(...args), LogConflictError, LogWriteInputError };
       if (["@/lib/log-read-response", "@/lib/day-content", "@/lib/study-date"].includes(name)) return {};
       throw new Error(`unexpected ${name}`);

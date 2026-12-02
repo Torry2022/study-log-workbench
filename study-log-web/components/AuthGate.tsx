@@ -12,6 +12,7 @@ export const useSession = () => useContext(SessionContext);
 export function AuthGate({ children }: { children: ReactNode }) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [hasWorkspace, setHasWorkspace] = useState(false);
+  const [accounts, setAccounts] = useState(false);
   const [notice, setNotice] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -28,6 +29,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       })
       .then(value => {
         if (controller.signal.aborted) return;
+        setAccounts(value.accounts === true);
         setAuthenticated(Boolean(value.authenticated));
         setHasWorkspace(Boolean(value.authenticated));
       })
@@ -52,7 +54,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"} description={connectionError || undefined} layout="fullscreen" actions={connectionError ? <button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试连接</button> : undefined} /></main>;
   }
   return <SessionContext.Provider value={{ active: authenticated, logout }}>
-    {!authenticated && <LoginScreen notice={notice} onAuthenticated={() => { cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice(""); }} />}
+    {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
+      if (accounts) { window.location.reload(); return; }
+      cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");
+    }} />}
     {hasWorkspace && <div hidden={!authenticated}>{children}</div>}
   </SessionContext.Provider>;
 }

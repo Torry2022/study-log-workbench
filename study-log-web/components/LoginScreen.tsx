@@ -26,7 +26,9 @@ function ThemeLogo({ className = "" }: { className?: string }) {
 }
 
 
-export function LoginScreen({ onAuthenticated, notice = "" }: { onAuthenticated: () => void; notice?: string }) {
+export function LoginScreen({ onAuthenticated, notice = "", accounts = false }: { onAuthenticated: () => void; notice?: string; accounts?: boolean }) {
+  const [username, setUsername] = useState("");
+  const token = accounts ? new URLSearchParams(window.location.hash.slice(1)).get("invite") : null;
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,9 +37,10 @@ export function LoginScreen({ onAuthenticated, notice = "" }: { onAuthenticated:
     if (busy || !password) return;
     setBusy(true); setStatus("");
     try {
-      const response = await fetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+      const response = await fetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(accounts ? { username, password, token } : { password }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "登录失败，请重试");
+      if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
       setPassword(""); onAuthenticated();
     } catch (error) { setStatus(error instanceof Error ? error.message : "登录失败，请重试"); }
     finally { setBusy(false); }
@@ -69,13 +72,17 @@ export function LoginScreen({ onAuthenticated, notice = "" }: { onAuthenticated:
         <section className="login-access" aria-labelledby="login-form-title">
           <div className="login-access-inner">
             <header className="login-access-heading">
-              <h2 id="login-form-title">登录</h2>
-              <p>{notice || "请输入访问密码"}</p>
+              <h2 id="login-form-title">{token ? "接受邀请" : "登录"}</h2>
+              {(notice || !accounts) && <p>{notice || "请输入访问密码"}</p>}
             </header>
 
             <form onSubmit={handleLogin}>
+              {accounts && <div className="login-field">
+                <label htmlFor="username">账号</label>
+                <input id="username" autoFocus required autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} />
+              </div>}
               <div className="login-field">
-                <label htmlFor="password">访问密码</label>
+                <label htmlFor="password">{token ? "设置密码（至少 12 个字符）" : accounts ? "密码" : "访问密码"}</label>
                 <input
                   id="password"
                   type="password"
@@ -84,10 +91,11 @@ export function LoginScreen({ onAuthenticated, notice = "" }: { onAuthenticated:
                     setPassword(event.target.value);
                     if (status) setStatus("");
                   }}
-                  autoComplete="current-password"
+                  minLength={token ? 12 : undefined}
+                  autoComplete={token ? "new-password" : "current-password"}
                   aria-invalid={Boolean(status)}
                   aria-describedby={status ? "login-error" : undefined}
-                  autoFocus
+                  autoFocus={!accounts}
                 />
               </div>
 
@@ -102,11 +110,11 @@ export function LoginScreen({ onAuthenticated, notice = "" }: { onAuthenticated:
 
               <button className="button primary login-submit" type="submit" disabled={busy || !password}>
                 {busy && <RefreshCw className="login-spinner" size={15} aria-hidden="true" />}
-                <span>{busy ? "正在登录" : "登录"}</span>
+                <span>{busy ? "正在登录" : token ? "创建账号并进入" : "登录"}</span>
               </button>
             </form>
           </div>
-          <footer className="login-footer">学习日志工作台 · 自部署</footer>
+          {!accounts && <footer className="login-footer">学习日志工作台自部署版</footer>}
         </section>
       </main>);
 }

@@ -29,7 +29,7 @@ export async function workspaceIdentity(request: NextRequest): Promise<string | 
 export async function workspaceModels(request: NextRequest) {
   const response = await identityRequest(request, "session/models");
   if (!response.ok) throw new Error("Workspace models unavailable");
-  return await response.json() as Array<{ id: string; name: string }>;
+  return await response.json() as { models: Array<{ id: string; name: string }>; remainingMicroCny: number };
 }
 
 export async function workspaceLogin(request: NextRequest, body: Record<string, unknown>) {

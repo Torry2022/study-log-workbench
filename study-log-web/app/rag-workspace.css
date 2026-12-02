@@ -429,6 +429,7 @@
 
 .rag-local-controls { display: contents; }
 .rag-hosted-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.rag-model-balance { font-size: 12px; color: var(--muted); }
 .rag-hosted-controls select {
   max-width: 100%;
   min-height: 32px;

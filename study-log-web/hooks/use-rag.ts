@@ -14,6 +14,7 @@ import { originalRagMessageTimes } from "@/lib/rag-message-time";
 import { completeRagSession, reopenRagHistory, retainRagHistory, prependRagHistory, visibleRagHistory } from "@/lib/rag-history";
 
 interface Options {
+  hosted?: boolean;
   active: boolean; visible: boolean; routeSessionId: string; routeToken: number;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
   onRoute: (id: string) => void;
@@ -43,6 +44,29 @@ function validSession(value: unknown): value is RagSession {
       message && typeof message.id === "string" && typeof message.content === "string" && ["user", "assistant"].includes(message.role)));
 }
 export function useRag(options: Options) {
+  const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
+  const [modelId, setModelId] = useState("");
+  const [modelError, setModelError] = useState("");
+  useEffect(() => {
+    if (!options.hosted || !options.active || !options.visible) return;
+    const controller = new AbortController();
+    let revision = 0;
+    const refresh = () => {
+      const expected = ++revision;
+      void requestJson<{ models: Array<{ id: string; name: string }> }>("/api/rag/models", { signal: controller.signal }).then(result => {
+        if (controller.signal.aborted || revision !== expected) return;
+        setModels(result.models);
+        setModelError("");
+        setModelId(previous => result.models.some(model => model.id === previous) ? previous : result.models[0]?.id || "");
+      }).catch(() => {
+        if (controller.signal.aborted || revision !== expected) return;
+        setModels([]); setModelId(""); setModelError("读取可用模型失败");
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { controller.abort(); window.removeEventListener("focus", refresh); };
+  }, [options.hosted, options.active, options.visible]);
   const live = useRef(options); live.current = options;
   const [sessions, setSessions] = useState<RagSessionSummary[]>([]);
   const states = useRef(new Map<string, SessionState>([["", sessionState("")]]));
@@ -585,7 +609,7 @@ export function useRag(options: Options) {
     const text = draft.body.trim();
     if (!text || text.length > 2000) return;
     if (!draft.baseVersion || !owner.session?.messages.some(message => message.id === id && message.role === "user")) { draft.error = "请重新读取会话后核对要修改的问题。"; notify(); return; }
-    const input: PendingRagTask = { submissionId: clientUuid(), sessionId: owner.id, baseVersion: draft.baseVersion,
+    const input: PendingRagTask = { ...(modelId ? { modelId } : {}), submissionId: clientUuid(), sessionId: owner.id, baseVersion: draft.baseVersion,
       question: text, mode: owner.answerMode, editMessageId: id, createdAt: new Date().toISOString() };
     draft.error = ""; draft.submissionId = input.submissionId; owner.error = "";
     try { setAnswerStartToken(value => value + 1); await taskClient.current.submit(input); }
@@ -612,7 +636,7 @@ export function useRag(options: Options) {
     }
     if (taskCapability?.supported && client) {
       const retryingTask = regenerate && state.task && !state.task.editMessageId && state.task.state !== "succeeded";
-      const input: PendingRagTask = { submissionId: clientUuid(), sessionId: state.id, baseVersion: state.session?.version || null,
+      const input: PendingRagTask = { ...(modelId ? { modelId } : {}), submissionId: clientUuid(), sessionId: state.id, baseVersion: state.session?.version || null,
         question: text, mode: state.answerMode, createdAt: new Date().toISOString(),
         ...(retryingTask ? { retryTaskId: state.task!.id } : {}),
         ...(regenerate && (!retryingTask || state.task?.replaceLast) ? { replaceLast: true } : {}) };
@@ -735,7 +759,7 @@ export function useRag(options: Options) {
   const editOrphaned = deletedSessions.current.has(state.id) || Boolean(state.session && !state.session.messages.some(message => message.role === "user" && message.id === state.editingId));
   const editRecoveryError = questionEdit && !editOrphaned ? questionEdit.error || state.saveError ||
     (state.awaitingSession ? "回答状态尚未确认，请重试读取会话。" : !questionEdit.baseVersion || questionEdit.baseVersion !== state.session?.version ? "会话版本尚未确认，请重试后继续编辑。" : "") : "";
-  return { sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: visibleRagHistory(displayMessages, session), question, setQuestion,
+  return { models, modelId, setModelId, modelError, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: visibleRagHistory(displayMessages, session), question, setQuestion,
     answerMode, setAnswerMode, query, setQuery, loading, historyError, retryHistory: () => setHistoryRevision(value => value + 1),
     taskConnectionError, retryTaskConnection: () => { void taskClient.current?.refresh(); },
     questionEditing: taskCapability?.questionEditing === true && !projection.historical,

@@ -59,12 +59,18 @@ export class RagTaskStore {
       stage TEXT NOT NULL DEFAULT '', result TEXT, error TEXT NOT NULL DEFAULT '', save_state TEXT NOT NULL DEFAULT 'pending',
       save_error TEXT NOT NULL DEFAULT '', removed INTEGER NOT NULL DEFAULT 0);
       CREATE UNIQUE INDEX IF NOT EXISTS active_session ON tasks(session_id) WHERE state IN ('queued','running');
+      CREATE TABLE IF NOT EXISTS settlements (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS leases (id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS worker (id INTEGER PRIMARY KEY CHECK(id=1), owner TEXT NOT NULL, expires INTEGER NOT NULL);
       `);
     if (!(this.db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[]).some(column => column.name === "error_code")) this.db.exec("ALTER TABLE tasks ADD COLUMN error_code TEXT NOT NULL DEFAULT ''");
     if (schema < 2) this.db.exec("PRAGMA user_version=2");
     fs.chmodSync(file, 0o600);
+  }
+  trackSettlement(id: string) { this.db.prepare("INSERT OR IGNORE INTO settlements(id) VALUES(?)").run(id); }
+  clearSettlement(id: string) { this.db.prepare("DELETE FROM settlements WHERE id=?").run(id); }
+  settlements() {
+    return this.db.prepare("SELECT t.id,t.state FROM settlements s JOIN tasks t ON t.id=s.id WHERE t.state NOT IN ('queued','running') LIMIT 32").all() as Array<{ id: string; state: string }>;
   }
   close() { this.db.close(); }
   private transaction<T>(operation: () => T): T {

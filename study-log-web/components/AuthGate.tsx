@@ -7,7 +7,7 @@ import { setClientWorkspace } from "@/lib/client-workspace";
 import { WorkspaceState } from "./WorkspaceState";
 import { LoginScreen } from "./LoginScreen";
 
-const SessionContext = createContext({ active: false, logout: async () => {} });
+const SessionContext = createContext({ active: false, hosted: false, logout: async () => {} });
 export const useSession = () => useContext(SessionContext);
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -64,7 +64,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (authenticated === null) {
     return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"} description={connectionError || undefined} layout="fullscreen" actions={connectionError ? <button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试连接</button> : undefined} /></main>;
   }
-  return <SessionContext.Provider value={{ active: authenticated, logout }}>
+  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
       if (accounts) { window.location.reload(); return; }
       cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");

@@ -26,6 +26,12 @@ export async function workspaceIdentity(request: NextRequest): Promise<string | 
   return value.workspace;
 }
 
+export async function workspaceModels(request: NextRequest) {
+  const response = await identityRequest(request, "session/models");
+  if (!response.ok) throw new Error("Workspace models unavailable");
+  return await response.json() as Array<{ id: string; name: string }>;
+}
+
 export async function workspaceLogin(request: NextRequest, body: Record<string, unknown>) {
   const credentials = { username: body.username, password: body.password };
   const result = body.token

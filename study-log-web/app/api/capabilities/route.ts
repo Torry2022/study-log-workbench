@@ -1,9 +1,10 @@
+import { workspaceTasksConfigured } from "@/lib/workspace-task-execution";
 import packageInfo from "../../../package.json";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
-import { getLogRoot } from "@/lib/config";
+import { workspaceRoute } from "@/lib/auth";
+import { currentWorkspace, getLogRoot } from "@/lib/config";
 import { ChatConfigurationError, inspectChatConfig, inspectRagChatConfig, snapshotAiEnvironment } from "@/lib/ai-config";
 import { inspectWritingPrompts } from "@/lib/ai-prompts";
 import { inspectMcpConfig } from "@/lib/mcp-config";
@@ -13,9 +14,16 @@ import { remoteEndpointAllowed } from "@/lib/ai-outbound";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
+  const workspace = currentWorkspace();
+  if (workspace) {
+    const ready = workspaceTasksConfigured();
+    return NextResponse.json({ instanceId: workspace, serverVersion: packageInfo.version, apiContractVersion: 1,
+      features: { aiWriting: { supported: false, configured: false }, aiTaxonomy: { supported: false, configured: false },
+        aiHighlighting: { supported: false, configured: false }, aiNoteExtraction: { supported: false, configured: false },
+        ragTasks: { supported: true, configured: ready, protocolVersion: 1, questionEditing: true },
+        rag: { supported: true, configured: ready } } }, { headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const instance = JSON.parse(await fs.readFile(path.join(getLogRoot(), ".instance.json"), "utf8"));
     if (instance.schemaVersion !== 1 || typeof instance.id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(instance.id)) throw new Error("Invalid identity");
@@ -51,4 +59,4 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "工作台尚未完成初始化" }, { status: 503 });
   }
-}
+});

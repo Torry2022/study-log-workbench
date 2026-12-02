@@ -523,3 +523,16 @@ test('concurrent workspace workers persist identical session and submission IDs 
     });
   }
 });
+
+test('a queued submission retains the selected model across reopening its database', () => {
+  const store = new RagTaskStore(process.env.LOG_ROOT);
+  const input = submission({ modelId: uuid() });
+  let id;
+  try { id = store.create(input).id; } finally { store.close(); }
+  const reopened = new RagTaskStore(process.env.LOG_ROOT);
+  try {
+    assert.equal(reopened.get(id).input.modelId, input.modelId);
+    assert.equal(reopened.create(input).id, id);
+    assert.throws(() => reopened.create({ ...input, modelId: uuid() }), { code: 'RAG_SUBMISSION_CONFLICT' });
+  } finally { reopened.close(); }
+});

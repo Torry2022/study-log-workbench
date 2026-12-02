@@ -2,6 +2,7 @@ import type { RagAnswerMode, RagCitation, RagDiagnostics, RagHistoryMessage } fr
 
 export type RagTaskState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
 export interface RagTaskSubmission {
+  modelId?: string;
   submissionId: string; sessionId: string; baseVersion: string | null; question: string; mode: RagAnswerMode;
   history: RagHistoryMessage[]; replaceLast?: boolean; retryTaskId?: string; editMessageId?: string;
 }

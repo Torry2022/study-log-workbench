@@ -3,7 +3,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export const LOG_FILE_PATTERN = /^(\d{4})(?:-(\d{2}))?_学习日志\.md$/;
 
-const workspace = new AsyncLocalStorage<string>();
+const scopeKey = Symbol.for("study-log.workspace-context.v1");
+const scopes = globalThis as typeof globalThis & { [scopeKey]?: AsyncLocalStorage<string> };
+const workspace = scopes[scopeKey] ??= new AsyncLocalStorage<string>();
 
 export function withWorkspace<T>(id: string, operation: () => T): T {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {

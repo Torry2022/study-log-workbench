@@ -1,11 +1,13 @@
+import { currentWorkspace } from "@/lib/config";
+import { workspaceIdentity } from "@/lib/workspace-identity";
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, workspaceRoute } from "@/lib/auth";
 import { taskAction, taskRuntime } from "@/lib/rag-task-api";
 import { RagTaskError } from "@/lib/rag-task-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest, context: { params: Promise<{ id: string }> }) => {
+  const workspace = currentWorkspace();
   const id = (await context.params).id;
   const headerInstance = request.headers.get("x-study-log-instance"), queryInstance = request.nextUrl.searchParams.get("instance");
   const initial = await taskAction(request, async () => {
@@ -22,7 +24,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       try {
         let heartbeatAt = Date.now();
         while (!stopped && !request.signal.aborted) {
-          if (requireAuth(request)) { controller.enqueue(encoder.encode('event: error\ndata: {"error":"Unauthorized"}\n\n')); break; }
+          if (workspace ? (await workspaceIdentity(request)) !== workspace : requireAuth(request)) { controller.enqueue(encoder.encode('event: error\ndata: {"error":"Unauthorized"}\n\n')); break; }
           const task = await taskRuntime().get(id);
           if (task.revision > after) {
             after = task.revision;
@@ -40,4 +42,4 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     cancel() { stopped = true; }
   });
   return new Response(body, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
-}
+});

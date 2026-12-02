@@ -427,6 +427,19 @@
   line-height: 1.55;
 }
 
+.rag-local-controls { display: contents; }
+.rag-hosted-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.rag-hosted-controls select {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 3px 8px;
+  color: var(--ink);
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
 .rag-answer-mode {
   min-width: 0;
   height: 42px;

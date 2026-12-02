@@ -144,6 +144,7 @@ export class RagTaskClient {
       !["logs_only", "logs_and_general"].includes(value.mode) || typeof value.createdAt !== "string" ||
       value.replaceLast !== undefined && typeof value.replaceLast !== "boolean" ||
       value.editMessageId !== undefined && (typeof value.editMessageId !== "string" || !value.editMessageId.trim() || value.editMessageId.length > 120 || value.replaceLast === true) ||
+      value.modelId !== undefined && !uuid(value.modelId) ||
       value.retryTaskId !== undefined && !uuid(value.retryTaskId) ||
       value.cancelRequested !== undefined && typeof value.cancelRequested !== "boolean")) throw new Error("待确认问答记录无法读取，请保留浏览器数据后重试");
     return values;

@@ -23,9 +23,10 @@ test('actual capabilities handler disables only RAG for invalid thinking and rep
   runInNewContext(code,{exports,process,require:name=>{
     if(name==='@/lib/ai-config')return config;
     if(name==='@/lib/ai-outbound')return outbound;
-    if(name==='@/lib/auth')return {requireAuth:()=>null};
+    if(name==='@/lib/auth')return {workspaceRoute:handler=>handler};
+    if(name==='@/lib/workspace-task-execution')return {workspaceTasksConfigured:()=>false};
     if(name==='@/lib/rag-task-runtime')return {currentRagTaskRuntime:()=>undefined};
-    if(name==='@/lib/config')return {getLogRoot:()=>root};
+    if(name==='@/lib/config')return {getLogRoot:()=>root,currentWorkspace:()=>undefined};
     if(name==='@/lib/mcp-config')return {inspectMcpConfig:()=>({configured:true,issues:[]})};
     if(name==='@/lib/ai-prompts')return {inspectWritingPrompts:async()=>({generation:{configured:true},highlighting:{configured:true},extraction:{configured:true}})};
     if(name==='../../../package.json')return {version:'synthetic'};

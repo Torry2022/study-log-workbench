@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getLogRoot } from "./config.ts";
+import { currentWorkspace, getLogRoot } from "./config.ts";
 import { configureRagThinking, getChatConfig, getLightChatConfig, snapshotAiEnvironment } from "./ai-config.ts";
 import { getMcpConfig } from "./mcp-config.ts";
 import { createRagQueryStream, type RagQueryConfig, type RagQueryInput } from "./rag-query.ts";
@@ -13,7 +13,7 @@ export function ragExecutionConfig(): RagQueryConfig {
   if (lightChat.model === chat.model && chat.thinkingMode) lightChat.thinkingMode = chat.thinkingMode;
   return { chat, lightChat, mcp: getMcpConfig(), executionEnv: env };
 }
-type Execute = (input: RagQueryInput, signal: AbortSignal) => ReadableStream<Uint8Array>;
+type Execute = (input: RagTaskSubmission, signal: AbortSignal, task: string) => ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array>>;
 const publicValue = (task: TaskRecord): RagTask => {
   const { input: _input, generation: _generation, fingerprint: _fingerprint, owner: _owner, ...value } = task;
   return { ...value, replaceLast: task.input.replaceLast === true,
@@ -30,6 +30,7 @@ export class RagTaskRuntime {
   private stopped = false;
   private ticking = false;
   private execute: Execute;
+  private nextSettlement = 0;
   constructor(root: string, execute: Execute = (input, signal) => createRagQueryStream(input, ragExecutionConfig(), signal)) {
     this.execute = execute;
     this.store = new RagTaskStore(root);
@@ -136,6 +137,17 @@ export class RagTaskRuntime {
       }
       // No execution promise remains for this owner. A failed final write must not leave running forever.
       this.store.interruptOrphans(this.owner);
+      if (currentWorkspace() && Date.now() >= this.nextSettlement) {
+        this.nextSettlement = Date.now() + 1500;
+        const pending = this.store.settlements();
+        if (pending.length) {
+          const { finishWorkspaceTask } = await import("./workspace-task-execution.ts");
+          for (const item of pending) {
+            try { await finishWorkspaceTask(item.id,item.state); this.store.clearSettlement(item.id); }
+            catch { this.nextSettlement = Date.now() + 5000; break; }
+          }
+        }
+      }
       // Reconcile a durable result after a crash between JSON replacement and the SQLite receipt.
       for (const task of this.store.pendingSaves()) {
         try { await this.save(task.id); } catch (error) { if (!(error instanceof RagTaskError && error.status === 404)) throw error; }
@@ -157,7 +169,8 @@ export class RagTaskRuntime {
     }, 250); checkpoint.unref();
     try {
       if ((await inspectRagTaskSession(task.sessionId)).deleted) { this.store.scrubSession(task.sessionId); return; }
-      reader = this.execute(task.input, controller.signal).getReader();
+      if (currentWorkspace() && task.input.modelId) this.store.trackSettlement(task.id);
+      reader = (await this.execute(task.input, controller.signal, task.id)).getReader();
       const decoder = new TextDecoder("utf-8", { fatal: true }); let buffer = "", bytes = 0;
       while (!result) {
         const next = await reader.read(); controller.signal.throwIfAborted();
@@ -201,8 +214,8 @@ export class RagTaskRuntime {
       try {
         this.store.progress(task, partial, stage);
         this.store.finish(task, this.stopped ? "interrupted" : "failed", result,
-          aborted ? "问答中断；片段已保留，不会自动重试" : "问答执行失败；片段已保留，不会自动重试",
-          aborted ? "RAG_CANCELLED" : "RAG_QUERY_FAILED");
+          aborted ? "问答中断；片段已保留，不会自动重试" : error instanceof RagTaskError ? error.message : "问答执行失败；片段已保留，不会自动重试",
+          aborted ? "RAG_CANCELLED" : error instanceof RagTaskError ? error.code : "RAG_QUERY_FAILED");
       } catch { /* The next tick reconciles an ended executor; a new owner also recovers on restart. */ }
     } finally {
       clearInterval(checkpoint);

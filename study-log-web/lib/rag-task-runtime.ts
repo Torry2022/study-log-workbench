@@ -217,15 +217,31 @@ export class RagTaskRuntime {
   }
 }
 
-const key = Symbol.for("study-log.rag-task-runtime.v1");
-type Registry = typeof globalThis & { [key]?: RagTaskRuntime };
-export function currentRagTaskRuntime(): RagTaskRuntime | undefined { return (globalThis as Registry)[key]; }
-export function startRagTaskRuntime(): RagTaskRuntime {
+const key = Symbol.for("study-log.rag-task-runtimes.v2");
+type Registry = typeof globalThis & { [key]?: Map<string, RagTaskRuntime> };
+
+export function currentRagTaskRuntime(): RagTaskRuntime | undefined {
+  return (globalThis as Registry)[key]?.get(getLogRoot());
+}
+
+export function startRagTaskRuntime(execute?: Execute): RagTaskRuntime {
+  const root = getLogRoot();
   const registry = globalThis as Registry;
-  if (registry[key]) return registry[key];
-  const runtime = new RagTaskRuntime(getLogRoot()); registry[key] = runtime;
+  if (!registry[key]) {
+    const runtimes = new Map<string, RagTaskRuntime>();
+    registry[key] = runtimes;
+    const stop = () => {
+      for (const runtime of runtimes.values()) {
+        try { runtime.stop(); } catch { /* Other workspaces still need to stop. */ }
+      }
+    };
+    process.once("SIGINT", stop); process.once("SIGTERM", stop); process.once("exit", stop);
+  }
+  const existing = registry[key].get(root);
+  if (existing) return existing;
+  if (process.env.WORKSPACE_IDENTITY_URL && !execute) throw new Error("Workspace executor required");
+  const runtime = new RagTaskRuntime(root, execute);
   runtime.start();
-  const stop = () => { try { runtime.stop(); } catch { /* Startup recovery handles a failed shutdown write. */ } };
-  process.once("SIGINT", stop); process.once("SIGTERM", stop); process.once("exit", stop);
+  registry[key].set(root, runtime);
   return runtime;
 }

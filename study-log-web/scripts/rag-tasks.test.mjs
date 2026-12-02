@@ -9,7 +9,8 @@ import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { RagTaskRuntime } from '../lib/rag-task-runtime.ts';
+import { withWorkspace } from "../lib/config.ts";
+import { RagTaskRuntime, currentRagTaskRuntime, startRagTaskRuntime } from '../lib/rag-task-runtime.ts';
 import { RagTaskStore } from '../lib/rag-task-store.ts';
 import { withRagSessionLock } from '../lib/rag-session-lock.ts';
 import { createRagSession, getRagSession, listRagSessions, updateRagSession, deleteRagSession, applyRagTaskResult, applyGeneratedRagSessionTitle, renameRagSession, ensureRagTaskSessionFormat } from '../lib/rag-sessions-store.ts';
@@ -500,3 +501,25 @@ for (const state of ['failed', 'interrupted', 'cancelled']) for (const replaceLa
     assert.equal((await getRagSession(saved.id)).messages[2].id, `${independent.id}:user`);
   });
 }
+
+test('concurrent workspace workers persist identical session and submission IDs separately', async () => {
+  const identities = [uuid(), uuid()];
+  const sessionId = uuid(), submissionId = uuid();
+  const tasks = await Promise.all(identities.map((workspace, index) => withWorkspace(workspace, async () => {
+    await fs.mkdir(path.join(process.env.LOG_ROOT, workspace));
+    await fs.mkdir(path.join(process.env.BACKUP_ROOT, workspace));
+    const worker = startRagTaskRuntime(executor());
+    runtimes.push(worker);
+    assert.equal(currentRagTaskRuntime(), worker);
+    const input = submission({ sessionId, submissionId, question: "question " + index });
+    const task = await worker.create(input);
+    assert.equal((await done(worker, task.id)).saveState, 'saved');
+    assert.equal((await getRagSession(sessionId)).messages[0].content, input.question);
+    return task;
+  })));
+  for (const [index, workspace] of identities.entries()) {
+    await withWorkspace(workspace, async () => {
+      await assert.rejects(currentRagTaskRuntime().get(tasks[1-index].id), error => error.status === 404);
+    });
+  }
+});

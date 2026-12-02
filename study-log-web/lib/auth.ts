@@ -135,14 +135,14 @@ export function workspaceRoute<Args extends unknown[]>(action: (request: NextReq
       return requireAuth(request) ?? action(request, ...args);
     }
     const { workspaceIdentity } = await import("./workspace-identity");
-    const { getLogRoot, withWorkspace } = await import("./config");
+    const { getBackupRoot, getLogRoot, withWorkspace } = await import("./config");
     const fs = await import("node:fs/promises");
     const id = await workspaceIdentity(request);
     if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
     const expected = request.headers.get("X-Study-Log-Workspace");
     if (expected && expected !== id) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
     return withWorkspace(id, async () => {
-      await fs.mkdir(getLogRoot(), { recursive: true, mode: 0o700 });
+      await Promise.all([getLogRoot(), getBackupRoot()].map(root => fs.mkdir(root, { recursive: true, mode: 0o700 })));
       return action(request, ...args);
     });
   };

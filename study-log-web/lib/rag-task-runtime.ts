@@ -143,7 +143,7 @@ export class RagTaskRuntime {
         if (pending.length) {
           const { finishWorkspaceTask } = await import("./workspace-task-execution.ts");
           for (const item of pending) {
-            try { await finishWorkspaceTask(item.id,item.state); this.store.clearSettlement(item.id); }
+            try { await finishWorkspaceTask(item.id, item.state, item.errorCode); this.store.clearSettlement(item.id); }
             catch { this.nextSettlement = Date.now() + 5000; break; }
           }
         }

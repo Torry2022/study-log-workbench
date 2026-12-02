@@ -70,7 +70,7 @@ export class RagTaskStore {
   trackSettlement(id: string) { this.db.prepare("INSERT OR IGNORE INTO settlements(id) VALUES(?)").run(id); }
   clearSettlement(id: string) { this.db.prepare("DELETE FROM settlements WHERE id=?").run(id); }
   settlements() {
-    return this.db.prepare("SELECT t.id,t.state FROM settlements s JOIN tasks t ON t.id=s.id WHERE t.state NOT IN ('queued','running') LIMIT 32").all() as Array<{ id: string; state: string }>;
+    return this.db.prepare("SELECT t.id,t.state,t.error_code as errorCode FROM settlements s JOIN tasks t ON t.id=s.id WHERE t.state NOT IN ('queued','running') LIMIT 32").all() as Array<{ id: string; state: string; errorCode: string }>;
   }
   close() { this.db.close(); }
   private transaction<T>(operation: () => T): T {

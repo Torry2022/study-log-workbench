@@ -37,7 +37,7 @@ export async function runWorkspaceTask(input: RagTaskSubmission, signal: AbortSi
   return createRagQueryStream(input, { chat, lightChat: chat, mcp: getMcpConfig(), executionEnv: {} }, signal);
 }
 
-export async function finishWorkspaceTask(task: string, state: string) {
-  const result = await updateUsage(task, "completion", { state: state === "interrupted" ? "failed" : state });
+export async function finishWorkspaceTask(task: string, state: string, errorCode: string) {
+  const result = await updateUsage(task, "completion", { state: state === "interrupted" ? "failed" : state, errorCode });
   if (!result.ok && result.status !== 404) throw new Error("Task settlement unavailable");
 }

@@ -126,22 +126,24 @@ export function clearSessionCookie(response: NextResponse): void {
 export function requireAuth(request: NextRequest): NextResponse | null {
   if (process.env.WORKSPACE_IDENTITY_URL) return NextResponse.json({ error: "此功能尚未开放" }, { status: 403 });
   if (isAuthenticated(request)) return null;
-  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 }
 
-export function workspaceRoute(action: (request: NextRequest) => Promise<Response>) {
-  return async (request: NextRequest) => {
+export function workspaceRoute<Args extends unknown[]>(action: (request: NextRequest, ...args: Args) => Promise<Response>) {
+  return async (request: NextRequest, ...args: Args) => {
     if (!process.env.WORKSPACE_IDENTITY_URL) {
-      return requireAuth(request) ?? action(request);
+      return requireAuth(request) ?? action(request, ...args);
     }
     const { workspaceIdentity } = await import("./workspace-identity");
     const { getLogRoot, withWorkspace } = await import("./config");
     const fs = await import("node:fs/promises");
     const id = await workspaceIdentity(request);
-    if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    const expected = request.headers.get("X-Study-Log-Workspace");
+    if (expected && expected !== id) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
     return withWorkspace(id, async () => {
       await fs.mkdir(getLogRoot(), { recursive: true, mode: 0o700 });
-      return action(request);
+      return action(request, ...args);
     });
   };
 }

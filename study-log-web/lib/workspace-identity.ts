@@ -28,15 +28,13 @@ export async function workspaceIdentity(request: NextRequest): Promise<string | 
 
 export async function workspaceLogin(request: NextRequest, body: Record<string, unknown>) {
   const credentials = { username: body.username, password: body.password };
-  if (body.token) {
-    const joined = await identityRequest(request, "join", { ...credentials, token: body.token });
-    if (!joined.ok) {
-      const error = joined.status === 410 ? "邀请已失效" : joined.status === 409 ? "账号已使用" : "请检查账号和密码";
-      return NextResponse.json({ error }, { status: joined.status });
-    }
+  const result = body.token
+    ? await identityRequest(request, "join", { ...credentials, token: body.token })
+    : await identityRequest(request, "login", credentials);
+  if (!result.ok) {
+    const error = result.status === 410 ? "邀请已失效" : result.status === 409 ? "账号已使用" : "请检查账号和密码";
+    return NextResponse.json({ error }, { status: result.status });
   }
-  const result = await identityRequest(request, "login", credentials);
-  if (!result.ok) return NextResponse.json({ error: "登录失败，请检查账号和密码" }, { status: result.status });
   const id = result.headers.getSetCookie().map(value => /^JSESSIONID=([\w.-]+);/i.exec(value)?.[1]).find(Boolean);
   if (!id) throw new Error("Missing workspace session");
   const response = NextResponse.json({ ok: true });

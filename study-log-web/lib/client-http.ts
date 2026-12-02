@@ -1,4 +1,5 @@
 import { withBasePath } from "./base-path.ts";
+import { workspaceHeaders } from "./client-workspace.ts";
 
 export const AUTH_EXPIRED_EVENT = "study-log:auth-expired";
 
@@ -26,7 +27,7 @@ export class ApiRequestError extends Error {
 export async function requestDownload(url: string, init?: RequestInit): Promise<{ blob: Blob; fileName: string; warningCount: number }> {
   const signal = init?.signal ? AbortSignal.any([init.signal, workspaceRequests.signal]) : workspaceRequests.signal;
   signal.throwIfAborted();
-  const response = await fetch(withBasePath(url), { ...init, signal, cache: "no-store" });
+  const response = await fetch(withBasePath(url), { ...init, headers: workspaceHeaders(init?.headers), signal, cache: "no-store" });
   signal.throwIfAborted();
   if (!response.ok) {
     const payload = await response.json().catch(() => ({})) as { error?: string; code?: string };
@@ -72,7 +73,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
     try {
       const response = await fetch(withBasePath(url), {
         ...init, signal: combined,
-        headers: { ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...(init?.headers || {}) }
+        headers: workspaceHeaders(init?.headers, !(init?.body instanceof FormData))
       });
       combined.throwIfAborted();
       let payload: { error?: string; code?: string };

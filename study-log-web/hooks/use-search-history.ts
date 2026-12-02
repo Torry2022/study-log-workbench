@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { workspaceStorageKey } from "../lib/client-workspace.ts";
 
-// localStorage is already isolated by origin (including port); keep the app path in the key.
 export const SEARCH_HISTORY_STORAGE_KEY = "study-log:/study-log:search-history";
 export const SEARCH_HISTORY_LIMIT = 8;
 const HISTORY_CLEARED_EVENT = "study-log:search-history-cleared";
 
 export function readSearchHistory(): string[] {
   try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY) || "[]");
+    const stored: unknown = JSON.parse(window.localStorage.getItem(workspaceStorageKey(SEARCH_HISTORY_STORAGE_KEY)) || "[]");
     if (!Array.isArray(stored)) return [];
     return [...new Set(stored.filter((item): item is string => typeof item === "string")
       .map(item => item.trim()).filter(item => item.length > 0 && item.length <= 500))].slice(0, SEARCH_HISTORY_LIMIT);
@@ -18,8 +18,9 @@ export function readSearchHistory(): string[] {
 
 function persistSearchHistory(history: string[]): void {
   try {
-    if (history.length) window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(history));
-    else window.localStorage.removeItem(SEARCH_HISTORY_STORAGE_KEY);
+    const key = workspaceStorageKey(SEARCH_HISTORY_STORAGE_KEY);
+    if (history.length) window.localStorage.setItem(key, JSON.stringify(history));
+    else window.localStorage.removeItem(key);
   } catch { /* Search remains available when browser storage is disabled. */ }
 }
 
@@ -35,7 +36,7 @@ export function useSearchHistory() {
     setHistory(readSearchHistory());
     const cleared = () => setHistory([]);
     const synced = (event: StorageEvent) => {
-      if (event.key === SEARCH_HISTORY_STORAGE_KEY || event.key === null) setHistory(readSearchHistory());
+      if (event.key === workspaceStorageKey(SEARCH_HISTORY_STORAGE_KEY) || event.key === null) setHistory(readSearchHistory());
     };
     window.addEventListener(HISTORY_CLEARED_EVENT, cleared);
     window.addEventListener("storage", synced);

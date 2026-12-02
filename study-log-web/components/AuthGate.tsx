@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
+import { setClientWorkspace } from "@/lib/client-workspace";
 import { WorkspaceState } from "./WorkspaceState";
 import { LoginScreen } from "./LoginScreen";
 
@@ -21,6 +22,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [authenticated, connectionError]);
   useEffect(() => {
     const controller = new AbortController();
+    let hosted = false;
     setConnectionError("");
     fetch(withBasePath("/api/auth/me"), { signal: controller.signal })
       .then(async response => {
@@ -29,7 +31,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
       })
       .then(value => {
         if (controller.signal.aborted) return;
-        setAccounts(value.accounts === true);
+        setClientWorkspace(value.workspace || "");
+        if (value.accounts) {
+          try {
+            if (sessionStorage.getItem("study-log:last-workspace") !== value.workspace) window.__studyLogReload?.finish();
+            sessionStorage.setItem("study-log:last-workspace", value.workspace || "");
+          } catch { window.__studyLogReload?.finish(); }
+        }
+        hosted = value.accounts === true;
+        setAccounts(hosted);
         setAuthenticated(Boolean(value.authenticated));
         setHasWorkspace(Boolean(value.authenticated));
       })
@@ -37,7 +47,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const expire = () => {
       cancelWorkspaceRequests();
       setAuthenticated(false);
-      setNotice("登录已过期，请重新登录以继续；当前工作区保留在此页面中");
+      if (hosted) setHasWorkspace(false);
+      setNotice(hosted ? "请重新登录工作台" : "登录已过期，请重新登录以继续；当前工作区保留在此页面中");
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, expire);
     return () => { controller.abort(); window.removeEventListener(AUTH_EXPIRED_EVENT, expire); };

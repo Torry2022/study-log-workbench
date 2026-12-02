@@ -155,7 +155,14 @@ export class RagTaskRuntime {
       const task = this.store.claim(this.owner);
       if (task) {
         this.executing = task.id; this.controller = new AbortController();
-        void this.run(task, this.controller).finally(() => { this.executing = null; this.controller = null; });
+        void this.run(task, this.controller).finally(() => {
+          this.executing = null;
+          this.controller = null;
+          if (currentWorkspace() && !this.stopped) {
+            this.nextSettlement = 0;
+            void this.tick();
+          }
+        });
       }
     } catch { this.controller?.abort(); /* Fail closed: no model call if storage/ownership is unavailable. */ }
     finally { this.ticking = false; }

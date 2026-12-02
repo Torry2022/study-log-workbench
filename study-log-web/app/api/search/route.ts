@@ -1,12 +1,10 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { searchLogs } from "@/lib/log-search";
 
 export const runtime = "nodejs";
 
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   const headers = { "Cache-Control": "no-store" };
   const params = request.nextUrl.searchParams;
   const scope = params.get("scope") ?? "all";
@@ -21,4 +19,4 @@ export async function GET(request: NextRequest) {
   } catch {
     return Response.json({ error: "搜索失败，请检查日志源文件后重试" }, { status: 500, headers });
   }
-}
+});

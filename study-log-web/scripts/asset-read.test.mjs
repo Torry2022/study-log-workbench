@@ -41,7 +41,7 @@ test("route refuses unauthenticated access before resolving paths and serves an 
   const module = { exports: {} };
   let authorized = false, roots = 0;
   runInNewContext(outputText, { exports: module.exports, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/config") return { getLogRoot: () => { roots++; return data; } };
     if (name === "@/lib/asset-read") return { readAssetResponse };
     throw new Error(`Unexpected route dependency ${name}`);

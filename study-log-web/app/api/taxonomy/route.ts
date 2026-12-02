@@ -1,20 +1,18 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { calculateTaxonomyCatalog, parseStatsDays } from "@/lib/stats-store";
 import { listSavedDayContents } from "@/lib/log-store";
 import { readTaxonomy, writeTaxonomy, TaxonomyConflictError, TaxonomyInputError } from "@/lib/taxonomy-store";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   try {
     const [taxonomy, blocks] = await Promise.all([readTaxonomy(), listSavedDayContents()]);
     return Response.json({ taxonomy, catalog: calculateTaxonomyCatalog(parseStatsDays(blocks), taxonomy) }, { headers });
   } catch { return Response.json({ error: "分类读取失败，请检查相关文件后重试" }, { status: 500, headers }); }
-}
-export async function PUT(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const PUT = workspaceRoute(async (request: NextRequest) => {
   let input;
   try { input = await request.json(); }
   catch { return Response.json({ error: "请求正文必须是有效JSON" }, { status: 400, headers }); }
@@ -24,4 +22,4 @@ export async function PUT(request: NextRequest) {
     return Response.json({ error: error instanceof TaxonomyInputError ? error.message : "分类保存失败，请检查存储状态后重试" },
       { status: error instanceof TaxonomyInputError ? 400 : 500, headers });
   }
-}
+});

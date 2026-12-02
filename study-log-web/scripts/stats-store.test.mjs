@@ -182,7 +182,7 @@ test("routes gate first, enforce API version conflicts and return sanitized stor
     const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
     const module = { exports: {} };
     runInNewContext(outputText, { Response, exports: module.exports, require(name) {
-      if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+      if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
       if (name === "@/lib/stats-store") return stats;
       if (name === "@/lib/taxonomy-store") return taxonomy;
       if (name === "@/lib/log-store") return logs;

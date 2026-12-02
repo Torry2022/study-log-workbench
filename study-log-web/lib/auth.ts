@@ -1,7 +1,4 @@
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import { workspaceIdentity } from "./workspace-identity";
-import { getLogRoot, withWorkspace } from "./config";
 import { NextRequest, NextResponse } from "next/server";
 import { getAppPassword, getCookieSecure, getSessionSecret } from "@/lib/config";
 
@@ -137,6 +134,9 @@ export function workspaceRoute(action: (request: NextRequest) => Promise<Respons
     if (!process.env.WORKSPACE_IDENTITY_URL) {
       return requireAuth(request) ?? action(request);
     }
+    const { workspaceIdentity } = await import("./workspace-identity");
+    const { getLogRoot, withWorkspace } = await import("./config");
+    const fs = await import("node:fs/promises");
     const id = await workspaceIdentity(request);
     if (!id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return withWorkspace(id, async () => {

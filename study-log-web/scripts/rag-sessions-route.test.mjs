@@ -37,7 +37,7 @@ test("actual session routes preserve versioned history and title priority with o
     const source = await fs.readFile(new URL(relative, import.meta.url), "utf8");
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
     const module = { exports: {} };
-    runInNewContext(code, { exports: module.exports, Buffer, Response, TextDecoder, Uint8Array, Error, require(name) { if (name === "next/server") return next; if (name === "node:crypto") return crypto; if (name in dependencies) return dependencies[name]; throw new Error(`Unexpected dependency ${name}`); } });
+    runInNewContext(code, { process: { env: {} }, exports: module.exports, Buffer, Response, TextDecoder, Uint8Array, Error, require(name) { if (name === "next/server") return next; if (name === "node:crypto") return crypto; if (name in dependencies) return dependencies[name]; throw new Error(`Unexpected dependency ${name}`); } });
     return module.exports;
   }
   const secret = crypto.randomBytes(48).toString("hex");

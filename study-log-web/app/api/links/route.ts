@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { searchInternalLinkCandidates } from "@/lib/internal-link-search";
 import { logReadResponse } from "@/lib/log-read-response";
 import { isValidLogDate } from "@/lib/study-date";
 
 export const runtime = "nodejs";
 
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request);
-  if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   const query = request.nextUrl.searchParams.get("query") || "";
   if (query.length > 500) {
     return NextResponse.json({ error: "搜索文字不能超过 500 个字符" }, {
@@ -34,4 +32,4 @@ export async function GET(request: NextRequest) {
     });
     return { results: results.slice(0, safeLimit), hasMore: results.length > safeLimit };
   });
-}
+});

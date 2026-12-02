@@ -194,7 +194,7 @@ test("API authenticates all methods before body access, preserves contracts and 
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
   const module = { exports: {} }; let authorized = false;
   runInNewContext(outputText, { Response, exports: module.exports, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/favorites-store") return store;
     throw new Error(`Unexpected dependency ${name}`);
   } });

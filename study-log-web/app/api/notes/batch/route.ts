@@ -1,13 +1,12 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { createStudyNotes } from "@/lib/notes-store";
 import { NoteConflictError, NoteFormatError, NoteInputError, NoteRecoveryError } from "@/lib/notes-types";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     const reader = request.body?.getReader();
     if (!reader) return Response.json({ error: "请求正文必须是有效 JSON" }, { status: 400, headers });
@@ -31,4 +30,4 @@ export async function POST(request: NextRequest) {
     if (error instanceof NoteFormatError) return Response.json({ error: error.message }, { status: 500, headers });
     return Response.json({ error: "批量保存失败，请保留候选并检查存储状态后重试" }, { status: 500, headers });
   }
-}
+});

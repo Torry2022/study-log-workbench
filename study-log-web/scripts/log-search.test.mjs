@@ -81,7 +81,7 @@ test("route guards before reading parameters, validates options, and hides actua
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
   const module = { exports: {} }; let authorized = false;
   runInNewContext(outputText, { Response, exports: module.exports, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/log-search") return { searchLogs };
     throw new Error(`Unexpected dependency ${name}`);
   } });

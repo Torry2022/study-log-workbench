@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { buildLogExport, ExportChangedError, ExportInputError, ExportNotFoundError } from "@/lib/export-store";
 import { NoteRecoveryError } from "@/lib/notes-types";
 
@@ -8,8 +8,7 @@ function contentDisposition(fileName: string): string {
   const fallback = fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   try {
     const output = await buildLogExport(request.nextUrl.searchParams.get("scope"), request.nextUrl.searchParams.get("date"));
     return new Response(new Uint8Array(output.buffer), { headers: {
@@ -21,4 +20,4 @@ export async function GET(request: NextRequest) {
     const message = status === 500 ? "导出失败，请检查学习记录文件和附件后重试" : (error as Error).message;
     return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
   }
-}
+});

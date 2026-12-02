@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { addFavorite, createFavoriteGroup, FavoriteInputError, listFavoritesSnapshot, removeFavorite,
   removeFavoriteGroup, renameFavoriteGroup, setFavoriteGroupMembership, updateFavoriteGroups } from "@/lib/favorites-store";
 
@@ -16,12 +16,10 @@ async function body(request: NextRequest): Promise<Record<string, unknown>> {
   return value as Record<string, unknown>;
 }
 function string(value: unknown): string { return typeof value === "string" ? value : ""; }
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   try { return Response.json(await listFavoritesSnapshot(), { headers }); } catch (error) { return failure(error); }
-}
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     const input = await body(request);
     if (input.action === "createGroup") return Response.json({ group: await createFavoriteGroup(string(input.name)) }, { headers });
@@ -29,9 +27,8 @@ export async function POST(request: NextRequest) {
     return Response.json({ favorite: await addFavorite({ date: string(input.date), headingText: string(input.headingText),
       headingId: string(input.headingId), level: typeof input.level === "number" ? input.level : 0 }) }, { headers });
   } catch (error) { return failure(error); }
-}
-export async function PATCH(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const PATCH = workspaceRoute(async (request: NextRequest) => {
   try {
     const input = await body(request);
     if (input.action === "renameGroup") return Response.json({ group: await renameFavoriteGroup(string(input.groupId), string(input.name)) }, { headers });
@@ -39,13 +36,12 @@ export async function PATCH(request: NextRequest) {
     if (input.action !== undefined) throw new FavoriteInputError("不支持的收藏操作");
     return Response.json({ favorite: await updateFavoriteGroups(string(input.id), input.groupIds) }, { headers });
   } catch (error) { return failure(error); }
-}
-export async function DELETE(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const DELETE = workspaceRoute(async (request: NextRequest) => {
   try {
     const groupId = request.nextUrl.searchParams.get("groupId"), id = request.nextUrl.searchParams.get("id");
     if (groupId && id) throw new FavoriteInputError("请选择一个删除目标");
     if (groupId) await removeFavoriteGroup(groupId); else await removeFavorite(id || "");
     return Response.json({ ok: true }, { headers });
   } catch (error) { return failure(error); }
-}
+});

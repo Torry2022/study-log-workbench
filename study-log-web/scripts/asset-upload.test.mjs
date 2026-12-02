@@ -190,7 +190,7 @@ test("route authorizes before consuming body, handles real multipart, and hides 
   const module = { exports: {} };
   let authorized = false;
   runInNewContext(outputText, { Response, exports: module.exports, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/config") return { getLogRoot: () => data };
     if (name === "@/lib/asset-upload") return upload;
     if (name === "@/lib/asset-path") return boundary;

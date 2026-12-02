@@ -12,6 +12,8 @@ export function withWorkspace<T>(id: string, operation: () => T): T {
   return workspace.run(id, operation);
 }
 
+export function currentWorkspace(): string | undefined { return workspace.getStore(); }
+
 function resolveRoot(root: string): string {
   const id = workspace.getStore();
   if (id) return path.join(root, id);

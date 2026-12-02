@@ -1,3 +1,4 @@
+import { currentWorkspace } from "./config.ts";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getMcpConfig, type McpConfig } from "./mcp-config.ts";
 import { LOG_FILE_PATTERN } from "./config.ts";
@@ -84,7 +85,9 @@ export async function callStudyLogTool(name: "retrieve_contexts" | "read_log_ran
     });
     return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   };
-  const transport = new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: { Authorization: `Bearer ${config.token}` } }, fetch: boundedFetch, reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 } });
+  const workspace = currentWorkspace();
+  if (process.env.WORKSPACE_IDENTITY_URL && !workspace) throw new Error("Workspace identity required");
+  const transport = new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: { Authorization: `Bearer ${config.token}`, ...(workspace ? { "X-Study-Log-Workspace": workspace } : {}) } }, fetch: boundedFetch, reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 } });
   const client = new Client({ name: "study-log-web", version: "0.1.0" }, { versionNegotiation: { mode: "auto" } });
   try {
     combined.throwIfAborted();

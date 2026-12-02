@@ -160,3 +160,29 @@ for (const era of ["modern", "legacy"]) test(`${era} HTTP cancellation and servi
   await assert.rejects(fs.stat(path.join(f.indexRoot, ".mcp-index.lock")), { code: "ENOENT" });
   assert.deepEqual(await fs.readdir(f.indexRoot), []);
 });
+
+test("hosted retrieval resolves each authenticated workspace against its own original logs", async t => {
+  const f = await fixture(t);
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const id of ids) {
+    const directory = path.join(f.logRoot, id);
+    await fs.mkdir(directory);
+    await fs.writeFile(path.join(directory, "2026-01_学习日志.md"), source.replace("SyntheticAlpha", id));
+  }
+  const service = await startHttpServer({ ...f, workspaces: true });
+  const url = new URL("http://127.0.0.1:" + service.address.port + "/mcp");
+  try {
+    assert.equal((await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + f.token } })).status, 403);
+    await Promise.all(ids.map(async (id, index) => {
+      const c = client();
+      try {
+        await c.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: {
+          Authorization: "Bearer " + f.token, "X-Study-Log-Workspace": id
+        } } }));
+        const found = data(await c.callTool({ name: "get_day", arguments: { date: "2026-01-01" } }));
+        assert.ok(JSON.stringify(found).includes(id));
+        assert.ok(!JSON.stringify(found).includes(ids[1-index]));
+      } finally { await c.close(); }
+    }));
+  } finally { await service.close(); }
+});

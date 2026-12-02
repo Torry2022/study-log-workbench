@@ -67,6 +67,31 @@ test('no subscriber is needed to finish and atomically persist the answer in its
   assert.equal((await listRagSessions()).length, 1);
 });
 
+test('workspace follow-ups carry saved citation identifiers without old excerpts', async () => {
+  const workspace = uuid();
+  await withWorkspace(workspace, async () => {
+    const root = path.join(process.env.LOG_ROOT, workspace);
+    await fs.mkdir(root);
+    await fs.mkdir(path.join(process.env.BACKUP_ROOT, workspace));
+    const messages = pair('原问题');
+    const pointer = { sourceId: 'S7', date: '2026-01-02', month: '2026-01', fileName: '2026-01_学习日志.md',
+      heading: null, headingIndex: null, chunkId: '2026-01-02:range:0', contentHash: 'a'.repeat(64) };
+    messages[1].citations = [{ ...pointer, excerpt: '旧摘录' }];
+    const session = await createRagSession({id:uuid(),mutationId:uuid(),baseVersion:null,answerMode:'logs_only',messages});
+    let received;
+    const worker = new RagTaskRuntime(root,(input,signal) => {
+      received=input.history;
+      return executor()(input,signal);
+    });
+    runtimes.push(worker);
+    worker.start();
+    const task = await worker.create(submission({sessionId:session.id,baseVersion:session.version}));
+    assert.equal((await done(worker,task.id)).saveState,'saved');
+    const {month,...expected} = pointer;
+    assert.deepEqual(received[1].sourceRefs,[expected]);
+  });
+});
+
 test('question editing derives the authoritative prefix and only commits the branch with its answer', async () => {
   // create() starts each task; omit periodic heartbeats while asserting read-only database access.
   const r = runtime(executor({ delay: 80 }));

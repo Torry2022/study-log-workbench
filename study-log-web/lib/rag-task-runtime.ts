@@ -68,7 +68,7 @@ export class RagTaskRuntime {
       association.parentQuestionIds = prefix.filter(message => message.role === "user").map(message => message.id);
       if (editIndex >= 0) association.replacedQuestionIds = messages.slice(editIndex).filter(message => message.role === "user").map(message => message.id);
       history = parseRagHistory(prefix.map(({ role, content, citations }) => ({ role, content,
-        ...(citations?.length ? { sourceRefs: citations.map(({ date, fileName, heading, contentHash }) => ({ date, fileName, heading, contentHash })) } : {}) })));
+        ...(citations?.length ? { sourceRefs: citations } : {}) })), Boolean(currentWorkspace()));
     }
     await ensureRagTaskSessionFormat();
     const task = this.store.create(input, history, association);

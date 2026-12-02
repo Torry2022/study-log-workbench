@@ -107,13 +107,16 @@ export function buildRagMessages(
 }
 
 /** Keep recent conversation within the original per-message and aggregate limits. */
-export function parseRagHistory(value: unknown): RagHistoryMessage[] {
+export function parseRagHistory(value: unknown, savedWorkspaceSources = false): RagHistoryMessage[] {
   if (!Array.isArray(value)) return [];
   const history: RagHistoryMessage[] = value.filter((item) => item && typeof item === "object"
     && (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
     .slice(-12)
     .map((item) => {
-      const refs = Array.isArray(item.sourceRefs) ? item.sourceRefs.slice(0, RAG_MAX_SOURCES).filter((ref: Record<string, unknown>) => ref && isValidLogDate(String(ref.date)) && typeof ref.fileName === "string" && /^\d{4}(?:-\d{2})?_学习日志\.md$/.test(ref.fileName) && (ref.heading === null || typeof ref.heading === "string" && ref.heading.length <= 4000) && typeof ref.contentHash === "string" && /^[a-f0-9]{64}$/.test(ref.contentHash)).map(({ date, fileName, heading, contentHash }: { date: string; fileName: string; heading: string | null; contentHash: string }) => ({ date, fileName, heading, contentHash })) : [];
+      const refs = Array.isArray(item.sourceRefs) ? item.sourceRefs.slice(0, RAG_MAX_SOURCES).filter((ref: Record<string, unknown>) => ref && isValidLogDate(String(ref.date)) && typeof ref.fileName === "string" && /^\d{4}(?:-\d{2})?_学习日志\.md$/.test(ref.fileName) && (ref.heading === null || typeof ref.heading === "string" && ref.heading.length <= 4000) && typeof ref.contentHash === "string" && /^[a-f0-9]{64}$/.test(ref.contentHash)).map((ref: RagCitation) => ({
+        date: ref.date, fileName: ref.fileName, heading: ref.heading, contentHash: ref.contentHash,
+        ...(savedWorkspaceSources ? { sourceId: ref.sourceId, headingIndex: ref.headingIndex, chunkId: ref.chunkId } : {})
+      })) : [];
       // Do not shift “second source” onto another source after filtering a bad pointer.
       const validRefs = item.role === "assistant" && refs.length > 0 && refs.length === item.sourceRefs.length &&
         refs.every((ref: { date: string; fileName: string }) => typeof ref.date === "string" && ref.fileName.startsWith(ref.date.slice(0, ref.fileName[4] === "-" ? 7 : 4)));

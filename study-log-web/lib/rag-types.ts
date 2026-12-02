@@ -6,7 +6,7 @@ export const RAG_MAX_SOURCES = 160;
 export interface RagHistoryMessage {
   role: "user" | "assistant";
   content: string;
-  sourceRefs?: Array<Pick<RagCitation, "date" | "fileName" | "heading" | "contentHash">>;
+  sourceRefs?: Array<Pick<RagCitation, "date" | "fileName" | "heading" | "contentHash"> & Partial<Pick<RagCitation, "sourceId" | "headingIndex" | "chunkId">>>;
 }
 
 export interface RagPromptMessage {

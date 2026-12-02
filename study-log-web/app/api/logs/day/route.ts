@@ -24,6 +24,10 @@ export const PUT = workspaceRoute(async (request: NextRequest) => {
     if (error instanceof LogWriteInputError || error instanceof InvalidDayContentError || error instanceof FutureLogDateError) {
       return Response.json({ error: error.message }, { status: 400, headers });
     }
+    const failure = error as NodeJS.ErrnoException | null;
+    const code = ["EACCES","EPERM","EBUSY","ENOENT","EEXIST","ENOSPC","EIO","EROFS"].find(value => value === failure?.code);
+    const operation = ["open","rename","unlink","stat","lstat","read","write","mkdir"].find(value => value === failure?.syscall);
+    console.warn("[log-write]", { operation: operation ?? "save", code: code ?? "unknown" });
     return Response.json({ error: "日志保存失败，未能确认日志是否已保存，请检查存储状态后重试" }, { status: 500, headers });
   }
 });

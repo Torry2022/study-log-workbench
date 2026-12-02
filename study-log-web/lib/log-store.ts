@@ -421,8 +421,17 @@ async function mutateDay(date: string, baseVersion: string | null, replacement: 
       savedVersion = fileVersion(file.filePath, next, preparedStat.mtimeMs);
       savedUpdatedAt = preparedStat.mtime.toISOString();
       // Detect external changes during preparation; do not overwrite a newer source.
-      if (await sourceVersion(file.filePath) !== version) throw new LogConflictError();
-      await fs.rename(temporary, file.filePath);
+      for (let attempt = 0; ; attempt++) {
+        if (await sourceVersion(file.filePath) !== version) throw new LogConflictError();
+        try { await fs.rename(temporary, file.filePath); break; }
+        catch (error) {
+          if (process.platform !== "win32" || attempt >= 3 ||
+            !["EPERM", "EACCES", "EBUSY"].includes((error as NodeJS.ErrnoException).code || "")) throw error;
+          await new Promise(resolve => setTimeout(resolve, 25 * 2 ** attempt));
+          await assertUnlinkedPath(root);
+          if (!await existingRegularFile(temporary)) throw error;
+        }
+      }
       committed = true;
     } finally {
       if (!committed) await fs.unlink(temporary).catch(error => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; });

@@ -28,6 +28,26 @@ async function fixture(t) {
 }
 const create = (date, content = "### 1. 合成练习\n\n合成正文") => saveDay({ date, content, baseVersion: null });
 
+test("Windows sharing contention retries the prepared save and preserves intervening edits", {skip:process.platform!=="win32"}, async t => {
+  const {data}=await fixture(t);
+  const date="2026-01-02", initial=await create(date);
+  let attempts=0, external=false;
+  const rename=fs.rename;
+  t.mock.method(fs,"rename",async (temporary,target)=>{
+    if (++attempts===1) {
+      if (external) await fs.writeFile(target,"## "+date+"\n\nExternal revision\n");
+      throw Object.assign(new Error("Transient sharing violation"),{code:"EPERM"});
+    }
+    return rename(temporary,target);
+  });
+  const saved=await saveDay({date,content:"Updated",baseVersion:initial.version});
+  assert.equal(attempts,2);
+  attempts=0; external=true;
+  await assert.rejects(saveDay({date,content:"Stale",baseVersion:saved.version}),LogConflictError);
+  assert.equal(attempts,1);
+  assert.match(await fs.readFile(path.join(data,initial.fileName),"utf8"),/External revision/);
+});
+
 test("forbidden root headings fail create, replace and append before any file or history change", async t => {
   const { data, backups } = await fixture(t);
   const invalid = ["# 一级", "一级\n===", "二级\n---", "##"];

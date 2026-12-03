@@ -11,7 +11,10 @@ export async function validateServiceEnvironment(environment) {
   await assertNoLinks(identityFile);
   const identity = JSON.parse(await fs.readFile(identityFile, "utf8"));
   if (identity.schemaVersion !== 1 || typeof identity.id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(identity.id)) throw new Error("工作台标识无效");
-  for (const [name, minimum] of [["APP_PASSWORD", 12], ["SESSION_SECRET", 32]]) {
+  const workspaces = Boolean(environment.WORKSPACE_IDENTITY_URL);
+  if ((identity.workspaces === true) !== workspaces) throw new Error("请检查实例目录与身份服务配置");
+  const credential = workspaces ? ["WORKBENCH_WORKER_KEY", 12] : ["APP_PASSWORD", 12];
+  for (const [name, minimum] of [credential, ["SESSION_SECRET", 32]]) {
     if ((environment[name] || "").trim().length < minimum || /^(?:change-me|replace-|dev-session-secret)/i.test(environment[name])) throw new Error(`${name} 缺失或不安全`);
   }
   return data;
@@ -22,8 +25,8 @@ export async function runService(command, args, { cwd, env = process.env, stdio 
   const data = await validateServiceEnvironment(env);
   const release = await acquireInstanceLock(data, "web-service");
   try {
-    await upgradeDefaultPrompts(data);
-    if (env.AI_SETTINGS_ROOT) {
+    if (!env.WORKSPACE_IDENTITY_URL) await upgradeDefaultPrompts(data);
+    if (env.AI_SETTINGS_ROOT && !env.WORKSPACE_IDENTITY_URL) {
       try {
         const { initializeAiSettings } = await import("./ai-settings.mjs");
         const identity = JSON.parse(await fs.readFile(path.join(data, ".instance.json"), "utf8"));

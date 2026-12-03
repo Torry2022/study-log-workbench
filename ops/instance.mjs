@@ -154,7 +154,7 @@ async function upgradeDefaultPrompt(data, name, known) {
   return result;
 }
 
-export async function initialize(root) {
+export async function initialize(root, { workspaces = false } = {}) {
   if (!root || !path.isAbsolute(root)) throw new Error("请明确指定保存位置的绝对路径");
   root = path.resolve(root);
   await assertNoLinks(root);
@@ -167,6 +167,7 @@ export async function initialize(root) {
     let identity;
     try { identity = JSON.parse(await fs.readFile(identityFile, "utf8")); }
     catch { throw new Error("此文件夹已有其他文件；请选择空文件夹或原有学习记录的保存位置"); }
+    if ((identity.workspaces === true) !== workspaces) throw new Error("请选择与当前运行方式对应的实例目录");
     if (identity.schemaVersion !== 1 || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(identity.id)) {
       throw new Error("工作台标识无效，请检查保存位置");
     }
@@ -177,7 +178,12 @@ export async function initialize(root) {
       await assertNoLinks(path.join(root, name));
       await fs.mkdir(path.join(root, name), { recursive: true, mode: 0o700 });
     }
-    const created = await writeNew(identityFile, JSON.stringify({ schemaVersion: 1, id: crypto.randomUUID() }, null, 2) + "\n");
+    const created = await writeNew(identityFile, JSON.stringify({ schemaVersion: 1, id: crypto.randomUUID(), ...(workspaces ? { workspaces: true } : {}) }, null, 2) + "\n");
+    if (!created) {
+      const stored = JSON.parse(await fs.readFile(identityFile, "utf8"));
+      if ((stored.workspaces === true) !== workspaces) throw new Error("请选择与当前运行方式对应的实例目录");
+    }
+    if (workspaces) return;
     const prompts = path.join(data, "prompts");
     await assertNoLinks(prompts);
     await fs.mkdir(prompts, { recursive: true, mode: 0o700 });

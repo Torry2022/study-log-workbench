@@ -7,7 +7,7 @@ import { parseEnv } from "node:util";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { acquireInstanceLock, initialize, withInstanceLock } from "./instance.mjs";
-import { runService } from "./service.mjs";
+import { runService, validateServiceEnvironment } from "./service.mjs";
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-service-test-"));
@@ -92,4 +92,21 @@ test("POSIX SIGTERM waits for a service's asynchronous shutdown before releasing
   assert.equal(await closed, 0);
   assert.equal(await fs.readFile(completed, "utf8"), "done");
   await assert.rejects(fs.stat(lock), { code: "ENOENT" });
+});
+
+test("workspace and single-user launchers select only their own instance roots", async t => {
+  const { root, data, env } = await fixture(t);
+  const hostedRoot = path.join(root, "invited");
+  const hostedData = path.join(hostedRoot, "data");
+  await initialize(hostedRoot, { workspaces: true });
+  const hosted = { ...env, APP_PASSWORD: "", LOG_ROOT: hostedData,
+    WORKSPACE_IDENTITY_URL: "http://127.0.0.1:18441", WORKBENCH_WORKER_KEY: "synthetic-worker-key" };
+  await assert.rejects(validateServiceEnvironment({ ...hosted, LOG_ROOT: data }), /身份服务/);
+  await assert.rejects(validateServiceEnvironment({ ...env, LOG_ROOT: hostedData }), /身份服务/);
+  await assert.rejects(initialize(hostedRoot), /实例目录/);
+  await assert.rejects(initialize(root, { workspaces: true }), /实例目录/);
+  await initialize(hostedRoot, { workspaces: true });
+  await runService(process.execPath, ["-e", "process.exit(0)"], { env: hosted });
+  assert.deepEqual(await fs.readdir(hostedData), [".instance.json"]);
+  assert.equal(await validateServiceEnvironment(env), data);
 });

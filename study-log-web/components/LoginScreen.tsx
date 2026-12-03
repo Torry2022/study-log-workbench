@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { withBasePath } from "@/lib/base-path";
 
@@ -26,9 +26,21 @@ function ThemeLogo({ className = "" }: { className?: string }) {
 }
 
 
-export function LoginScreen({ onAuthenticated, notice = "", accounts = false }: { onAuthenticated: () => void; notice?: string; accounts?: boolean }) {
+type LoginProps = { onAuthenticated: () => void; notice?: string; accounts?: boolean };
+
+function subscribeToInvite(change: () => void) {
+  window.addEventListener("hashchange", change);
+  return () => window.removeEventListener("hashchange", change);
+}
+
+export function LoginScreen(props: LoginProps) {
+  const token = useSyncExternalStore(subscribeToInvite,
+    () => props.accounts ? new URLSearchParams(window.location.hash.slice(1)).get("invite") : null, () => null);
+  return <LoginForm key={token || ""} {...props} token={token} />;
+}
+
+function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: LoginProps & { token: string | null }) {
   const [username, setUsername] = useState("");
-  const token = accounts ? new URLSearchParams(window.location.hash.slice(1)).get("invite") : null;
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);

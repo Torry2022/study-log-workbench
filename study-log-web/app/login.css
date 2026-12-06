@@ -506,3 +506,57 @@ select:focus {
   color: var(--body);
   font-size: 13px;
 }
+
+.invitation-screen {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  padding: 36px clamp(24px, 4vw, 64px);
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: var(--font-ui);
+}
+.invitation-screen .login-knowledge-texture {
+  z-index: -1;
+  background: var(--surface-soft);
+  mask-image: linear-gradient(110deg, black 0%, transparent 68%);
+}
+.invitation-screen .login-brand-mark { width: 42px; height: 42px; }
+.invitation-content, .invitation-status {
+  place-self: center;
+  width: min(100%, 1160px);
+  padding: 40px 0 90px;
+}
+.invitation-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  align-items: center;
+  gap: clamp(36px, 6vw, 100px);
+}
+.invitation-welcome { text-align: center; }
+.invite-journal { display: block; width: clamp(180px, 17vw, 252px); margin: 0 auto 28px; color: var(--body); }
+.invitation-welcome h1, .invitation-form h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 clamp(30px, 3.45vw, 50px)/1.25 var(--font-display);
+  letter-spacing: -.03em;
+}
+.invitation-welcome p { margin: 18px auto 0; color: var(--body); line-height: 1.85; font-size: 16px; }
+.invitation-welcome .button { margin-top: 24px; }
+.invitation-form.login-access { display: block; width: min(100%, 420px); place-items: initial; padding: 0; margin: auto; background: transparent; }
+.invitation-form h2 { font-size: 34px; margin-bottom: 32px; }
+.invitation-screen .login-link { margin-top: 14px; }
+@media (max-width: 800px) {
+  .invitation-screen { padding: 22px 24px max(24px,env(safe-area-inset-bottom)); }
+  .invitation-screen .login-brand-mark { width: 36px; height: 36px; }
+  .invitation-screen .login-knowledge-texture { mask-image: linear-gradient(black, transparent 46%); }
+  .invitation-content { display: block; }
+  .invitation-content, .invitation-status { padding: 24px 0 36px; }
+  .invite-journal { width: clamp(112px, 17svh, 160px); margin-bottom: 16px; }
+  .invitation-welcome h1 { font-size: clamp(24px, 7.6vw, 36px); font-weight: 400; }
+  .invitation-welcome p { font-size: clamp(14px, 4vw, 15px); margin-top: 12px; line-height: 1.7; }
+  .invitation-form.login-access { margin-top: 32px; }
+  .invitation-form h2 { display: none; }
+}

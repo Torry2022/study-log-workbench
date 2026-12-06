@@ -32,6 +32,11 @@ export async function workspaceModels(request: NextRequest) {
   return await response.json() as { models: Array<{ id: string; name: string }>; remainingMicroCny: number };
 }
 
+export async function checkInvitation(request: NextRequest, token: string) {
+  const result = await identityRequest(request, "join/check", { token });
+  return new NextResponse(null, { status: result.ok ? 204 : result.status === 410 ? 410 : 503 });
+}
+
 export async function workspaceLogin(request: NextRequest, body: Record<string, unknown>) {
   const credentials = { username: body.username, password: body.password };
   const result = body.token

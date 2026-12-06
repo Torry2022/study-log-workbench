@@ -253,6 +253,26 @@
   gap: 8px;
 }
 
+.login-field + .login-field { margin-top: 20px; }
+.login-password { position: relative; }
+.login-password input { width: 100%; padding-right: 44px; }
+.login-eye, .login-link {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.login-eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 42px;
+  display: grid;
+  place-items: center;
+}
+.login-eye:hover, .login-link:hover { color: var(--ink); }
+.login-password input::-ms-reveal { display: none; }
+.login-link { display: block; margin: 18px auto 0; padding: 6px; font-size: 14px; }
 .login-field input {
   background: var(--canvas);
 }
@@ -262,7 +282,7 @@
 }
 
 .login-message-slot {
-  height: 40px;
+  min-height: 40px;
   display: flex;
   align-items: flex-start;
   padding-top: 10px;

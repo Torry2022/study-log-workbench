@@ -1,6 +1,6 @@
 "use client";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
-import { CircleAlert, RefreshCw } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { CircleAlert, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { withBasePath } from "@/lib/base-path";
 
 function LoginKnowledgeTexture() {
@@ -36,7 +36,7 @@ function subscribeToInvite(change: () => void) {
 export function LoginScreen(props: LoginProps) {
   const token = useSyncExternalStore(subscribeToInvite,
     () => props.accounts ? new URLSearchParams(window.location.hash.slice(1)).get("invite") : null, () => null);
-  return <LoginForm key={token || ""} {...props} token={token} />;
+  return <LoginForm key={token === null ? "login" : "invite:" + token} {...props} token={token} />;
 }
 
 function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: LoginProps & { token: string | null }) {
@@ -44,17 +44,41 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [invitation, setInvitation] = useState<"checking" | "ready" | "expired" | "error">(token === null ? "ready" : "checking");
+  useEffect(() => {
+    if (token === null || invitation !== "checking") return;
+    const controller = new AbortController();
+    fetch(withBasePath("/api/auth/invite"), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }), signal: controller.signal,
+    }).then(response => {
+      if (!controller.signal.aborted) setInvitation(response.status === 204 ? "ready" : response.status === 410 ? "expired" : "error");
+    }).catch(() => { if (!controller.signal.aborted) setInvitation("error"); });
+    return () => controller.abort();
+  }, [token, invitation]);
+
+  function returnToLogin() {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
-    if (busy || !password) return;
+    if (busy || !password || invitation !== "ready") return;
     setBusy(true); setStatus("");
     try {
       const response = await fetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(accounts ? { username, password, token } : { password }) });
+      if (token && response.status === 410) {
+        setPassword("");
+        setInvitation("expired");
+        return;
+      }
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "登录失败，请重试");
       if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
       setPassword(""); onAuthenticated();
-    } catch (error) { setStatus(error instanceof Error ? error.message : "登录失败，请重试"); }
+    } catch (error) { setStatus(error instanceof Error && !(error instanceof TypeError) ? error.message : "连接失败，请重试"); }
     finally { setBusy(false); }
   }
   return (<main className="login-screen" aria-labelledby="login-title">
@@ -84,20 +108,26 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
         <section className="login-access" aria-labelledby="login-form-title">
           <div className="login-access-inner">
             <header className="login-access-heading">
-              <h2 id="login-form-title">{token ? "接受邀请" : "登录"}</h2>
+              <h2 id="login-form-title">{token !== null ? "接受邀请" : "登录"}</h2>
               {(notice || !accounts) && <p>{notice || "请输入访问密码"}</p>}
             </header>
 
-            <form onSubmit={handleLogin}>
+            {invitation === "checking" && <p role="status">正在验证邀请</p>}
+            {invitation === "expired" && <p role="alert">邀请已失效，请联系邀请人获取新链接</p>}
+            {invitation === "error" && <div role="alert">暂时无法验证邀请
+              <button type="button" className="login-link" onClick={() => setInvitation("checking")}>重试</button>
+            </div>}
+            {invitation === "ready" && <form onSubmit={handleLogin}>
               {accounts && <div className="login-field">
                 <label htmlFor="username">账号</label>
-                <input id="username" autoFocus required autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} />
+                <input id="username" autoFocus required autoComplete="username" value={username} onChange={event => { setUsername(event.target.value); setStatus(""); }} />
               </div>}
               <div className="login-field">
                 <label htmlFor="password">{token ? "设置密码（至少 12 个字符）" : accounts ? "密码" : "访问密码"}</label>
+                <div className="login-password">
                 <input
                   id="password"
-                  type="password"
+                  type={visible ? "text" : "password"}
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value);
@@ -105,10 +135,13 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
                   }}
                   minLength={token ? 12 : undefined}
                   autoComplete={token ? "new-password" : "current-password"}
-                  aria-invalid={Boolean(status)}
-                  aria-describedby={status ? "login-error" : undefined}
+                  aria-invalid={!accounts && Boolean(status)}
                   autoFocus={!accounts}
                 />
+                <button type="button" className="login-eye" aria-label={visible ? "隐藏密码" : "显示密码"} onClick={() => setVisible(!visible)}>
+                  {visible ? <Eye size={19} /> : <EyeOff size={19} />}
+                </button>
+                </div>
               </div>
 
               <div className="login-message-slot" aria-live="polite">
@@ -120,11 +153,12 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
                 )}
               </div>
 
-              <button className="button primary login-submit" type="submit" disabled={busy || !password}>
+              <button className="button primary login-submit" type="submit" disabled={busy || !password || (accounts && !username.trim())}>
                 {busy && <RefreshCw className="login-spinner" size={15} aria-hidden="true" />}
-                <span>{busy ? "正在登录" : token ? "创建账号并进入" : "登录"}</span>
+                <span>{busy ? (token ? "正在创建账号" : "正在登录") : token ? "创建账号并进入" : "登录"}</span>
               </button>
-            </form>
+            </form>}
+            {token !== null && <button type="button" disabled={busy} className="login-link" onClick={returnToLogin}>已有账号，返回登录</button>}
           </div>
           {!accounts && <footer className="login-footer">学习日志工作台自部署版</footer>}
         </section>

@@ -1,5 +1,7 @@
 # 服务器部署：预构建镜像
 
+本指南用于部署单用户工作台，浏览器、Windows 和鸿蒙通过同一访问密码连接实例。托管工作空间由独立账号服务管理身份与模型额度，使用对应服务的部署配置。
+
 此目录是服务器使用者的部署入口，部署附件包含 `compose.yaml`、`compose.ai-settings.yaml`、`.env.example`、本说明和 `RELEASE-NOTES.md`，不需要源码、Node 或 npm。需要 Docker Engine 与 Docker Compose 2.24 或以上；当前支持 Linux amd64。三个镜像共用同一发布版本。
 
 当前配套版本为 **`0.3.0`（Linux amd64）**。请保持 Web、MCP、tools 与部署文件版本一致；任务库升级及备份要求见[版本说明](RELEASE-NOTES.md)。镜像前缀也可换成自己的兼容镜像仓库。

@@ -1,7 +1,7 @@
 # Workspace rules
 
 - Follow DESIGN.md and existing product interactions. No marketing redesign.
-- One owner, Chinese UI, Asia/Shanghai, month/year Markdown day blocks, /study-log.
+- Chinese UI, Asia/Shanghai, month/year Markdown day blocks, /study-log. Local and self-hosted instances use one owner. Hosted instances resolve identity and storage separately for each authenticated workspace.
 - Operate only on explicitly configured synthetic or authorized instance data. Never use a parent directory as an implicit data root.
 - Keep source, instance configuration, user data, indexes and backups separate. Never commit credentials, user logs, screenshots with private content, signing files or build output.
 - Harmony implementation may proceed against the maintainer-verified Web/API baseline. Independent Web installation and independently verified Harmony installation remain release gates; do not mark either passed without evidence.

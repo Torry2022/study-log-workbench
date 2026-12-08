@@ -1,5 +1,5 @@
 import { requestChat, AiChatError } from "./ai-chat.ts";
-import { getLightChatConfig } from "./ai-config.ts";
+import { getLightChatConfig, type ChatConfig } from "./ai-config.ts";
 import { taxonomyMapping } from "./stats-tags.ts";
 import { readTaxonomy } from "./taxonomy-store.ts";
 
@@ -28,7 +28,7 @@ function validateItems(input: unknown): TaxonomyItem[] {
 }
 
 /** Reads the instance's domains; accepting a suggestion never writes the taxonomy. */
-export async function suggestTaxonomy(input: unknown, signal?: AbortSignal): Promise<TaxonomySuggestionResult> {
+export async function suggestTaxonomy(input: unknown, signal?: AbortSignal, selectedConfig?: ChatConfig): Promise<TaxonomySuggestionResult> {
   const requested = validateItems(input);
   const organize = (input as { mode?: unknown }).mode === "organize";
   const taxonomy = await readTaxonomy();
@@ -37,7 +37,7 @@ export async function suggestTaxonomy(input: unknown, signal?: AbortSignal): Pro
   };
   const items = organize ? requested.filter(item => taxonomyMapping(taxonomy.mappings, item.tag) === undefined) : requested;
   if (!items.length) return { proposedDomains: [], suggestions: [], warnings: ["所选主题已有分类，本次未调用模型"], model: null, snapshotVersion: taxonomy.version };
-  const config = getLightChatConfig();
+  const config = selectedConfig ?? getLightChatConfig();
   const allowedDomains = new Set(taxonomy.domains);
   const examples = Object.entries(taxonomy.mappings).filter(([, domain]) => allowedDomains.has(domain)).slice(0, 120).map(([tag, domain]) => ({ tag, domain }));
   const proposedDomains = new Set<string>();

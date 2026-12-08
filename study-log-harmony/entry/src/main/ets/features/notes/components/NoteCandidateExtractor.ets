@@ -1,3 +1,5 @@
+import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
+import { PlatformAiController } from '../../../common/network/PlatformAiController';
 import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -127,6 +129,7 @@ export struct NoteCandidateExtractor {
   onBusyChange: (busy: boolean) => void = () => {};
   onSaved: () => void = () => {};
 
+  @State private platform: PlatformAiController = new PlatformAiController(apiClient);
   @State private files: NoteImportFile[] = [];
   @State private drafts: CandidateDraft[] = [];
   @State private loading: boolean = false;
@@ -145,11 +148,12 @@ export struct NoteCandidateExtractor {
   aboutToAppear(): void {
     this.onRegisterBack(() => this.confirmClose());
     this.recordedAt = this.timestamp();
-    this.acceptImport();
+    this.platform.load().then(() => this.acceptImport());
   }
 
   aboutToDisappear(): void {
     this.onRegisterBack(() => {});
+    this.platform.dispose();
     this.lifecycleRevision++;
     this.files.forEach((file: NoteImportFile) => { try { fileIo.unlinkSync(file.path); } catch (_) {} });
   }
@@ -214,6 +218,7 @@ export struct NoteCandidateExtractor {
   }
 
   private async extract(): Promise<void> {
+    if (this.platform.issue()) { this.message = this.platform.issue(); return; }
     if (!activeInstance.capabilities?.features.aiNoteExtraction.configured) {
       this.message = '尚未配置随记提取模型'; return;
     }
@@ -235,7 +240,7 @@ export struct NoteCandidateExtractor {
         if (!this.current(lifecycle, instance)) return;
         documents.push(parsed.document);
       }
-      const response = await apiClient.post<StudyNoteCandidateResponse>('/notes/candidates',
+      const response = await this.platform.request<StudyNoteCandidateResponse>('/notes/candidates',
         { documents } as CandidateDocumentsRequest);
       if (!this.current(lifecycle, instance)) return;
       this.drafts = response.result.candidates.map((candidate: StudyNoteCandidate) => this.toDraft(candidate));
@@ -243,7 +248,7 @@ export struct NoteCandidateExtractor {
       this.materialsExpanded = this.drafts.length === 0;
       this.evidenceExpanded = false;
       this.warning = response.result.warnings.join('；');
-      this.resultSummary = `${response.result.documents.length} 个文件 · ${response.result.documents.reduce((sum, doc) => sum + doc.sectionCount, 0)} 个内容区段 · ${response.result.model}`;
+      this.resultSummary = `${response.result.documents.length} 个文件，共 ${response.result.documents.reduce((sum, doc) => sum + doc.sectionCount, 0)} 个内容区段。模型：${response.result.model}`;
       if (this.drafts.length === 0 && !this.warning) this.message = '这次材料中没有适合保存为随记的内容。';
     } catch (error) {
       if (this.current(lifecycle, instance)) this.message = error instanceof ApiError ? error.message : 'AI提取失败，请稍后重试';
@@ -585,6 +590,7 @@ export struct NoteCandidateExtractor {
         }.width('100%').padding({ top: 16, bottom: 16 })
           .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
         }
+        PlatformModelPicker({ model: this.platform, busy: this.loading })
         this.materials()
         if (!this.aiCapabilities?.features.aiNoteExtraction.configured) {
           Row({ space: 8 }) {

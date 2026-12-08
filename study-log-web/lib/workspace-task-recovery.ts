@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { withWorkspace } from "./config.ts";
 import { startRagTaskRuntime } from "./rag-task-runtime.ts";
 import { runWorkspaceTask } from "./workspace-task-execution.ts";
+import { workspaceAiRuntime } from "./ai-operation-runtime.ts";
 
 async function needsRecovery(root: string) {
   let file = root;
@@ -37,5 +38,11 @@ export async function recoverWorkspaceTasks() {
     try {
       if (await needsRecovery(path.join(root, entry.name))) withWorkspace(entry.name, () => startRagTaskRuntime(runWorkspaceTask));
     } catch { console.error("Workspace question storage could not be reopened"); }
+    try {
+      const file = path.join(root, entry.name, "state", "ai-operations.sqlite");
+      const state = await fs.lstat(path.dirname(file)).catch(() => null);
+      const stat = state?.isDirectory() && !state.isSymbolicLink() ? await fs.lstat(file).catch(() => null) : null;
+      if (stat?.isFile() && !stat.isSymbolicLink() && stat.nlink === 1) withWorkspace(entry.name, () => workspaceAiRuntime());
+    } catch { console.error("Workspace AI operation storage could not be reopened"); }
   }
 }

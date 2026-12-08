@@ -1,3 +1,5 @@
+import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
+import { PlatformAiController } from '../../../common/network/PlatformAiController';
 import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
 import { FormKeyboardContext } from '../../../common/ui/FormKeyboardContext';
 import { ToolbarAction } from '../../../common/ui/ToolbarAction';
@@ -9,6 +11,7 @@ import { GenerationPreset } from '../LogAiController';
 
 @Component
 export struct LogAiPanel {
+  @ObjectLink platform: PlatformAiController;
   @Link mode: string;
   @Prop instruction: string = '';
   @Prop material: string = '';
@@ -112,6 +115,7 @@ export struct LogAiPanel {
         .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
       Scroll(this.formScroller) {
         Column({ space: 12 }) {
+          PlatformModelPicker({ model: this.platform, busy: this.busy })
           if (this.mode === 'generate') {
             Row({ space: 8 }) {
               Text('生成方案').layoutWeight(1).fontSize(13).fontColor($r('app.color.muted'))
@@ -169,7 +173,7 @@ export struct LogAiPanel {
               .onFocus(() => this.formKeyboard.focus(this.getUIContext(), 'log_ai_material', 'log_ai_generate_context'))
               .onBlur(() => this.formKeyboard.blur('log_ai_material'))
             this.action(() => this.busy ? '生成中' : '生成日志草稿', $r('app.media.wand_sparkles'),
-              () => this.ready && this.generateConfigured && !this.busy && !this.importing && !this.presetsLoading && !this.presetError &&
+              () => !this.platform.issue() && this.ready && this.generateConfigured && !this.busy && !this.importing && !this.presetsLoading && !this.presetError &&
               (this.materialHasText || this.instructionHasText || !!this.material.trim() || !!this.instruction.trim()),
               this.onGenerate)
             if (this.message) {
@@ -197,7 +201,7 @@ export struct LogAiPanel {
               .backgroundColor($r('app.color.surface_soft')).borderRadius(8)
               .border({ width: 1, color: $r('app.color.hairline') })
             this.action(() => this.busy ? '标注中' : '标注重点', $r('app.media.edit_3'),
-              () => this.ready && this.highlightConfigured && !this.busy && this.canHighlight, this.onHighlight)
+              () => !this.platform.issue() && this.ready && this.highlightConfigured && !this.busy && this.canHighlight, this.onHighlight)
             if (!this.highlightConfigured) {
               ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
             }

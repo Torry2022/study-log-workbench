@@ -1,3 +1,4 @@
+import { loadPlatformAi } from './platform-ai-fixture.mjs';
 ﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -11,9 +12,10 @@ async function controller(transport, changed = () => {}) {
   const source = await readFile(new URL('../entry/src/main/ets/features/stats/TaxonomyController.ets', import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS,
     target: ts.ScriptTarget.ES2022, experimentalDecorators: true } }).outputText;
+  const PlatformAiController = await loadPlatformAi(undefined, undefined, ApiError);
   const module = { exports: {} };
   runInNewContext(code, { module, exports: module.exports, Observed: value => value,
-    require() { return { ApiError }; } });
+    require() { return { ApiError, PlatformAiController }; } });
   return new module.exports.TaxonomyController(transport, changed);
 }
 

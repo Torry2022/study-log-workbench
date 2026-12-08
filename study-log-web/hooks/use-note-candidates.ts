@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmationOptions } from "@/components/ConfirmDialog";
@@ -25,6 +26,7 @@ export type NoteCandidatesController = ReturnType<typeof useNoteCandidates>;
 export function useNoteCandidates(options: Options) {
   const live = useRef(options); live.current = options;
   const [open, setOpen] = useState(false);
+  const platform = usePlatformModel(options.active && options.visible && open);
   const [files, setFiles] = useState<File[]>([]);
   const [candidates, setCandidates] = useState<CandidateDraft[]>([]);
   const [documents, setDocuments] = useState<StudyNoteCandidateResult["documents"]>([]);
@@ -120,7 +122,7 @@ export function useNoteCandidates(options: Options) {
       }
       if (!extracted.length) throw new Error(problems.join("；") || "没有可提取的材料");
       controller.signal.throwIfAborted(); setStatus("正在生成随记候选…");
-      const { result } = await requestJson<{ result: StudyNoteCandidateResult }>("/api/notes/candidates", { method: "POST", body: JSON.stringify({ documents: extracted }), signal: controller.signal });
+      const { result } = await platform.request<{ result: StudyNoteCandidateResult }>("/api/notes/candidates", { documents: extracted }, controller.signal);
       if (controller.signal.aborted || !live.current.active || !live.current.visible) return;
       setCandidates(result.candidates.map(item => ({ ...item, selected: true, sourcesText: item.sources.join("\n"), tagsText: item.tags.join("、"), newTagsConfirmed: false })));
       setDocuments(result.documents); setWarnings([...problems, ...result.warnings]); setModel(result.model);
@@ -150,7 +152,7 @@ export function useNoteCandidates(options: Options) {
       if (!controller.signal.aborted && live.current.active) setError(failure instanceof Error ? failure.message : "保存结果尚未确认，请重试同一批次");
     } finally { if (request.current === controller) { request.current = null; setBusy(null); } }
   }
-  return { open, files, candidates, documents, recordedAt, warnings, model, error, status, busy, dirty, locked, retrySave, configured,
+  return { platform, open, files, candidates, documents, recordedAt, warnings, model, error, status, busy, dirty, locked, retrySave, configured,
     configurationError, configurationMessages, refreshConfiguration, begin, beforeLeave, addFiles, extract, save, cancel,
     removeFile: (index: number) => { if (!locked) setFiles(items => items.filter((_, position) => position !== index)); },
     update, newTags, setRecordedAt: (value: string) => { if (!locked) setRecordedAt(value); },

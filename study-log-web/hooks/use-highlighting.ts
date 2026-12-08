@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestJson } from "@/lib/client-http";
@@ -19,6 +20,7 @@ export type HighlightingController = ReturnType<typeof useHighlighting>;
 
 export function useHighlighting(options: Options) {
   const live = useRef(options); live.current = options;
+  const platform = usePlatformModel(options.active && options.visible);
   const [review, setReview] = useState<HighlightReview | null>(null);
   const reviewRef = useRef(review); reviewRef.current = review;
   const [busy, setBusy] = useState(false);
@@ -72,7 +74,7 @@ export function useHighlighting(options: Options) {
     const original = live.current.content, date = live.current.date, token = epoch.current;
     const controller = new AbortController(); requestRef.current = controller; setBusy(true); setStatus("");
     try {
-      const { result } = await requestJson<{ result: HighlightedLog }>("/api/ai/bold-highlights", { method: "POST", body: JSON.stringify({ date, content: original }), signal: controller.signal });
+      const { result } = await platform.request<{ result: HighlightedLog }>("/api/ai/bold-highlights", { date, content: original }, controller.signal);
       if (controller.signal.aborted || token !== epoch.current || !live.current.active || !live.current.visible || live.current.date !== date) return;
       const next = { date, original, highlighted: result.content, model: result.model, boldCount: result.boldCount, warnings: result.warnings };
       reviewRef.current = next; setReview(next);
@@ -94,7 +96,7 @@ export function useHighlighting(options: Options) {
     } catch (error) { if (token === epoch.current) feedback(error instanceof Error ? error.message : "应用标注失败，当前草稿未修改", "error"); return false; }
     finally { if (token === epoch.current) { applying.current = false; setBusy(false); } }
   }
-  return { active: options.active, visible: options.visible, date: options.date, review, busy, stale, status, statusKind,
+  return { platform, active: options.active, visible: options.visible, date: options.date, review, busy, stale, status, statusKind,
     configured, inputProblem, configurationLoading, configurationError, configurationMessages,
     refreshConfiguration, request, cancel, closeReview, apply };
 }

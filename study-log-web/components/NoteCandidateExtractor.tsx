@@ -1,4 +1,5 @@
 "use client";
+import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { ChevronLeft, FileText, Save, Trash2, Upload, WandSparkles, X } from "lucide-react";
 import { useRef } from "react";
@@ -19,7 +20,8 @@ export function NoteCandidateExtractor({ extraction }: { extraction: NoteCandida
     </div>
     {extraction.files.length > 0 && <div className="notes-ai-files">{extraction.files.map((file, index) => <div className="notes-ai-file" key={`${file.name}:${index}`}><FileText size={17} /><div><strong>{file.name}</strong><span>{Math.max(1, Math.round(file.size / 1024))} KB</span></div><button type="button" disabled={extraction.locked} onClick={() => extraction.removeFile(index)} aria-label={`移除文件：${file.name}`}><X size={15} /></button></div>)}</div>}
     {!extraction.configured && <FeatureAvailability title="暂时无法提取随记" description="可以先选好材料，配置模型后再提取随记。" messages={extraction.configurationError ? [extraction.configurationError] : extraction.configurationMessages} onCheck={() => void extraction.refreshConfiguration()} />}
-    <div className="notes-ai-runbar"><p>提取时会将所选文件的文本发送给已配置的模型。候选不会自动保存。</p><div><button className="button primary" type="button" disabled={!extraction.configured || !extraction.files.length || extraction.locked} onClick={() => void extraction.extract()}><WandSparkles size={15} />{extraction.busy === "extract" ? "提取中" : extraction.candidates.length ? "重新提取" : "提取随记"}</button>{extraction.busy === "extract" && <button className="button secondary" type="button" onClick={extraction.cancel}>取消提取</button>}</div></div>
+    <PlatformModelPicker model={extraction.platform} disabled={extraction.locked} />
+    <div className="notes-ai-runbar"><p>提取时会将所选文件的文本发送给已配置的模型。候选不会自动保存。</p><div><button className="button primary" type="button" disabled={!extraction.configured || !extraction.platform.ready || !extraction.files.length || extraction.locked} onClick={() => void extraction.extract()}><WandSparkles size={15} />{extraction.busy === "extract" ? "提取中" : extraction.candidates.length ? "重新提取" : "提取随记"}</button>{extraction.busy === "extract" && <button className="button secondary" type="button" onClick={extraction.cancel}>取消提取</button>}</div></div>
     {extraction.error && <div className="notes-error" role="alert">{extraction.error}</div>}
     {extraction.status && <div className="notes-feedback" role="status">{extraction.status}</div>}
     {extraction.retrySave && <div className="notes-feedback" role="status">正在确认保存结果，暂时不能修改这些随记。可以重试保存，不会重复保存。</div>}

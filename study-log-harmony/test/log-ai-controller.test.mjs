@@ -1,3 +1,4 @@
+import { loadPlatformAi } from './platform-ai-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -46,9 +47,10 @@ async function controller(transport) {
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true
   } }).outputText;
+  const PlatformAiController = await loadPlatformAi(undefined, undefined, Error);
   const module = { exports: {} };
   runInNewContext(code, { module, exports: module.exports, Observed: value => value,
-    require: () => ({ ApiError: Error }) });
+    require: () => ({ ApiError: Error, PlatformAiController }) });
   return new module.exports.LogAiController(transport);
 }
 

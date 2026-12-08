@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getLightChatConfig } from "./ai-config.ts";
+import { getLightChatConfig, type ChatConfig } from "./ai-config.ts";
 import { requestChat, AiChatError } from "./ai-chat.ts";
 import { readWritingPrompt } from "./ai-prompts.ts";
 import { findLevelTwoHeadings } from "./day-content.ts";
@@ -205,10 +205,10 @@ export function buildCandidateSources(documents: ExtractedDocument[]): Candidate
   );
 }
 
-export async function extractStudyNoteCandidates(input: unknown, existingTags: StudyNoteFacet[] = [], signal?: AbortSignal): Promise<StudyNoteCandidateResult> {
+export async function extractStudyNoteCandidates(input: unknown, existingTags: StudyNoteFacet[] = [], signal?: AbortSignal, selectedConfig?: ChatConfig): Promise<StudyNoteCandidateResult> {
   const documents = validateCandidateDocuments(input);
   const sources = buildCandidateSources(documents);
-  const config = getLightChatConfig();
+  const config = selectedConfig ?? getLightChatConfig();
   const template = await readWritingPrompt("extraction");
   const content = await requestChat(config, [
     { role: "system", content: [template,

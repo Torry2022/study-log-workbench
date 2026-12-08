@@ -1,3 +1,4 @@
+import { PlatformAiController } from '../../common/network/PlatformAiController';
 import { ApiClient, ApiError } from '../../common/network/ApiClient';
 import { InstanceCapabilities } from '../../common/network/InstanceConfig';
 
@@ -30,9 +31,10 @@ export class LogAiController {
   presetError: string = '';
   private presetsRevision: number = 0;
   private revision: number = 0;
+  platform: PlatformAiController;
   private transport: ApiClient;
 
-  constructor(transport: ApiClient) { this.transport = transport; }
+  constructor(transport: ApiClient) { this.transport = transport; this.platform = new PlatformAiController(transport); }
 
   get requestRevision(): number { return this.revision; }
 
@@ -43,6 +45,7 @@ export class LogAiController {
   }
 
   dispose(): void {
+    this.platform.dispose();
     this.revision++; this.presetsRevision++;
     this.busy = false; this.importing = false; this.reviewOpen = false;
     this.presets = []; this.presetId = 'legacy'; this.presetsLoaded = false;
@@ -77,13 +80,14 @@ export class LogAiController {
   }
 
   async generate(date: string): Promise<void> {
+    if (this.platform.issue()) { this.message = this.platform.issue(); return; }
     if (!date || this.busy || this.presetsLoading || this.presetError || (!this.instruction.trim() && !this.material.trim())) return;
     const revision = ++this.revision;
     this.busy = true; this.message = ''; this.output = ''; this.outputDate = '';
     try {
       const request: GenerateRequest = { date, material: this.material, instruction: this.instruction };
       if (this.presetId !== 'legacy') request.presetId = this.presetId;
-      const response = await this.transport.post<GeneratedLogResponse>('/ai/generate', request);
+      const response = await this.platform.request<GeneratedLogResponse>('/ai/generate', request);
       if (revision !== this.revision) return;
       if (!response.result || typeof response.result.content !== 'string') throw new Error('生成响应格式异常');
       this.output = response.result.content;
@@ -96,6 +100,7 @@ export class LogAiController {
   }
 
   async highlight(date: string, body: string): Promise<void> {
+    if (this.platform.issue()) { this.message = this.platform.issue(); return; }
     if (!date || !body.trim() || this.busy) return;
     const revision = ++this.revision;
     this.busy = true; this.message = ''; this.reviewOpen = false;
@@ -103,7 +108,7 @@ export class LogAiController {
     try {
       const content = `## ${date}\n\n${body}\n`;
       const request: HighlightRequest = { date, content };
-      const response = await this.transport.post<HighlightResponse>('/ai/bold-highlights', request);
+      const response = await this.platform.request<HighlightResponse>('/ai/bold-highlights', request);
       if (revision !== this.revision) return;
       if (!response.result || typeof response.result.content !== 'string') throw new Error('标注响应格式异常');
       this.message = (response.result.warnings || []).join('\n');

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
+import { hostedAiOperation } from "@/lib/ai-operation-route";
 import { AiChatError } from "@/lib/ai-chat";
 import { ChatConfigurationError } from "@/lib/ai-config";
 import { suggestTaxonomy, TaxonomySuggestionInputError } from "@/lib/ai-taxonomy";
@@ -7,8 +8,7 @@ import { suggestTaxonomy, TaxonomySuggestionInputError } from "@/lib/ai-taxonomy
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     const reader = request.body?.getReader();
     if (!reader) return Response.json({ error: "请提供标签 JSON" }, { status: 400, headers });
@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
     let input;
     try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); }
     catch { return Response.json({ error: "请求正文必须是有效 JSON" }, { status: 400, headers }); }
+    const hosted = hostedAiOperation(request, "taxonomy", input); if (hosted) return hosted;
     return Response.json(await suggestTaxonomy(input, request.signal), { headers });
   } catch (error) {
     if (error instanceof TaxonomySuggestionInputError) return Response.json({ error: error.message }, { status: 400, headers });
@@ -31,4 +32,4 @@ export async function POST(request: NextRequest) {
     if (error instanceof AiChatError) return Response.json({ error: error.message, code: error.code }, { status: error.status, headers });
     return Response.json({ error: "分类建议失败，请检查模型配置或稍后重试" }, { status: 500, headers });
   }
-}
+});

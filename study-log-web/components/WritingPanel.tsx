@@ -1,4 +1,5 @@
 "use client";
+import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { Check, Upload, Wand2, X } from "lucide-react";
 import { FeatureAvailability } from "./FeatureAvailability";
@@ -31,6 +32,7 @@ export function WritingPanel({ writing }: { writing: WritingController; themeMod
   return <div className="writing-panel panel-body">
     {(writing.configurationError || writing.configurationMessages.length > 0) && <FeatureAvailability title={writing.configurationError ? "暂时无法检查 AI 服务" : "暂时无法生成日志"} description="可以先整理学习材料，配置模型后再生成草稿。" messages={writing.configurationError ? [writing.configurationError] : writing.configurationMessages} busy={writing.configurationLoading} onCheck={() => void writing.refreshConfiguration()} />}
     {!writing.date && <WorkspaceState kind="empty" title="未选择日志" description="选择记录日期后，可将学习材料整理成日志草稿。" layout="compact" className="inspector-empty-state" />}
+    <PlatformModelPicker model={writing.platform} disabled={Boolean(writing.busy)} />
     <GenerationPresetControls presets={writing.presets} disabled={Boolean(writing.busy)} />
     <label htmlFor="writing-instruction">补充要求</label>
     <textarea id="writing-instruction" ref={instruction} className="dark-input instruction-textarea" value={writing.instruction} onChange={event => writing.setInstruction(event.target.value)} placeholder="例如：简写、突出项目实践、保留术语" rows={1} />
@@ -39,7 +41,7 @@ export function WritingPanel({ writing }: { writing: WritingController; themeMod
     </label></div>
     <textarea id="writing-material" className="material-textarea" value={writing.material} onChange={event => writing.setMaterial(event.target.value)} placeholder="粘贴笔记、代码片段、课程内容或项目进展" />
     {writing.date && writing.inputProblem && (writing.material || writing.instruction) && <p className="status-line warning">{writing.inputProblem}</p>}
-    <button className="button primary full" type="button" onClick={() => void writing.generate()} disabled={Boolean(writing.busy) || writing.presets.loading || writing.presets.saving || !writing.configured || Boolean(writing.inputProblem)}><Wand2 size={15} />{writing.busy === "generate" ? "生成中" : "生成日志草稿"}</button>
+    <button className="button primary full" type="button" onClick={() => void writing.generate()} disabled={Boolean(writing.busy) || writing.presets.loading || writing.presets.saving || !writing.configured || !writing.platform.ready || Boolean(writing.inputProblem)}><Wand2 size={15} />{writing.busy === "generate" ? "生成中" : "生成日志草稿"}</button>
     {writing.busy === "generate" && <p className="status-line pending" role="status">正在生成日志草稿…</p>}
     {writing.busy && writing.busy !== "apply" && <button className="mini-button" type="button" onClick={writing.cancelOperation}><X size={13} />取消当前操作</button>}
     {writing.status && <p className={`status-line ${writing.statusKind}`} role={writing.statusKind === "error" ? "alert" : "status"}>{writing.status}</p>}

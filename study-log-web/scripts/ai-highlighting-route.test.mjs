@@ -52,7 +52,7 @@ test('actual highlight route authenticates before reading, returns review-only c
   }
   const secret = crypto.randomBytes(48).toString('hex');
   const auth = await load('../lib/auth.ts', { '@/lib/config': { getSessionSecret: () => secret, getAppPassword: () => assert.fail('password read'), getCookieSecure: () => false } });
-  const route = await load('../app/api/ai/bold-highlights/route.ts', { '@/lib/auth': auth, '@/lib/ai-chat': chat, '@/lib/ai-config': config, '@/lib/ai-prompts': prompts, '@/lib/ai-highlighting': highlighting });
+  const route = await load('../app/api/ai/bold-highlights/route.ts', { '@/lib/ai-operation-route': { hostedAiOperation: () => null }, '@/lib/auth': auth, '@/lib/ai-chat': chat, '@/lib/ai-config': config, '@/lib/ai-prompts': prompts, '@/lib/ai-highlighting': highlighting });
   assert.equal((await route.POST({ cookies: new Map(), headers: new Headers(), get body() { assert.fail('unauthenticated body read'); } })).status, 401);
   assert.equal(calls, 0);
   const valid = { date: '2026-01-15', content: '### Header\n\nAlpha content. **Existing**' };

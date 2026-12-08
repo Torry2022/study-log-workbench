@@ -1,6 +1,6 @@
 import { unified } from "unified";
 import remarkParse from "remark-parse";
-import { getChatConfig } from "./ai-config.ts";
+import { getChatConfig, type ChatConfig } from "./ai-config.ts";
 import { readGenerationPreset } from "./generation-presets-store.ts";
 import { AiChatError, requestChat } from "./ai-chat.ts";
 import { getDay, listSavedDayContents } from "./log-store.ts";
@@ -81,10 +81,10 @@ export function normalizeGeneratedFragment(value: string, date: string): string 
   return content;
 }
 
-export async function generateLogDraft(value: GenerateInput, signal?: AbortSignal): Promise<GeneratedLog> {
+export async function generateLogDraft(value: GenerateInput, signal?: AbortSignal, selectedConfig?: ChatConfig): Promise<GeneratedLog> {
   const input = validateGenerationInput(value);
   if (signal?.aborted) throw new AiChatError("AI_CANCELLED", "已取消生成", 499);
-  const config = getChatConfig();
+  const config = selectedConfig ?? getChatConfig();
   const [template, existing, days] = await Promise.all([readGenerationPreset(input.presetId), getDay(input.date), listSavedDayContents()]);
   if (signal?.aborted) throw new AiChatError("AI_CANCELLED", "已取消生成", 499);
   const headings = [...new Set(days.filter(day => day.date <= input.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)

@@ -213,7 +213,8 @@ test("both authenticated routes enforce stream limits, safe errors and real serv
     const dependencies = { "@/lib/ai-chat": chat, "@/lib/ai-config": config, "@/lib/ai-prompts": prompts, "@/lib/note-candidates": candidates, "@/lib/ai-taxonomy": taxonomy,
       "@/lib/notes-store": { listStudyNotes: async () => ({ tags: [{ value: "Known Tag", count: 1 }] }) }, ...overrides };
     runInNewContext(outputText, { Response, TextDecoder, Buffer, exports: module.exports, require(name) {
-      if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+      if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+      if (name === "@/lib/ai-operation-route") return { hostedAiOperation: () => null };
       if (dependencies[name]) return dependencies[name]; throw new Error(`Unexpected dependency ${name}`);
     } }); return module.exports.POST;
   };

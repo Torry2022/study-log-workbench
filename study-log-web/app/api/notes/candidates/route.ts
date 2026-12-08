@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
+import { hostedAiOperation } from "@/lib/ai-operation-route";
 import { AiChatError } from "@/lib/ai-chat";
 import { ChatConfigurationError } from "@/lib/ai-config";
 import { WritingPromptError } from "@/lib/ai-prompts";
@@ -9,8 +10,7 @@ import { extractStudyNoteCandidates, validateCandidateDocuments, NoteCandidateIn
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     const reader = request.body?.getReader();
     if (!reader) return Response.json({ error: "请提供已解析的材料 JSON" }, { status: 400, headers });
@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
     let input;
     try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); }
     catch { return Response.json({ error: "请求正文必须是有效 JSON" }, { status: 400, headers }); }
+    const hosted = hostedAiOperation(request, "notes", input); if (hosted) return hosted;
     const documents = validateCandidateDocuments(input?.documents);
     const tags = (await listStudyNotes()).tags;
     return Response.json({ result: await extractStudyNoteCandidates(documents, tags, request.signal) }, { headers });
@@ -35,4 +36,4 @@ export async function POST(request: NextRequest) {
     if (error instanceof AiChatError) return Response.json({ error: error.message, code: error.code }, { status: error.status, headers });
     return Response.json({ error: "候选提取失败，请检查模型配置或稍后重试" }, { status: 500, headers });
   }
-}
+});

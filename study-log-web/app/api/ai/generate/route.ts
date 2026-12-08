@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
+import { hostedAiOperation } from "@/lib/ai-operation-route";
 import { AiChatError } from "@/lib/ai-chat";
 import { ChatConfigurationError } from "@/lib/ai-config";
 import { WritingPromptError } from "@/lib/ai-prompts";
@@ -9,8 +10,7 @@ import { AiGenerationInputError, generateLogDraft } from "@/lib/ai-generation";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     // Bound JSON allocation even when Content-Length is absent or inaccurate.
     const reader = request.body?.getReader();
@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
     let input;
     try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); }
     catch { return Response.json({ error: "请求正文必须是有效 JSON" }, { status: 400, headers }); }
+    const hosted = hostedAiOperation(request, "generate", input); if (hosted) return hosted;
     const result = await generateLogDraft(input, request.signal);
     return Response.json({ result }, { headers });
   } catch (error) {
@@ -37,4 +38,4 @@ export async function POST(request: NextRequest) {
     if (error instanceof AiChatError) return Response.json({ error: error.message, code: error.code }, { status: error.status, headers });
     return Response.json({ error: "生成失败，请检查模型配置或稍后重试", code: "AI_GENERATION_FAILED" }, { status: 500, headers });
   }
-}
+});

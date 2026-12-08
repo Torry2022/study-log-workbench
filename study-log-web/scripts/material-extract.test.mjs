@@ -89,7 +89,7 @@ test("API authenticates before reading input, returns only document, and hides u
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
   const module = { exports: {} }; let authorized = false; const service = { ...material };
   runInNewContext(outputText, { Response, exports: module.exports, require(name) {
-    if (name === "@/lib/auth") return { requireAuth: () => authorized ? null : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
     if (name === "@/lib/upload-extract") return service;
     throw new Error(`Unexpected dependency ${name}`);
   } });

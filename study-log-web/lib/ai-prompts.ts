@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
-import { getLogRoot } from "./config.ts";
+import { currentWorkspace, getLogRoot } from "./config.ts";
 
 export const WRITING_PROMPTS = ["generation", "highlighting", "extraction"] as const;
 export type WritingPrompt = typeof WRITING_PROMPTS[number];
@@ -45,7 +45,7 @@ export async function readWritingPrompt(kind: WritingPrompt): Promise<string> {
   if (!WRITING_PROMPTS.includes(kind)) throw new Error("未知的写作模板类型");
   let root: string;
   try { root = getLogRoot(); } catch { throw new WritingPromptError(kind, "invalid_root"); }
-  const file = path.join(root, "prompts", `${kind}.md`);
+  const file = currentWorkspace() ? path.resolve("../prompts", `${kind}.md`) : path.join(root, "prompts", `${kind}.md`);
   try {
     await checkPath(file, kind);
     const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));

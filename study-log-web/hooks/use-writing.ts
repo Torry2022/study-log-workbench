@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmationOptions } from "@/components/ConfirmDialog";
@@ -20,6 +21,7 @@ export type WritingController = ReturnType<typeof useWriting>;
 
 export function useWriting(options: Options) {
   const live = useRef(options); live.current = options;
+  const platform = usePlatformModel(options.active && options.visible);
   const presets = useGenerationPresets(options.active);
   const usesLegacyTemplate = presets.selectedId === "legacy";
   const [instruction, setInstruction] = useState("");
@@ -144,8 +146,7 @@ export function useWriting(options: Options) {
     }
     const operation = begin("generate");
     try {
-      const { result } = await requestJson<{ result: GeneratedLog }>("/api/ai/generate", { method: "POST", signal: operation.controller.signal,
-        body: JSON.stringify({ date: operation.date, material: inputs.current.material, instruction: inputs.current.instruction, presetId: presets.selectedId }) });
+      const { result } = await platform.request<{ result: GeneratedLog }>("/api/ai/generate", { date: operation.date, material: inputs.current.material, instruction: inputs.current.instruction, presetId: presets.selectedId }, operation.controller.signal);
       if (!current(operation)) return;
       setOutput(result.content); setOutputDate(operation.date); setGenerationWarnings(result.warnings);
       feedback(`已生成草稿，模型：${result.model}`);
@@ -162,7 +163,7 @@ export function useWriting(options: Options) {
     } catch (error) { if (current(operation)) feedback(error instanceof Error ? error.message : "追加失败，生成草稿已保留", "error"); }
     finally { finish(operation); }
   }
-  return { active: options.active, visible: options.visible, date: options.date, instruction, material, output, outputDate,
+  return { platform, active: options.active, visible: options.visible, date: options.date, instruction, material, output, outputDate,
     setInstruction, setMaterial, setOutput: (value: string) => { setOutput(value); if (!inputs.current.outputDate) setOutputDate(live.current.date); },
     materialWarnings, generationWarnings, status, statusKind, busy, dirty, configured, inputProblem, presets,
     configurationLoading, configurationError, configurationMessages: capabilities ? writingConfigurationMessages(capabilities, usesLegacyTemplate) : [],

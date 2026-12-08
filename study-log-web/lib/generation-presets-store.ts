@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getBackupRoot, getLogRoot } from "./config.ts";
+import { currentWorkspace, getBackupRoot, getLogRoot } from "./config.ts";
 import { MAX_WRITING_PROMPT_BYTES, readWritingPrompt, WritingPromptError } from "./ai-prompts.ts";
 import { LEGACY_GENERATION_PRESET, type GenerationPreset, type GenerationPresetsSnapshot } from "./generation-presets-types.ts";
 
@@ -80,6 +80,7 @@ function version(raw: string | null): string { return crypto.createHash("sha256"
 async function readFile(root: string): Promise<{ file: PresetsFile; raw: string | null }> {
   await checkedDirectory(root);
   const directory = path.join(root, "prompts");
+  if (currentWorkspace()) await fs.mkdir(directory, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
   await checkedDirectory(directory);
   const raw = await readRaw(path.join(directory, FILE_NAME));
   if (raw === null) return { raw, file: { schemaVersion: 1, defaultPresetId: LEGACY_GENERATION_PRESET, presets: [] } };

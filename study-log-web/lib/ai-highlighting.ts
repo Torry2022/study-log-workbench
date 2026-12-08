@@ -1,4 +1,4 @@
-import { getChatConfig } from "./ai-config.ts";
+import { getChatConfig, type ChatConfig } from "./ai-config.ts";
 import { readWritingPrompt } from "./ai-prompts.ts";
 import { AiChatError, requestChat } from "./ai-chat.ts";
 import { isValidLogDate, todayInShanghai } from "./study-date.ts";
@@ -18,10 +18,10 @@ export function validateHighlightInput(value: unknown): HighlightInput {
   return { date: input.date, content: input.content };
 }
 
-export async function highlightLogFocus(value: HighlightInput, signal?: AbortSignal): Promise<HighlightedLog> {
+export async function highlightLogFocus(value: HighlightInput, signal?: AbortSignal, selectedConfig?: ChatConfig): Promise<HighlightedLog> {
   const input = validateHighlightInput(value);
   if (signal?.aborted) throw new AiChatError("AI_CANCELLED", "已取消标注", 499);
-  const config = getChatConfig();
+  const config = selectedConfig ?? getChatConfig();
   const template = await readWritingPrompt("highlighting");
   if (signal?.aborted) throw new AiChatError("AI_CANCELLED", "已取消标注", 499);
   const segments = collectHighlightSegments(input.content);

@@ -84,6 +84,17 @@ export class InstanceStore {
     await this.store.flush();
   }
 
+  async readAiOperation(namespace: string, feature: string): Promise<string> {
+    if (!this.store) throw new Error('连接设置尚未初始化');
+    return await this.store.get(`ai-operation:${namespace}:${feature}`, '') as string;
+  }
+
+  async writeAiOperation(namespace: string, feature: string, raw: string): Promise<void> {
+    if (!this.store) throw new Error('连接设置尚未初始化');
+    await this.store.put(`ai-operation:${namespace}:${feature}`, raw);
+    await this.store.flush();
+  }
+
   async readLegacyQaPending(namespace: string): Promise<string> {
     if (!this.store) throw new Error('连接设置尚未初始化');
     return await this.store.get(`rag-pending:${namespace}`, '[]') as string;

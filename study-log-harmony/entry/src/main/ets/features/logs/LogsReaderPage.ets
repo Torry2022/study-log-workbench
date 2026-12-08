@@ -2372,6 +2372,7 @@ export struct LogsReaderPage {
   private openAiTools(mode: string = 'generate'): void {
     if (this.sidebar.sidebarAnimating) return;
     this.aiMode = mode;
+    this.ai.platform.load();
     if (!this.ai.presetsLoaded && !this.ai.presetsLoading) this.ai.loadPresets();
     if (this.aiOpen && !this.aiClosing) return;
     this.aiClosing = false;
@@ -2501,7 +2502,7 @@ export struct LogsReaderPage {
 
   @Builder
   private aiToolsPanel() {
-    LogAiPanel({ mode: $aiMode, instruction: this.ai.instruction,
+    LogAiPanel({ platform: this.ai.platform, mode: $aiMode, instruction: this.ai.instruction,
       material: this.ai.material, output: this.ai.output,
       presets: this.ai.presets, presetId: this.ai.presetId,
       presetsLoading: this.ai.presetsLoading, presetError: this.ai.presetError,

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ const same = (left: Taxonomy, right: Taxonomy) => left.version === right.version
 
 export function useTaxonomySuggestions(options: Options) {
   const live = useRef(options); live.current = options;
+  const platform = usePlatformModel(options.active && options.visible);
   const [review, setReview] = useState<Review | null>(null);
   const reviewRef = useRef(review); reviewRef.current = review;
   const [phase, setPhase] = useState<"idle" | "requesting" | "applying">("idle");
@@ -67,8 +69,7 @@ export function useTaxonomySuggestions(options: Options) {
     const snapshot = state.saved;
     const controller = new AbortController(); requestRef.current = controller; setPhase("requesting"); setStatus(""); setVersionChanged(false);
     try {
-      const result = await requestJson<TaxonomySuggestionResult>("/api/taxonomy/suggest", { method: "POST", signal: controller.signal,
-        body: JSON.stringify({ mode: "organize", items: items.map(item => ({ tag: item.tag, sources: item.sources.slice(0, 4) })) }) });
+      const result = await platform.request<TaxonomySuggestionResult>("/api/taxonomy/suggest", { mode: "organize", items: items.map(item => ({ tag: item.tag, sources: item.sources.slice(0, 4) })) }, controller.signal);
       if (requestRef.current !== controller || controller.signal.aborted || !live.current.active || !live.current.visible) return;
       if (!same(live.current.draft, snapshot) || !same(live.current.saved, snapshot) || result.snapshotVersion !== snapshot.version) {
         setVersionChanged(true); setStatus("分类保存版本已变化，本次建议未载入；请重新读取分类后再请求。"); return;
@@ -111,7 +112,7 @@ export function useTaxonomySuggestions(options: Options) {
       if (requestRef.current === controller && !controller.signal.aborted) setStatus(error instanceof Error ? error.message : "核对分类版本失败，草稿未修改");
     } finally { if (requestRef.current === controller) { requestRef.current = null; setPhase("idle"); } }
   }
-  return { review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, inputProblem,
+  return { platform, review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, inputProblem,
     refreshConfiguration, request, cancel: () => { cancel(); setStatus("已取消分类建议请求。"); }, discard, editSuggestion, apply };
 }
 export type TaxonomySuggestionsController = ReturnType<typeof useTaxonomySuggestions>;

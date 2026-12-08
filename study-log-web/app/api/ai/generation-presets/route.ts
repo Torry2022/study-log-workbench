@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { workspaceRoute } from "@/lib/auth";
 import { GenerationPresetError, listGenerationPresets, mutateGenerationPresets } from "@/lib/generation-presets-store";
 
 export const runtime = "nodejs";
@@ -26,19 +26,16 @@ async function body(request: NextRequest): Promise<Record<string, unknown>> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new GenerationPresetError("请求内容无效，请刷新后重试");
   return value as Record<string, unknown>;
 }
-export async function GET(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+export const GET = workspaceRoute(async (request: NextRequest) => {
   try { return Response.json(await listGenerationPresets(), { headers }); } catch (error) { return failure(error); }
-}
-export async function POST(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const POST = workspaceRoute(async (request: NextRequest) => {
   try {
     const input = await body(request);
     return Response.json(await mutateGenerationPresets({ action: "create", version: input.version, name: input.name, prompt: input.prompt }), { headers });
   } catch (error) { return failure(error); }
-}
-export async function PATCH(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const PATCH = workspaceRoute(async (request: NextRequest) => {
   try {
     const input = await body(request);
     if ("defaultPresetId" in input) {
@@ -47,11 +44,10 @@ export async function PATCH(request: NextRequest) {
     }
     return Response.json(await mutateGenerationPresets({ action: "update", version: input.version, id: input.id, name: input.name, prompt: input.prompt }), { headers });
   } catch (error) { return failure(error); }
-}
-export async function DELETE(request: NextRequest) {
-  const unauthorized = requireAuth(request); if (unauthorized) return unauthorized;
+});
+export const DELETE = workspaceRoute(async (request: NextRequest) => {
   try {
     const input = await body(request);
     return Response.json(await mutateGenerationPresets({ action: "delete", version: input.version, id: input.id }), { headers });
   } catch (error) { return failure(error); }
-}
+});

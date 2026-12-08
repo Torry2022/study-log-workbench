@@ -26,15 +26,21 @@ async function updateUsage(task: string, action: string, body: object) {
 export async function runWorkspaceTask(input: RagTaskSubmission, signal: AbortSignal, task: string) {
   if (!input.modelId) throw new RagTaskError("RAG_MODEL_REQUIRED", "请选择问答模型", 400);
   signal.throwIfAborted();
-  const response = await updateUsage(task, "reservation", { model: input.modelId });
+  const chat = await reserveWorkspaceModel(task, input.modelId);
+  signal.throwIfAborted();
+  return createRagQueryStream(input, { chat, lightChat: chat, mcp: getMcpConfig(), executionEnv: {} }, signal);
+}
+
+export async function reserveWorkspaceModel(task: string, model: string) {
+  const response = await updateUsage(task, "reservation", { model });
   if (!response.ok) {
     if (response.status === 429) throw new RagTaskError("RAG_BUDGET_EXHAUSTED", "本月剩余额度不足", 429);
     if (response.status === 403) throw new RagTaskError("RAG_MODEL_UNAVAILABLE", "所选模型已停用或授权已变更", 403);
     throw new Error("Task reservation failed");
   }
-  signal.throwIfAborted();
-  const chat = { apiKey: process.env.WORKBENCH_WORKER_KEY!, model: input.modelId, baseUrl: new URL("chat/completions", usageEndpoint(task)).href };
-  return createRagQueryStream(input, { chat, lightChat: chat, mcp: getMcpConfig(), executionEnv: {} }, signal);
+  const reserved = await response.json() as { model?: unknown; name?: unknown };
+  if (reserved.model !== model || typeof reserved.name !== "string" || !reserved.name.trim() || reserved.name.length > 200) throw new Error("Invalid reserved model");
+  return { apiKey: process.env.WORKBENCH_WORKER_KEY!, model: reserved.name, baseUrl: new URL("chat/completions", usageEndpoint(task)).href };
 }
 
 export async function finishWorkspaceTask(task: string, state: string, errorCode: string) {

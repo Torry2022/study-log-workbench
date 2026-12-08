@@ -11,7 +11,20 @@ import ts from 'typescript';
 import * as presets from '../lib/generation-presets-store.ts';
 import { parseGenerationPresets, survivingPresetSelection } from '../lib/generation-presets-view.ts';
 import { generateLogDraft, validateGenerationInput } from '../lib/ai-generation.ts';
+import { withWorkspace } from '../lib/config.ts';
 const require = createRequire(import.meta.url), next = require('next/server');
+
+test('fresh hosted workspaces use bundled defaults and keep custom presets in separate directories', async t => {
+  const { root } = await fixture(t), a = crypto.randomUUID(), b = crypto.randomUUID();
+  for (const id of [a, b]) await fs.mkdir(path.join(root, id));
+  const first = await withWorkspace(a, () => presets.listGenerationPresets());
+  assert.equal(first.presets[0].issue, undefined);
+  await withWorkspace(a, () => presets.mutateGenerationPresets({ action: 'create', version: first.version, name: 'Workspace A preset', prompt: '合成写作规范' }));
+  const own = await withWorkspace(a, () => presets.listGenerationPresets());
+  const other = await withWorkspace(b, () => presets.listGenerationPresets());
+  assert.ok(own.presets.some(item => item.name === 'Workspace A preset'));
+  assert.ok(!other.presets.some(item => item.name === 'Workspace A preset'));
+});
 
 async function fixture(t) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-presets-'));

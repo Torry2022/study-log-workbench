@@ -1,3 +1,4 @@
+import { PlatformModelPicker } from '../../common/ui/PlatformModelPicker';
 import { SearchPageHeader } from '../../common/ui/WorkspaceChrome';
 import { appFeedback, FeedbackTone } from '../../common/ui/AppFeedback';
 import { AppDropdown, SearchField } from '../../common/ui/FormControls';
@@ -28,6 +29,7 @@ export struct TaxonomyManagerPage {
   @State private domainDraft: string = '';
   aboutToAppear(): void {
     this.alive = true;
+    this.data.platform.load();
     this.draftNamespace = activeInstance.namespace;
     this.data.load().then((loaded: boolean) => {
       if (!loaded || !this.alive || activeInstance.namespace !== this.draftNamespace) return;
@@ -314,6 +316,7 @@ export struct TaxonomyManagerPage {
             .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(10)
 
             }
+            PlatformModelPicker({ model: this.data.platform, busy: this.data.suggestionBusy })
             Button({ type: ButtonType.Normal }) {
               Row({ space: 7 }) {
                 if (this.data.suggestionBusy) LoadingProgress().width(16).height(16).color($r('app.color.ink'))
@@ -324,7 +327,7 @@ export struct TaxonomyManagerPage {
             }
             .width('100%').height(40).fontColor($r('app.color.ink')).backgroundColor($r('app.color.canvas'))
             .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-            .enabled(!!this.aiCapabilities?.features.aiTaxonomy.configured && !this.data.suggestionBusy &&
+            .enabled(!this.data.platform.issue() && !!this.aiCapabilities?.features.aiTaxonomy.configured && !this.data.suggestionBusy &&
               !this.data.busy && this.pendingItems().length > 0 && this.pendingItems().length <= 200 &&
               !this.data.hasChanges())
             .onClick(() => this.requestSuggestions()).id('taxonomy_suggest')

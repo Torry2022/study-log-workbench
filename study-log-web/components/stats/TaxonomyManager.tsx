@@ -1,4 +1,5 @@
 "use client";
+import { PlatformModelPicker } from "../PlatformModelPicker";
 
 import { ArrowLeft, LockKeyhole, Save, Search, Sparkles, Trash2 } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
@@ -96,12 +97,13 @@ export function TaxonomyManager({
         <button className="button secondary" disabled={busy} onClick={onBack}><ArrowLeft size={15} />月度复盘</button>
         <div><h2>分类管理</h2><p>让 AI 整理学习领域，审核后保存；已有分类可继续手动完善。</p></div>
         <div className="taxonomy-manager-actions">
-          <button className="button secondary" disabled={busy || ai.phase !== "idle" || !ai.configured || Boolean(ai.inputProblem) || pendingRows.length === 0 || pendingRows.length > 200}
+          <button className="button secondary" disabled={busy || ai.phase !== "idle" || !ai.configured || !ai.platform.ready || Boolean(ai.inputProblem) || pendingRows.length === 0 || pendingRows.length > 200}
             onClick={() => void ai.request(pendingRows)}><Sparkles size={15} />{ai.phase === "requesting" ? "分类中" : `AI 整理分类 (${pendingRows.length})`}</button>
           {established && <button className="button primary" disabled={busy || ai.phase !== "idle" || Boolean(ai.review)} onClick={onSave}><Save size={15} />保存映射</button>}
         </div>
       </header>
 
+      <PlatformModelPicker model={ai.platform} disabled={busy || ai.phase !== "idle"} />
       <div className="taxonomy-ai-status" aria-live="polite">
         {ai.configurationLoading && <p>正在读取 AI 配置…</p>}
         {!ai.configured && !ai.configurationLoading && <FeatureAvailability title="暂时无法获取分类建议" description={established ? "已有分类仍可手动调整和保存。" : "配置模型后，可由 AI 整理学习领域。记录天数、小节数量、学习日历和高频主题仍可查看。"} messages={ai.configurationError ? [ai.configurationError] : ai.configurationMessages} busy={ai.configurationLoading} onCheck={() => void ai.refreshConfiguration()} />}

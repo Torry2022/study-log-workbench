@@ -51,7 +51,7 @@ test('actual generation route authenticates first, bounds JSON, propagates cance
   }
   const secret = crypto.randomBytes(48).toString('hex');
   const auth = await load('../lib/auth.ts', { '@/lib/config': { getSessionSecret: () => secret, getAppPassword: () => assert.fail('password read'), getCookieSecure: () => false } });
-  const route = await load('../app/api/ai/generate/route.ts', { '@/lib/auth': auth, '@/lib/ai-chat': chat, '@/lib/ai-config': config, '@/lib/ai-prompts': prompts, '@/lib/ai-generation': generation, '@/lib/generation-presets-store': presets });
+  const route = await load('../app/api/ai/generate/route.ts', { '@/lib/ai-operation-route': { hostedAiOperation: () => null }, '@/lib/auth': auth, '@/lib/ai-chat': chat, '@/lib/ai-config': config, '@/lib/ai-prompts': prompts, '@/lib/ai-generation': generation, '@/lib/generation-presets-store': presets });
   assert.equal((await route.POST({ cookies: new Map(), headers: new Headers(), get body() { assert.fail('unauthenticated body read'); } })).status, 401);
   assert.equal(calls, 0);
   const valid = { date: '2026-01-15', material: '合成素材' };

@@ -18,10 +18,14 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
   const workspace = currentWorkspace();
   if (workspace) {
     const ready = workspaceTasksConfigured();
+    const provider = Boolean(process.env.WORKBENCH_WORKER_KEY && process.env.WORKBENCH_WORKER_KEY.length >= 32);
+    const templates = await inspectWritingPrompts();
     return NextResponse.json({ instanceId: workspace, serverVersion: packageInfo.version, apiContractVersion: 1,
       authentication: { accounts: true },
-      features: { aiWriting: { supported: false, configured: false }, aiTaxonomy: { supported: false, configured: false },
-        aiHighlighting: { supported: false, configured: false }, aiNoteExtraction: { supported: false, configured: false },
+      aiOperations: { protocolVersion: 1 },
+      aiConfiguration: { provider: { configured: provider, issues: [] }, templates },
+      features: { aiWriting: { supported: true, configured: provider && templates.generation.configured }, aiTaxonomy: { supported: true, configured: provider },
+        aiHighlighting: { supported: true, configured: provider && templates.highlighting.configured }, aiNoteExtraction: { supported: true, configured: provider && templates.extraction.configured },
         ragTasks: { supported: true, configured: ready, protocolVersion: 1, questionEditing: true },
         rag: { supported: true, configured: ready } } }, { headers: { "Cache-Control": "no-store" } });
   }

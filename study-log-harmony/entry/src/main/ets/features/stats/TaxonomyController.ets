@@ -1,3 +1,4 @@
+import { PlatformAiController } from '../../common/network/PlatformAiController';
 import { ApiClient, ApiError } from '../../common/network/ApiClient';
 import { Taxonomy, TaxonomyCatalogItem, TaxonomyResponse, TaxonomySaveRequest, TaxonomySaveResponse,
   TaxonomySuggestion, TaxonomySuggestionResponse, TaxonomySuggestionResultItem, TaxonomySuggestionRequest,
@@ -22,15 +23,16 @@ export class TaxonomyController {
   private revision: number = 0;
   private suggestionRevision: number = 0;
   private suggestionSnapshot?: Taxonomy;
+  platform: PlatformAiController;
   private transport: ApiClient;
   private changed: () => void;
 
   constructor(transport: ApiClient, changed: () => void) {
-    this.transport = transport;
+    this.transport = transport; this.platform = new PlatformAiController(transport);
     this.changed = changed;
   }
 
-  dispose(): void { this.revision++; this.suggestionRevision++; }
+  dispose(): void { this.platform.dispose(); this.revision++; this.suggestionRevision++; }
 
   private copy(source: Taxonomy): Taxonomy {
     const mappings: Record<string, string> = {};
@@ -83,6 +85,7 @@ export class TaxonomyController {
   discardSuggestions(): void { this.invalidateSuggestions(); this.changed(); }
 
   async requestSuggestions(items: TaxonomyCatalogItem[]): Promise<void> {
+    if (this.platform.issue()) { this.suggestionMessage = this.platform.issue(); this.suggestionError = true; this.changed(); return; }
     if (this.loading || this.busy || this.loadFailed || this.conflict || this.suggestionBusy ||
       this.hasChanges()) {
       this.suggestionMessage = '请先保存当前分类修改'; this.suggestionError = true; this.changed(); return;
@@ -105,7 +108,7 @@ export class TaxonomyController {
       const requestItems: TaxonomySuggestionRequestItem[] = items.map((item: TaxonomyCatalogItem): TaxonomySuggestionRequestItem =>
         ({ tag: item.tag, sources: item.sources.slice(0, 4) }));
       const request: TaxonomySuggestionRequest = { mode: 'organize', items: requestItems };
-      const response = await this.transport.post<TaxonomySuggestionResponse>('/taxonomy/suggest',
+      const response = await this.platform.request<TaxonomySuggestionResponse>('/taxonomy/suggest',
         request);
       if (revision !== this.suggestionRevision) return;
       if (!this.same(this.taxonomy, snapshot) || !this.same(this.savedTaxonomy, snapshot) ||

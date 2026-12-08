@@ -32,6 +32,7 @@ function subject() {
     drafts: [{ id: 'candidate', body: '合成', selected: true }], loading: false, saving: false,
     onRegisterBack() {}, onBusyChange: value => busy.push(value), onSaved: () => calls.push('saved'), newTags: () => [],
     toDraft: value => value, values: () => [] });
+  panel.platform = { issue: () => '', dispose() {}, request: (route, body) => apiClient.post(route, body) };
   return { panel, activeInstance, calls, busy, release, reject, apiClient };
 }
 
@@ -46,7 +47,7 @@ test('current candidate extraction preserves file order, results and busy comple
   };
   await h.panel.extract();
   assert.equal(h.panel.activeId, 'new-result');
-  assert.equal(h.panel.resultSummary, '2 个文件 · 3 个内容区段 · synthetic');
+  assert.equal(h.panel.resultSummary, '2 个文件，共 3 个内容区段。模型：synthetic');
   assert.equal(h.panel.loading, false);
   assert.deepEqual(h.busy, [true, false]);
 });

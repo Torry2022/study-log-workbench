@@ -8,6 +8,7 @@ import { ReadCancellation } from './ReadCancellation';
 interface ApiErrorPayload { error?: string; code?: string; }
 
 export interface ApiUploadFile { path: string; name: string; contentType: string; }
+export interface AiOperationHeaders { id: string; model: string; }
 
 class MultipartUploadFile implements rcp.FormFieldFileValue {
   contentOrPath: string;
@@ -103,6 +104,9 @@ export class ApiClient {
     return this.read<T>(path, cancellation, instanceId);
   }
   postForInstance<T>(path: string, body: object, instanceId: string, cancellation?: ReadCancellation): Promise<T> { return this.request<T>(path, 'POST', body, cancellation, instanceId); }
+  postAiForInstance<T>(path: string, body: object, instanceId: string, operation: AiOperationHeaders, cancellation?: ReadCancellation): Promise<T> {
+    return this.request<T>(path, 'POST', body, cancellation, instanceId, operation);
+  }
   putForInstance<T>(path: string, body: object, instanceId: string, cancellation?: ReadCancellation): Promise<T> { return this.request<T>(path, 'PUT', body, cancellation, instanceId); }
   deleteForInstance<T>(path: string, instanceId: string): Promise<T> { return this.request<T>(path, 'DELETE', undefined, undefined, instanceId); }
 
@@ -254,7 +258,7 @@ export class ApiClient {
   }
 
   private async request<T>(path: string, method: rcp.HttpMethod, body?: object,
-    cancellation?: ReadCancellation, expectedInstanceId: string = ''): Promise<T> {
+    cancellation?: ReadCancellation, expectedInstanceId: string = '', operation?: AiOperationHeaders): Promise<T> {
     cancellation?.check();
     const instanceRevision = activeInstance.revision;
     const sessionRevision = this.sessionRevision;
@@ -262,6 +266,8 @@ export class ApiClient {
     const headers: rcp.RequestHeaders = { 'accept': 'application/json', 'content-type': 'application/json' };
     if (requestToken) headers['authorization'] = `Bearer ${requestToken}`;
     if (expectedInstanceId) headers['X-Study-Log-Instance'] = expectedInstanceId;
+    if (expectedInstanceId && activeInstance.capabilities?.authentication?.accounts) headers['X-Study-Log-Workspace'] = expectedInstanceId;
+    if (operation) { headers['X-Study-Log-Operation-Id'] = operation.id; headers['X-Study-Log-Model'] = operation.model; }
     const session = rcp.createSession({ requestConfiguration: {
       transfer: { autoRedirect: false, timeout: { connectMs: method === 'GET' ? 5000 : 15000, transferMs: method === 'GET' ? 10000 : 60000 } }
     } });

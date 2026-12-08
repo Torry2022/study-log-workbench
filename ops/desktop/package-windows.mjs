@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { assertNoLinks } from "../instance.mjs";
 const execute = promisify(execFile);
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -24,6 +25,12 @@ export async function packageWindows(output, { cache = path.join(repository, ".l
   if (await fs.lstat(output).catch(() => null)) throw new Error("输出目录已存在；请使用新目录，不覆盖已有包");
   const standalone = path.join(repository, "study-log-web", ".next-build-cache", "standalone");
   await fs.access(path.join(standalone, ".next-build-cache", "BUILD_ID"));
+  const require = createRequire(path.join(standalone, "package.json"));
+  for (const name of ["next", "react", "react-dom"]) {
+    const relative = path.relative(standalone, await fs.realpath(require.resolve(`${name}/package.json`)));
+    if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`))
+      throw new Error("运行依赖位于构建目录之外，请使用项目内依赖重新构建后打包");
+  }
   await assertNoLinks(cache); await fs.mkdir(cache, { recursive: true });
   const archive = path.join(cache, runtime.archive);
   let bytes = await fs.readFile(archive).catch(() => null);

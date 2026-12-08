@@ -10,6 +10,7 @@ export interface AiSettingsCapability {
   reauthRequired: boolean;
 }
 export interface InstanceSettingsCapabilities { ai?: AiSettingsCapability; }
+export interface InstanceAuthentication { accounts: boolean; }
 export interface InstanceFeatures {
   aiWriting: FeatureCapability;
   aiHighlighting: FeatureCapability;
@@ -25,6 +26,7 @@ export interface InstanceCapabilities {
   aiConfiguration?: AiConfiguration;
   settings?: InstanceSettingsCapabilities;
   serverVersion?: string;
+  authentication?: InstanceAuthentication;
 }
 
 // The setting is an origin. The application owns the fixed /study-log/api prefix.
@@ -55,6 +57,7 @@ export function validCapabilities(value: InstanceCapabilities): boolean {
   return !!value && value.apiContractVersion === 1 &&
     typeof value.instanceId === 'string' &&
     /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.instanceId) &&
+    (value.authentication === undefined || !!value.authentication && typeof value.authentication.accounts === 'boolean') &&
     !!value.features && validFeature(value.features.aiWriting) && validFeature(value.features.aiHighlighting) &&
     validFeature(value.features.aiNoteExtraction) && validFeature(value.features.aiTaxonomy) &&
     validFeature(value.features.rag) && (value.features.ragTasks === undefined ||
@@ -70,13 +73,15 @@ class ActiveInstance {
   revision: number = 0;
   capabilities?: InstanceCapabilities;
   credentialId: string = '';
+  username: string = '';
 
-  activate(origin: string, namespace: string, capabilities?: InstanceCapabilities, credentialId: string = ''): void {
+  activate(origin: string, namespace: string, capabilities?: InstanceCapabilities, credentialId: string = '', username: string = ''): void {
     this.revision++;
     this.origin = origin;
     this.namespace = namespace;
     this.capabilities = capabilities;
     this.credentialId = credentialId;
+    this.username = username;
   }
 
   apiUrl(path: string): string {

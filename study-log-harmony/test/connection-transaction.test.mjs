@@ -90,29 +90,40 @@ test('a changed source binding invalidates the candidate; repeat submission and 
   assert.equal(accepted.stats().opened, 1); assert.equal(accepted.data.busy, false);
 });
 
-test('candidate probe owns URLs, temporary credentials and cancellation without changing A', async () => {
+for (const accounts of [false,true]) test(`candidate probe isolates ${accounts ? 'hosted account' : 'owner'} credentials, URLs and cancellation`, async () => {
   activeInstance.activate('https://a.example', first, capabilities(first));
   const binding = activeInstance.revision, requests = [];
+  let returnedWorkspace=second;
   const rcp = { Request: class { constructor(url, method, headers, body) { Object.assign(this, { url, method, headers, body }); } },
     createSession: () => ({ cancel() {}, close() {}, fetch: async request => {
       requests.push(request);
-      return { statusCode: 200, toString: () => JSON.stringify(request.method === 'POST' ?
-        { ok: true, token: candidate.token, expiresAt: '2099-01-01T00:00:00Z' } : capabilities(second)) };
+      const value=request.url.endsWith('/auth/me') ? {authenticated:false,accounts} : request.method === 'POST' ?
+        { ok:true, token:candidate.token, expiresAt:'2099-01-01T00:00:00Z', workspace:returnedWorkspace } : capabilities(second);
+      return {statusCode:200,toString:()=>JSON.stringify(value)};
     } }) };
-  class ApiError extends Error { constructor(message, statusCode) { super(message); this.statusCode = statusCode; } }
-  const { ConnectionProbe } = await load('common/network/ConnectionProbe', {
-    '@kit.RemoteCommunicationKit': { rcp }, './ApiClient': { ApiError },
-    './InstanceConfig': { normalizeInstanceOrigin, validCapabilities }
+  class ApiError extends Error { constructor(message,statusCode) { super(message);this.statusCode=statusCode; } }
+  const { ConnectionProbe }=await load('common/network/ConnectionProbe', {
+    '@kit.RemoteCommunicationKit':{rcp},'./ApiClient':{ApiError},'./InstanceConfig':{normalizeInstanceOrigin,validCapabilities}
   });
-  const result = await new ConnectionProbe().check(input, new ReadCancellation());
-  assert.equal(result.capabilities.instanceId, second);
-  assert.deepEqual(requests.map(item => item.url), ['https://b.example/study-log/api/auth/app-login', 'https://b.example/study-log/api/capabilities']);
-  assert.equal(requests[0].headers.authorization, undefined);
-  assert.equal(requests[1].headers.authorization, `Bearer ${candidate.token}`);
-  assert.equal(activeInstance.origin, 'https://a.example'); assert.equal(activeInstance.revision, binding);
-  const cancellation = new ReadCancellation(); cancellation.cancel();
-  await assert.rejects(new ConnectionProbe().check(input, cancellation), /取消/);
-  assert.equal(requests.length, 2);
+  const supplied={...input,...(accounts ? {username:'invited-account'} : {})};
+  const result=await new ConnectionProbe().check(supplied,new ReadCancellation());
+  assert.equal(result.capabilities.instanceId,second);
+  assert.deepEqual(requests.map(item=>item.url),['https://b.example/study-log/api/auth/me','https://b.example/study-log/api/auth/app-login','https://b.example/study-log/api/capabilities']);
+  assert.equal(requests[0].headers.authorization,undefined);
+  assert.equal(requests[1].headers.authorization,undefined);
+  assert.equal(requests[2].headers.authorization,`Bearer ${candidate.token}`);
+  assert.deepEqual(JSON.parse(requests[1].body),accounts ? {password:input.password,username:'invited-account'} : {password:input.password});
+  assert.equal(result.username,accounts ? 'invited-account' : undefined);
+  assert.equal(activeInstance.origin,'https://a.example');assert.equal(activeInstance.revision,binding);
+  const cancellation=new ReadCancellation();cancellation.cancel();
+  await assert.rejects(new ConnectionProbe().check(supplied,cancellation),/取消/);
+  assert.equal(requests.length,3);
+  if (accounts) {
+    await assert.rejects(new ConnectionProbe().check(input,new ReadCancellation()),/请输入账号/);
+    returnedWorkspace=first;
+    await assert.rejects(new ConnectionProbe().check(supplied,new ReadCancellation()),/登录响应无效/);
+    assert.equal(activeInstance.revision,binding);
+  }
 });
 
 async function storageFixture(t) {

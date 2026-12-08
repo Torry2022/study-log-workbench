@@ -1,6 +1,19 @@
 const form = document.querySelector('form'), notice = document.querySelector('#notice'), submit = form.querySelector('[type=submit]');
 const $ = selector => document.querySelector(selector);
 let localReady = false, directoryKind = '', firstRun = false, step = 'normal', busy = false;
+let accounts = false, inspection = 0;
+function connectionMessage(error) {
+  return String(error?.message || '').replace(/^Error invoking remote method '[^']+': Error: /, '') || '连接检查未完成，请重试';
+}
+async function inspectConnection() {
+  const origin = form.elements.origin.value.trim(), localHttp = form.elements.localHttp.checked, revision = ++inspection;
+  if (!origin || form.elements.mode.value !== 'remote') return null;
+  try {
+    const result = await window.connection.inspect({origin,localHttp});
+    if (revision !== inspection || origin !== form.elements.origin.value.trim() || localHttp !== form.elements.localHttp.checked) return null;
+    accounts = result.accounts; render();return result;
+  } catch (error) { if (revision === inspection) throw error; return null; }
+}
 for (const [index, choice] of [...document.querySelectorAll('.choice')].entries()) {
   const icon = document.createElement('span'); icon.className = 'choice-icon'; icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = index === 0 ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="8" rx="2"/><rect x="4" y="13" width="16" height="8" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>';
@@ -29,6 +42,11 @@ function render() {
   $('#modes').hidden = firstRun && !modeStep;
   pending.hidden = !pendingStep; localSettings.hidden = !settingsStep;
   $('#local').hidden = !localVisible; $('#remote').hidden = !remoteVisible; $('#ai').hidden = !aiStep;
+  $('#account-field').hidden = !accounts;
+  form.elements.username.required = remoteVisible && accounts;
+  $('#password-label').textContent = accounts ? '密码' : '访问密码';
+  $('#password-help').textContent = accounts ? '使用受邀账号的登录密码' : '使用该工作台设置的访问密码。';
+  form.elements.password.autocomplete = accounts ? 'current-password' : 'off';
   $('#endpoint-field').hidden = form.elements.provider.value !== 'custom';
   $('#read-models').hidden = form.elements.provider.value !== 'deepseek';
   $('#key-help').textContent = form.elements.provider.value === 'deepseek' ? '在 DeepSeek 开放平台的 API keys 页面创建，再复制到这里。' : '从所使用的模型服务处获取。';
@@ -41,9 +59,12 @@ function render() {
   submit.disabled = busy || (localVisible && !localReady);
   for (const field of $('#ai').querySelectorAll('input, select, button')) field.disabled = busy;
   $('#back').disabled = busy; $('#skip').disabled = busy; defer.disabled = busy;
-  submit.textContent = modeStep ? '继续' : aiStep ? '保存并开始使用' : remote ? '连接服务器' : firstRun && directoryKind === 'new' ? '继续' : '打开本地工作台';
+  submit.textContent = modeStep ? '继续' : aiStep ? '保存并开始使用' : remote ? accounts ? '登录工作台' : '连接工作台' : firstRun && directoryKind === 'new' ? '继续' : '打开本地工作台';
 }
 form.addEventListener('change', render);
+form.elements.origin.addEventListener('input', () => { inspection++; accounts=false; render(); });
+form.elements.origin.addEventListener('blur', () => void inspectConnection().catch(error => { if(!busy)notice.textContent=connectionMessage(error); }));
+form.elements.localHttp.addEventListener('change', () => void inspectConnection().catch(error => { if(!busy)notice.textContent=connectionMessage(error); }));
 for (const choice of document.querySelectorAll('#modes input')) choice.addEventListener('click', () => { if (firstRun && step === 'mode') { step = choice.value; notice.textContent = ''; render(); } });
 $('#cancel').onclick = () => window.connection.cancel();
 $('#back').onclick = () => { step = step === 'ai' ? 'local' : step === 'local-settings' ? 'pending' : 'mode'; notice.textContent = ''; render(); };
@@ -54,11 +75,15 @@ defer.onclick = async () => { try { await window.connection.defer(); step = 'pen
 async function connect(ai) {
   busy = true; render(); notice.textContent = '';
   try {
-    const value = { mode: form.elements.mode.value, origin: form.elements.origin.value.trim(), password: form.elements.password.value, localHttp: form.elements.localHttp.checked };
+    if (form.elements.mode.value === 'remote') {
+      if (!await inspectConnection()) return;
+      if (accounts && !form.elements.username.value.trim()) { notice.textContent='请输入账号';form.elements.username.focus();return; }
+    }
+    const value = { mode: form.elements.mode.value, origin: form.elements.origin.value.trim(), username: form.elements.username.value.trim(), password: form.elements.password.value, localHttp: form.elements.localHttp.checked };
     if (ai) value.ai = { provider: form.elements.provider.value, endpoint: form.elements.endpoint.value, key: form.elements.key.value, model: form.elements.model.value };
     const result = await window.connection.select(value);
     if (result.error) notice.textContent = result.error;
-  } catch { notice.textContent = '连接未完成，请重试。'; }
+  } catch (error) { notice.textContent = connectionMessage(error); }
   finally { busy = false; render(); }
 }
 $('#skip').onclick = () => void connect(false);
@@ -79,9 +104,11 @@ try {
   const saved = await window.connection.read(); firstRun = saved.firstRun; step = saved.pending ? 'pending' : firstRun ? 'mode' : 'normal';
   $('#local-theme').value = saved.themePreference;
   form.elements.mode.value = saved.mode; form.elements.origin.value = saved.origin; form.elements.localHttp.checked = saved.localHttp;
+  form.elements.username.value = saved.username || '';
   directory(saved.root, saved.kind); if (firstRun) { localReady = false; $('#root').value = ''; $('#directory-state').textContent = ''; }
   $('.logo-light').src = saved.logos.light; $('.logo-dark').src = saved.logos.dark;
   if (saved.error && !firstRun) notice.textContent = saved.error; render();
+  if (saved.mode === 'remote' && saved.origin) void inspectConnection().catch(error => { notice.textContent=connectionMessage(error); });
 } catch { notice.textContent = '无法读取使用设置，请关闭后重试。'; }
 form.onsubmit = event => {
   event.preventDefault(); if (busy) return;

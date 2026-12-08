@@ -21,15 +21,15 @@ function subject(source, names, globals = {}) {
 }
 
 test('QA mounting observes pointer devices and unmounting releases the observer', () => {
-  const page = subject(qa, ['aboutToAppear', 'aboutToDisappear']);
+  const page = subject(qa, ['aboutToAppear', 'aboutToDisappear'], {activeInstance:{capabilities:{authentication:{accounts:true}}}});
   const calls = [];
   Object.assign(page, { appForeground: true,
     observeHoverPointer() { calls.push('observe'); }, releaseHoverPointer() { calls.push('release'); },
     blurQuestion() { calls.push('blur'); },
-    data: { setForeground(value) { assert.equal(value, true); }, activate() { calls.push('activate'); }, dispose() { calls.push('dispose'); } }
+    data: { setForeground(value) { assert.equal(value, true); }, activate() { calls.push('activate'); }, loadPlatformModels() { calls.push('models'); }, dispose() { calls.push('dispose'); } }
   });
   page.aboutToAppear(); page.aboutToDisappear();
-  assert.deepEqual(calls, ['observe', 'activate', 'release', 'dispose', 'blur']);
+  assert.deepEqual(calls, ['observe', 'activate', 'models', 'release', 'dispose', 'blur']);
 });
 
 test('full-width navigation keeps the previous centered composer geometry', () => {

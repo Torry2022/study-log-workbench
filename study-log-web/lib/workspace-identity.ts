@@ -3,11 +3,20 @@ import { NextResponse } from "next/server";
 import { getCookieSecure } from "./config";
 
 const cookie = "study_log_workspace_session";
+const appCookie = "study_log_workspace_app_session";
+
+function applicationAuthorization(request: NextRequest) {
+  const token = request.cookies.get(appCookie)?.value;
+  const value = request.headers?.get("authorization") ?? (token ? "Bearer " + token : null);
+  return value === null ? null : /^Bearer [A-Za-z0-9_-]{43}$/.test(value) ? value : "Bearer invalid";
+}
 
 function identityRequest(request: NextRequest, action: string, body?: unknown) {
   const id = request.cookies.get(cookie)?.value;
   const headers = new Headers();
-  if (id && /^[\w.-]+$/.test(id)) headers.set("Cookie", "JSESSIONID=" + id);
+  const authorization = applicationAuthorization(request);
+  if (authorization !== null) headers.set("Authorization", authorization);
+  else if (id && /^[\w.-]+$/.test(id)) headers.set("Cookie", "JSESSIONID=" + id);
   if (body !== undefined) headers.set("Content-Type", "application/json");
   return fetch(new URL("/api/" + action, process.env.WORKSPACE_IDENTITY_URL), {
     method: body === undefined ? "GET" : "POST", headers,
@@ -17,7 +26,7 @@ function identityRequest(request: NextRequest, action: string, body?: unknown) {
 }
 
 export async function workspaceSession(request: NextRequest): Promise<{ workspace: string; onboardingComplete?: boolean } | null> {
-  if (!request.cookies.has(cookie)) return null;
+  if (!request.cookies.has(cookie) && applicationAuthorization(request) === null) return null;
   const response = await identityRequest(request, "session");
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Workspace identity service unavailable");
@@ -67,7 +76,23 @@ export async function workspaceLogin(request: NextRequest, body: Record<string, 
   const id = result.headers.getSetCookie().map(value => /^JSESSIONID=([\w.-]+);/i.exec(value)?.[1]).find(Boolean);
   if (!id) throw new Error("Missing workspace session");
   const response = NextResponse.json({ ok: true });
+  response.cookies.set(appCookie, "", { path: "/study-log", maxAge: 0 });
   response.cookies.set(cookie, id, { httpOnly: true, sameSite: "lax", secure: getCookieSecure(), path: "/study-log" });
+  return response;
+}
+
+export async function workspaceAppLogin(request: NextRequest, body: Record<string, unknown>) {
+  const result = await identityRequest(request, "app-login", { username: body.username, password: body.password });
+  if (!result.ok) return NextResponse.json({ error: "请检查账号和密码" }, { status: result.status });
+  const value = await result.json();
+  const expires = Date.parse(value.expiresAt);
+  if (typeof value.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||
+    !Number.isFinite(expires) || expires <= Date.now() || typeof value.workspace !== "string" ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.workspace)) throw new Error("Invalid workspace app session");
+  const response = NextResponse.json({ ok: true, token: value.token, expiresAt: value.expiresAt, workspace: value.workspace });
+  response.cookies.set(cookie, "", { path: "/study-log", maxAge: 0 });
+  response.cookies.set(appCookie, value.token, { httpOnly: true, sameSite: "lax", secure: getCookieSecure(),
+    path: "/study-log", maxAge: Math.floor((expires - Date.now()) / 1000) });
   return response;
 }
 
@@ -76,5 +101,6 @@ export async function workspaceLogout(request: NextRequest) {
   if (!result.ok) return NextResponse.json({ error: "退出失败，请重试" }, { status: 503 });
   const response = NextResponse.json({ ok: true });
   response.cookies.set(cookie, "", { path: "/study-log", maxAge: 0 });
+  response.cookies.set(appCookie, "", { path: "/study-log", maxAge: 0 });
   return response;
 }

@@ -5,6 +5,7 @@ export struct ConnectionOptions {
   @Link localHttp: boolean;
   @Prop available: boolean = true;
   @Prop rowId: string = '';
+  onChanged: () => void = () => {};
   @State private hovered: boolean = false;
 
   build() {
@@ -24,7 +25,7 @@ export struct ConnectionOptions {
         .attributeModifier(new InteractiveSurface(Color.Transparent, this.hovered))
         .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hovered = hover))
         .accessibilityText('连接局域网 HTTP 服务').accessibilitySelected(this.localHttp)
-        .enabled(this.available).onClick(() => this.localHttp = !this.localHttp)
+        .enabled(this.available).onClick(() => { this.localHttp = !this.localHttp; this.onChanged(); })
       Text('开启后密码明文传输，仅用于可信局域网')
         .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).width('100%')
         .padding({ left: 36, right: 8, bottom: 4 })

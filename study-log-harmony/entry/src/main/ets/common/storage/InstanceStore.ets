@@ -4,7 +4,7 @@ import { util } from '@kit.ArkTS';
 import { activeInstance, InstanceCapabilities, normalizeInstanceOrigin } from '../network/InstanceConfig';
 import { ConnectionSelectionStore } from './ConnectionSelectionStore';
 
-export interface SavedInstance { origin: string; namespace: string; instanceId: string; localHttp: boolean; credentialId?: string; }
+export interface SavedInstance { origin: string; namespace: string; instanceId: string; localHttp: boolean; credentialId?: string; username?: string; }
 
 export class InstanceStore {
   private store?: preferences.Preferences;
@@ -21,6 +21,7 @@ export class InstanceStore {
     try {
       const saved = JSON.parse(raw) as SavedInstance;
       if (typeof saved.localHttp !== 'boolean') return undefined;
+      if (saved.username !== undefined && (typeof saved.username !== 'string' || !saved.username || saved.username.length > 64)) return undefined;
       if (saved.credentialId !== undefined && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(saved.credentialId)) return undefined;
       saved.origin = normalizeInstanceOrigin(saved.origin, saved.localHttp);
       if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(saved.namespace) ||
@@ -44,12 +45,13 @@ export class InstanceStore {
     await this.store.flush();
   }
 
-  async prepare(origin: string, capabilities: InstanceCapabilities, localHttp: boolean): Promise<SavedInstance> {
+  async prepare(origin: string, capabilities: InstanceCapabilities, localHttp: boolean, username: string = ''): Promise<SavedInstance> {
     if (!this.store) throw new Error('连接设置尚未初始化');
     const key = `instance:${origin}:${capabilities.instanceId}`;
     let namespace = await this.store.get(key, '') as string;
     if (!namespace) { namespace = util.generateRandomUUID(); await this.store.put(key, namespace); }
     const saved: SavedInstance = { origin, namespace, instanceId: capabilities.instanceId, localHttp };
+    if (username) saved.username = username;
     await this.store.flush();
     return saved;
   }
@@ -57,7 +59,7 @@ export class InstanceStore {
   commit(saved: SavedInstance, capabilities: InstanceCapabilities): void {
     if (!this.selection) throw new Error('连接设置尚未初始化');
     this.selection.write(JSON.stringify(saved));
-    activeInstance.activate(saved.origin, saved.namespace, capabilities, saved.credentialId || '');
+    activeInstance.activate(saved.origin, saved.namespace, capabilities, saved.credentialId || '', saved.username || '');
   }
 
   async readQaPending(namespace: string): Promise<string> {

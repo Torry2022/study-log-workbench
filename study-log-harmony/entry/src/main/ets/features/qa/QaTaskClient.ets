@@ -123,7 +123,8 @@ export class QaTaskClient {
     const values = JSON.parse(raw || '[]') as QaTaskSubmission[];
     const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
     if (!Array.isArray(values) || values.some((item: QaTaskSubmission) => !item || !uuid.test(item.submissionId) || !uuid.test(item.sessionId) ||
-      Object.keys(item).some((key: string) => !['submissionId', 'sessionId', 'baseVersion', 'question', 'mode', 'replaceLast', 'retryTaskId', 'editMessageId', 'cancelRequested'].includes(key)) ||
+      Object.keys(item).some((key: string) => !['modelId', 'submissionId', 'sessionId', 'baseVersion', 'question', 'mode', 'replaceLast', 'retryTaskId', 'editMessageId', 'cancelRequested'].includes(key)) ||
+      item.modelId !== undefined && !uuid.test(item.modelId) ||
       item.baseVersion !== null && !/^[a-f0-9]{64}$/.test(item.baseVersion) || typeof item.question !== 'string' || !item.question.trim() || item.question.length > 2000 ||
       !['logs_only', 'logs_and_general'].includes(item.mode) || item.replaceLast !== undefined && typeof item.replaceLast !== 'boolean' ||
       item.editMessageId !== undefined && (legacy || typeof item.editMessageId !== 'string' || !item.editMessageId.trim() || item.editMessageId.length > 120 || item.replaceLast || item.baseVersion === null) ||
@@ -143,8 +144,8 @@ export class QaTaskClient {
       for (const input of legacy) {
         const existing = values.find((item: QaTaskSubmission) => item.submissionId === input.submissionId);
         if (!existing) values.push(input);
-        else if (JSON.stringify([existing.sessionId, existing.baseVersion, existing.question, existing.mode, existing.replaceLast, existing.retryTaskId, existing.editMessageId]) !==
-          JSON.stringify([input.sessionId, input.baseVersion, input.question, input.mode, input.replaceLast, input.retryTaskId, input.editMessageId])) throw new Error('待确认问答的提交身份冲突，请保留本地数据');
+        else if (JSON.stringify([existing.modelId, existing.sessionId, existing.baseVersion, existing.question, existing.mode, existing.replaceLast, existing.retryTaskId, existing.editMessageId]) !==
+          JSON.stringify([input.modelId, input.sessionId, input.baseVersion, input.question, input.mode, input.replaceLast, input.retryTaskId, input.editMessageId])) throw new Error('待确认问答的提交身份冲突，请保留本地数据');
         else if (input.cancelRequested) existing.cancelRequested = true;
       }
       const capability = await this.transport.getForInstance<InstanceCapabilities>('/capabilities', this.instanceId);
@@ -286,6 +287,7 @@ export class QaTaskClient {
         const body: QaTaskSubmission = { submissionId: input.submissionId, sessionId: input.sessionId, baseVersion: input.baseVersion,
           question: input.question, mode: input.mode, replaceLast: input.replaceLast };
         if (input.retryTaskId) body.retryTaskId = input.retryTaskId;
+        if (input.modelId) body.modelId = input.modelId;
         if (input.editMessageId) body.editMessageId = input.editMessageId;
         const response = await this.transport.postForInstance<QaTaskResponse>('/rag/tasks', body, this.instanceId);
         if (this.stopped) return;
@@ -314,6 +316,7 @@ export class QaTaskClient {
       const cancelled: QaTaskSubmission = { submissionId: input.submissionId, sessionId: input.sessionId, baseVersion: input.baseVersion,
         question: input.question, mode: input.mode, replaceLast: input.replaceLast, cancelRequested: true };
       if (input.retryTaskId) cancelled.retryTaskId = input.retryTaskId;
+      if (input.modelId) cancelled.modelId = input.modelId;
       if (input.editMessageId) cancelled.editMessageId = input.editMessageId;
       await this.updatePending(cancelled);
     }

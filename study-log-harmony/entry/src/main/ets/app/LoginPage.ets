@@ -19,6 +19,7 @@ function loginErrorMessage(error: Object, fallback: string): string {
   if (error instanceof ApiError) return error.message;
   if (!(error instanceof Error)) return fallback;
   switch (error.message) {
+    case '请输入账号':
     case '请输入 HTTPS 服务器地址，可包含 /study-log，不含账号或查询参数':
     case '服务器地址无效':
     case '端口无效':
@@ -44,6 +45,8 @@ export struct LoginPage {
   @State private origin: string = '';
   @State private localHttp: boolean = false;
   @State private password: string = '';
+  @State private username: string = '';
+  @State private accounts: boolean = false;
   @State private errorMessage: string = '';
   @State private submitting: boolean = false;
   @State private ready: boolean = false;
@@ -56,6 +59,7 @@ export struct LoginPage {
   @State private checking: boolean = false;
   private generation: number = 0;
   private loginCancellation?: ReadCancellation;
+  private accountInspection?: ReadCancellation;
   private formScroller: Scroller = new Scroller();
   private formKeyboard: FormKeyboardContext = new FormKeyboardContext(this.formScroller, 'login_scroll');
 
@@ -71,9 +75,11 @@ export struct LoginPage {
       this.showLocalSettings = deferred || !this.restoreOnAppear;
       if (!saved) return;
       this.origin = saved.origin;
+      this.username = saved.username || '';
+      this.accounts = !!saved.username;
       this.localHttp = saved.localHttp;
       if (deferred || !this.restoreOnAppear) return;
-      activeInstance.activate(saved.origin, saved.namespace, undefined, saved.credentialId || '');
+      activeInstance.activate(saved.origin, saved.namespace, undefined, saved.credentialId || '', saved.username || '');
       const token = await TokenStore.read();
       if (!token || generation !== this.generation) return;
       apiClient.setToken(token);
@@ -82,7 +88,7 @@ export struct LoginPage {
       if (!validCapabilities(capabilities) || capabilities.instanceId !== saved.instanceId) {
         throw new Error('服务器连接信息已变化，请重新输入密码连接');
       }
-      activeInstance.activate(saved.origin, saved.namespace, capabilities, saved.credentialId || '');
+      activeInstance.activate(saved.origin, saved.namespace, capabilities, saved.credentialId || '', saved.username || '');
       restoredConnection = true;
       this.onConnected(saved.origin, capabilities);
     } catch (error) {
@@ -101,11 +107,23 @@ export struct LoginPage {
     }
   }
 
+  private async inspectAccounts(): Promise<void> {
+    this.accountInspection?.cancel();
+    if (!this.origin || this.submitting) return;
+    const inspection = new ReadCancellation();
+    this.accountInspection = inspection;
+    try {
+      const accounts = await new ConnectionProbe().usesAccounts(this.origin, this.localHttp, inspection);
+      if (this.accountInspection === inspection) this.accounts = accounts;
+    } catch (_) {} finally { inspection.release(); }
+  }
+
   aboutToDisappear(): void {
     this.generation++;
     this.onBackHandler(() => false);
     this.formKeyboard.clear(); this.password = '';
     this.loginCancellation?.cancel();
+    this.accountInspection?.cancel(); this.accountInspection = undefined;
   }
 
   private cancelCheck(): boolean {
@@ -146,10 +164,10 @@ export struct LoginPage {
       const previous = await instanceStore.restore();
       if (generation !== this.generation) return;
       const previousCredential = previous ? previous.credentialId || previous.namespace : '';
-      const candidate = await new ConnectionProbe().check({ origin: this.origin, password: this.password, localHttp: this.localHttp }, cancellation);
+      const candidate = await new ConnectionProbe().check({ origin: this.origin, password: this.password, localHttp: this.localHttp, username: this.username }, cancellation);
       if (generation !== this.generation) return;
       this.checking = false;
-      const saved = await instanceStore.prepare(candidate.origin, candidate.capabilities, candidate.localHttp);
+      const saved = await instanceStore.prepare(candidate.origin, candidate.capabilities, candidate.localHttp, candidate.username || '');
       if (generation !== this.generation) return;
       this.committing = true;
       credentialId = await TokenStore.stage(candidate.token);
@@ -166,6 +184,7 @@ export struct LoginPage {
       this.onConnected(candidate.origin, candidate.capabilities);
     } catch (error) {
       if (generation !== this.generation) return;
+      if (error instanceof Error && error.message === '请输入账号') this.accounts = true;
       this.errorMessage = loginErrorMessage(error, '无法连接学习日志服务，请检查服务器地址和网络');
     } finally {
       if (credentialId && !committed) await TokenStore.removeCredential(credentialId);
@@ -241,7 +260,7 @@ export struct LoginPage {
       Column({ space: 6 }) {
         Text('连接工作台').fontFamily(workspaceSerifFamily(this.workspaceBreakpoint)).fontSize(34)
           .fontWeight(FontWeight.Regular).fontColor($r('app.color.ink')).width('100%')
-        Text('请输入工作台地址和访问密码').fontSize(14).lineHeight(21)
+        Text(this.accounts ? '使用受邀账号登录工作台' : '请输入工作台地址和访问密码').fontSize(14).lineHeight(21)
           .fontColor($r('app.color.muted')).width('100%')
       }.width('100%').padding({ bottom: 4 })
       Column({ space: 8 }) {
@@ -256,14 +275,26 @@ export struct LoginPage {
           .border({ width: this.originFocused ? 2 : 1,
             color: this.originFocused ? $r('app.color.primary') : $r('app.color.hairline') })
           .onFocus(() => { this.originFocused = true; this.formKeyboard.focus(this.getUIContext(), 'login_origin_input', 'login_origin_input'); })
-          .onBlur(() => { this.originFocused = false; this.formKeyboard.blur('login_origin_input'); })
-          .onChange((value: string) => { this.origin = value; this.errorMessage = ''; })
+          .onBlur(() => { this.originFocused = false; this.formKeyboard.blur('login_origin_input'); void this.inspectAccounts(); })
+          .onChange((value: string) => { this.accountInspection?.cancel(); this.accountInspection = undefined; this.accounts = false; this.origin = value; this.errorMessage = ''; })
+      }.width('100%')
+      if (this.accounts) Column({ space: 8 }) {
+        Text('账号').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
+          .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
+        TextInput({ text: this.username, placeholder: '输入账号' }).id('login_username_input').tabIndex(2)
+          .height(48).fontSize(16).maxLength(64).enabled(this.ready && !this.submitting)
+          .fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontColor($r('app.color.ink'))
+          .placeholderColor($r('app.color.muted_soft')).backgroundColor($r('app.color.canvas')).borderRadius(8)
+          .border({ width: 1, color: $r('app.color.hairline') })
+          .onFocus(() => this.formKeyboard.focus(this.getUIContext(), 'login_username_input', 'login_credentials'))
+          .onBlur(() => this.formKeyboard.blur('login_username_input'))
+          .onChange((value: string) => { this.username = value; this.errorMessage = ''; })
       }.width('100%')
       Column({ space: 8 }) {
-        Text('访问密码').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
+        Text(this.accounts ? '密码' : '访问密码').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
           .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
-        TextInput({ text: this.password, placeholder: '输入访问密码' })
-          .id('login_password_input').tabIndex(2).accessibilityText('访问密码')
+        TextInput({ text: this.password, placeholder: this.accounts ? '输入账号密码' : '输入访问密码' })
+          .id('login_password_input').tabIndex(this.accounts ? 3 : 2).accessibilityText(this.accounts ? '密码' : '访问密码')
           .type(InputType.Password).monopolizeEvents(true).height(48).fontSize(16)
           .enabled(this.ready && !this.submitting).fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
           .fontColor($r('app.color.ink')).placeholderColor($r('app.color.muted_soft'))
@@ -275,7 +306,8 @@ export struct LoginPage {
           .onChange((value: string) => { this.password = value; this.errorMessage = ''; })
           .onSubmit(() => this.submit())
       }.width('100%')
-      ConnectionOptions({ localHttp: $localHttp, available: !this.submitting, rowId: 'login_connection_options' })
+      ConnectionOptions({ localHttp: $localHttp, available: !this.submitting, rowId: 'login_connection_options',
+        onChanged: () => { void this.inspectAccounts(); } })
       if (this.errorMessage) Text(this.errorMessage).id('login_feedback')
         .fontSize(13).lineHeight(20).fontColor($r('app.color.error')).width('100%')
       ConnectionAction({ label: this.ready ? '连接' : '正在恢复连接', primary: true, fullWidth: true,

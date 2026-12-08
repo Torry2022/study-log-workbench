@@ -930,6 +930,11 @@ struct Index {
     const replaced = candidate.origin === activeInstance.origin &&
       candidate.capabilities.instanceId !== activeInstance.capabilities?.instanceId;
     const qaDraft = this.modules.qaDirty || this.modules.qaPending || this.modules.qaEditDirty;
+    if (candidate.origin === activeInstance.origin && candidate.username && activeInstance.username && replaced) {
+      return this.settingsConfirmation.ask('切换账号',
+        `${candidate.origin}\n账号：${candidate.username}\n原账号的日志和随记草稿会保留在本机，切回原账号后可继续编辑。` +
+          (qaDraft ? '\n当前问答草稿和待保存的问答编辑会被清除，请先保存需要的内容。' : ''), '确认切换');
+    }
     return this.settingsConfirmation.ask(replaced ? '工作台身份已变化' : '切换工作台',
         `${candidate.origin}\n${replaced ? '此地址已是另一个工作台，原草稿不会带入。' : ''}` +
           '\n当前日志和随记草稿将保留在此设备，返回原工作台可继续编辑。' +
@@ -943,7 +948,7 @@ struct Index {
     let credentialId = '';
     let committed = false;
     try {
-      const saved = await instanceStore.prepare(candidate.origin, candidate.capabilities, candidate.localHttp);
+      const saved = await instanceStore.prepare(candidate.origin, candidate.capabilities, candidate.localHttp, candidate.username || '');
       if (!current()) throw new Error('工作台已变化，请重试');
       credentialId = await TokenStore.stage(candidate.token);
       if (!current()) throw new Error('工作台已变化，请重试');

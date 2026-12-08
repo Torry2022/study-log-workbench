@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { normalizeOrigin, checkCapabilities, connectServer } from './server-connection.mjs';
+import { normalizeOrigin, checkCapabilities, connectServer, inspectServer } from './server-connection.mjs';
 import { checkForUpdate, parseVersion } from './updates.mjs';
 
 performance.mark('desktop:main-entry');
@@ -244,6 +244,12 @@ ipcMain.handle('connection:probe', async (event, value) => {
   const controller = new AbortController(), cancel = () => controller.abort(); owner.once('closed', cancel);
   try { return await probeAiDraft({ ...value, signal: controller.signal }); } finally { owner.removeListener('closed', cancel); }
 });
+ipcMain.handle('connection:inspect', async (event, value) => {
+  if (!connectionTrusted(event) || !value || typeof value !== 'object') throw Error('当前无法检查连接');
+  const owner = connectionWindow, result = await inspectServer(value);
+  if (owner !== connectionWindow || owner.isDestroyed()) throw Error('连接检查已取消');
+  return result;
+});
 ipcMain.handle('connection:pick-directory', async event => {
   if (!connectionTrusted(event) || finishing || pendingAction || nextConnection) return { error: '请等待当前操作完成。' };
   const current = connectionWindow;
@@ -261,7 +267,7 @@ ipcMain.handle('connection:read', async event => {
   const inspected = await manager.inspect(connectionLocal.root);
   if (inspected.kind === 'new' && !connectionLocal.create) { inspected.kind = 'invalid'; inspected.message = '没有找到原有学习记录，请重新选择文件夹。'; }
   const assets = app.isPackaged ? path.join(payload, 'web/public') : path.join(repository, 'study-log-web/public');
-  return { firstRun: !win && (savedPreferences.mode === 'pending' || savedPreferences.usageConfirmed !== true && !savedPreferences.root && !savedPreferences.remote), pending: savedPreferences.mode === 'pending', themePreference: savedPreferences.themePreference || 'system', kind: inspected.kind, error: inspected.message, logos: { light: pathToFileURL(path.join(assets, 'app-logo-light.svg')).href, dark: pathToFileURL(path.join(assets, 'app-logo-dark.svg')).href }, mode: win ? active.mode : savedPreferences.mode === 'pending' ? 'remote' : savedPreferences.mode || 'local', origin: savedPreferences.remote?.origin || '', localHttp: savedPreferences.remote?.localHttp || false, root: connectionLocal.root };
+  return { firstRun: !win && (savedPreferences.mode === 'pending' || savedPreferences.usageConfirmed !== true && !savedPreferences.root && !savedPreferences.remote), pending: savedPreferences.mode === 'pending', themePreference: savedPreferences.themePreference || 'system', kind: inspected.kind, error: inspected.message, logos: { light: pathToFileURL(path.join(assets, 'app-logo-light.svg')).href, dark: pathToFileURL(path.join(assets, 'app-logo-dark.svg')).href }, mode: win ? active.mode : savedPreferences.mode === 'pending' ? 'remote' : savedPreferences.mode || 'local', origin: savedPreferences.remote?.origin || '', username: savedPreferences.remote?.username || '', localHttp: savedPreferences.remote?.localHttp || false, root: connectionLocal.root };
 });
 ipcMain.handle('connection:select', async (event, value) => {
   if (!connectionTrusted(event) || finishing || pendingAction || nextConnection) return { error: '请等待当前操作完成。' };
@@ -288,9 +294,10 @@ ipcMain.handle('connection:select', async (event, value) => {
       if (value?.mode !== 'remote') throw Error('请选择使用方式');
       const result = await connectServer(value);
       if (!stillCurrent()) return { error: '连接已取消。' };
-      target = { mode: 'remote', origin: result.origin, instanceId: result.instanceId, localHttp: value.localHttp === true };
-      await session.fromPartition(remotePartition(target)).cookies.set({ url: result.origin, name: 'study_log_session', value: result.cookie,
-        path: '/', expirationDate: result.expirationDate, httpOnly: true, secure: result.origin.startsWith('https:'), sameSite: 'lax' });
+      target = { mode: 'remote', origin: result.origin, instanceId: result.instanceId, localHttp: value.localHttp === true,
+        ...(result.username ? { username:result.username } : {}) };
+      await session.fromPartition(remotePartition(target)).cookies.set({ url: result.origin, name: result.cookieName, value: result.cookie,
+        path: result.cookieName === 'study_log_session' ? '/' : '/study-log', expirationDate: result.expirationDate, httpOnly: true, secure: result.origin.startsWith('https:'), sameSite: 'lax' });
       if (!stillCurrent()) return { error: '连接已取消。' };
     }
     if (!stillCurrent()) return { error: '连接已取消。' };

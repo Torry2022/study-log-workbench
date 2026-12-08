@@ -54,3 +54,50 @@ test('onboarding completion uses the current account session and preserves authe
   assert.equal((await identity(async () => new Response(null, { status: 401 })).completeWorkspaceOnboarding(request)).status, 401);
   assert.equal((await identity(async () => new Response(null, { status: 500 })).completeWorkspaceOnboarding(request)).status, 503);
 });
+
+test('app authorization takes precedence over stale browser cookies and malformed tokens remain unauthorized', async () => {
+  const token = 'a'.repeat(43);
+  const cookies = new Map([...request.cookies, ['study_log_workspace_app_session', {value: token}]]);
+  const api = identity(async (_url, options) => {
+    assert.equal(options.headers.get('Authorization'), 'Bearer ' + token);
+    assert.equal(options.headers.has('Cookie'), false);
+    return Response.json({workspace:'app-workspace'});
+  });
+  assert.equal((await api.workspaceSession({cookies})).workspace,'app-workspace');
+  const bearer = identity(async (_url,options) => {
+    assert.equal(options.headers.get('Authorization'),'Bearer ' + 'b'.repeat(43));
+    assert.equal(options.headers.has('Cookie'),false);
+    return Response.json({workspace:'bearer-workspace'});
+  });
+  assert.equal((await bearer.workspaceSession({cookies,headers:new Headers({Authorization:'Bearer ' + 'b'.repeat(43)})})).workspace,'bearer-workspace');
+  const invalid = identity(async (_url,options) => {
+    assert.equal(options.headers.get('Authorization'),'Bearer invalid');
+    assert.equal(options.headers.has('Cookie'),false);
+    return new Response(null,{status:401});
+  });
+  assert.equal(await invalid.workspaceSession({cookies,headers:new Headers({Authorization:'invalid'})}),null);
+});
+
+test('app login creates a bounded private cookie and logout revokes that application session', async () => {
+  const token='c'.repeat(43), workspace='00000000-0000-4000-8000-000000000001';
+  const expiresAt=new Date(Date.now()+7*86400_000).toISOString();
+  const api=identity(async (url,options) => {
+    assert.equal(url.pathname,'/api/app-login');
+    assert.deepEqual(JSON.parse(options.body),{username:'synthetic-account',password:'synthetic-password'});
+    return Response.json({token,workspace,expiresAt});
+  });
+  const result=await api.workspaceAppLogin(request,{username:'synthetic-account',password:'synthetic-password',token:'unused-invitation'});
+  assert.deepEqual(await result.json(),{ok:true,token,workspace,expiresAt});
+  const app=result.cookies.get('study_log_workspace_app_session');
+  assert.equal(app.httpOnly,true);assert.equal(app.secure,true);assert.equal(app.path,'/study-log');
+  assert.ok(app.maxAge>6*86400 && app.maxAge<=7*86400);
+  assert.equal(result.cookies.get('study_log_workspace_session').maxAge,0);
+  const logout=identity(async (url,options) => {
+    assert.equal(url.pathname,'/api/logout');
+    assert.equal(options.headers.get('Authorization'),'Bearer '+token);
+    return new Response(null,{status:200});
+  });
+  const response=await logout.workspaceLogout({cookies:new Map([['study_log_workspace_app_session',{value:token}]])});
+  assert.equal(response.cookies.get('study_log_workspace_app_session').maxAge,0);
+  assert.equal(response.cookies.get('study_log_workspace_session').maxAge,0);
+});

@@ -1,6 +1,7 @@
 import { RagChatMessage, RagCitation, RagSession } from './QaModels';
 
 export interface QaTaskSubmission {
+  modelId?: string;
   submissionId: string;
   sessionId: string;
   baseVersion: string | null;

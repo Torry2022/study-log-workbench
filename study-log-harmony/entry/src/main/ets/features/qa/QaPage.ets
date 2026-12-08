@@ -9,15 +9,17 @@ import { LoadingHintAnchor, LoadingHintPlacement } from '../../common/ui/Loading
 import { ContentLoadingState } from '../../common/ui/ContentLoadingState';
 import { MarkdownReader } from '../../common/ui/MarkdownReader';
 import { apiClient } from '../../common/network/ApiClient';
+import { activeInstance } from '../../common/network/InstanceConfig';
 import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../../common/AppConfig';
 import { FrameAction } from '../../common/ui/FrameAction';
-import { RagChatMessage, RagCitation, RagSessionSummary } from './QaModels';
+import { QaPlatformModel, RagChatMessage, RagCitation, RagSessionSummary } from './QaModels';
 import { QaSessionController, QaQuestionEdit } from './QaSessionController';
 import { createQaTaskConnection } from './QaTaskConnection';
 import { QaAnswerMessage } from './QaTaskModels';
 import { QaHistoryPresentation } from './QaHistory';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { appFeedback } from '../../common/ui/AppFeedback';
+import { workspaceSansFamily } from '../../common/ui/Typography';
 
 interface QaRenderMessage {
   id: string;
@@ -147,9 +149,13 @@ export struct QaPage {
   }
 
   @StorageLink('workspaceForeground') @Watch('foregroundChanged') appForeground: boolean = true;
-  private foregroundChanged(): void { this.data.setForeground(this.appForeground); }
+  private foregroundChanged(): void { this.data.setForeground(this.appForeground); if (this.appForeground) void this.data.loadPlatformModels(); }
 
-  aboutToAppear(): void { this.observeHoverPointer(); this.data.setForeground(this.appForeground); this.data.activate(); }
+  aboutToAppear(): void {
+    this.data.platformAccounts = activeInstance.capabilities?.authentication?.accounts === true;
+    this.observeHoverPointer(); this.data.setForeground(this.appForeground); this.data.activate();
+    void this.data.loadPlatformModels();
+  }
 
   private focusQuestion(): void {
     this.questionFocused = true;
@@ -639,6 +645,29 @@ export struct QaPage {
 
             Column({ space: 6 }) {
               Column({ space: 8 }) {
+                if (this.data.platformAccounts) {
+                  Row({ space: 8 }) {
+                    Select(this.data.platformModels.map((model: QaPlatformModel): SelectOption => ({ value: model.name })))
+                      .selected(Math.max(0, this.data.platformModels.findIndex((model: QaPlatformModel) => model.id === this.data.platformModelId)))
+                      .value(this.data.platformModels.find((model: QaPlatformModel) => model.id === this.data.platformModelId)?.name || '选择模型')
+                      .controlSize(ControlSize.SMALL).font({ size: 12, family: workspaceSansFamily(this.workspaceBreakpoint) }).layoutWeight(1)
+                      .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
+                      .menuBackgroundColor($r('app.color.canvas')).optionBgColor($r('app.color.canvas'))
+                      .optionFont({ size: 14, family: workspaceSansFamily(this.workspaceBreakpoint) }).optionFontColor($r('app.color.ink'))
+                      .selectedOptionBgColor($r('app.color.surface_card')).selectedOptionFontColor($r('app.color.ink'))
+                      .height(36).padding({ left: 8, right: 8 }).borderRadius(8)
+                      .border({ width: 1, color: $r('app.color.hairline') })
+                      .enabled(!this.data.platformLoading && !this.data.sending && this.data.platformModels.length > 0)
+                      .onSelect((index: number) => { this.data.platformModelId = this.data.platformModels[index]?.id || ''; })
+                      .id('qa_platform_model')
+                    Text(`本月剩余 ${(this.data.platformRemaining / 1000000).toFixed(2)} 元`)
+                      .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
+                    ToolbarAction({ label: '刷新', showIcon: false, controlHeight: 32, available: !this.data.platformLoading,
+                      onAction: () => { void this.data.loadPlatformModels(); } })
+                  }.width('100%')
+                  if (this.data.platformIssue()) Text(this.data.platformIssue()).fontSize(12)
+                    .fontColor(this.data.platformError ? $r('app.color.error') : $r('app.color.muted')).width('100%')
+                }
                 TextArea({ text: this.data.question, controller: this.questionController,
                   placeholder: '询问学习日志中的内容' })
                   .width('100%').constraintSize({ minHeight: 42, maxHeight: 126 }).fontSize(14)
@@ -668,16 +697,16 @@ export struct QaPage {
                       this.scheduleQuestionCaret(start + 1);
                       return true;
                     }
-                    if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.configured) this.data.send(); return true; }
+                    if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.configured && this.data.canSendModel()) this.data.send(); return true; }
                     return false;
                   })
                   .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
 
                 if (!this.configured) {
                   Row({ space: 8 }) {
-                    Text('问答服务待配置，可查看历史。')
+                    Text(this.data.platformAccounts ? '问答服务等待维护者配置' : '问答服务待配置，可查看历史。')
                       .fontSize(12).fontColor($r('app.color.muted')).layoutWeight(1)
-                    ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
+                    if (!this.data.platformAccounts) ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
                   }.width('100%')
                 }
 
@@ -709,7 +738,7 @@ export struct QaPage {
                   .opacity(this.data.sending && (this.data.receivedDone || !!this.data.pendingWrite) ||
                     !this.data.sending && (this.data.sessionLoading || this.data.question.trim().length === 0) ? 0.58 : 1)
                   .enabled(this.data.sending ? !this.data.receivedDone && !this.data.pendingWrite :
-                    this.configured && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0)
+                    this.configured && this.data.canSendModel() && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0)
                   .accessibilityText(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
                     '正在保存回答' : '停止生成') : '发送问题')
                   .bindTips(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?

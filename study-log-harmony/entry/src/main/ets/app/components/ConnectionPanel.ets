@@ -8,6 +8,8 @@ import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { workspaceSansFamily } from '../../common/ui/Typography';
 import { ConnectionOptions } from './ConnectionOptions';
 import { KeyCode } from '@kit.InputKit';
+import { ConnectionProbe } from '../../common/network/ConnectionProbe';
+import { ReadCancellation } from '../../common/network/ReadCancellation';
 
 @Component
 export struct ConnectionPanel {
@@ -65,9 +67,27 @@ export struct ConnectionFields {
   onClose: () => void = () => {};
   @State private origin: string = activeInstance.origin;
   @State private password: string = '';
+  @State private username: string = activeInstance.username;
+  @State private accounts: boolean = !!activeInstance.username;
   @State private localHttp: boolean = false;
+  private inspection?: ReadCancellation;
 
-  aboutToDisappear(): void { this.password = ''; this.keyboard.clear(); }
+  aboutToDisappear(): void { this.inspection?.cancel(); this.inspection = undefined; this.password = ''; this.keyboard.clear(); }
+
+  private async inspectAccounts(): Promise<void> {
+    this.inspection?.cancel();
+    if (!this.origin || this.controller.busy) return;
+    const inspection = new ReadCancellation(); this.inspection = inspection;
+    try {
+      const accounts = await new ConnectionProbe().usesAccounts(this.origin, this.localHttp, inspection);
+      if (this.inspection === inspection) this.accounts = accounts;
+    } catch (_) {} finally { inspection.release(); }
+  }
+
+  private async connect(): Promise<void> {
+    await this.controller.connect({ origin: this.origin, password: this.password, localHttp: this.localHttp, username: this.username });
+    if (this.controller.error === '请输入账号') this.accounts = true;
+  }
 
   @Builder
   private form() {
@@ -81,21 +101,32 @@ export struct ConnectionFields {
           .fontColor($r('app.color.ink')).borderRadius(8)
           .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.controller.busy)
           .onFocus(() => this.keyboard.focus(this.getUIContext(), 'connection_origin', 'connection_fields'))
-          .onBlur(() => this.keyboard.blur('connection_origin'))
-          .onChange((value: string) => { this.origin = value; this.controller.error = ''; })
+          .onBlur(() => { this.keyboard.blur('connection_origin'); void this.inspectAccounts(); })
+          .onChange((value: string) => { this.inspection?.cancel(); this.inspection = undefined; this.accounts = false; this.origin = value; this.controller.error = ''; })
         Text('填写已部署工作台的完整访问地址。').fontSize(12)
           .fontColor($r('app.color.muted')).width('100%')
-        Text('访问密码').fontSize(13).fontColor($r('app.color.muted')).width('100%')
-        TextInput({ text: this.password, placeholder: '输入工作台访问密码' }).id('connection_password')
+        if (this.accounts) Column({ space: 12 }) {
+          Text('账号').fontSize(13).fontColor($r('app.color.muted')).width('100%')
+          TextInput({ text: this.username, placeholder: '输入账号' }).id('connection_username')
+            .height(44).fontSize(16).maxLength(64).backgroundColor($r('app.color.canvas'))
+            .fontColor($r('app.color.ink')).borderRadius(8)
+            .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.controller.busy)
+            .onFocus(() => this.keyboard.focus(this.getUIContext(), 'connection_username', 'connection_fields'))
+            .onBlur(() => this.keyboard.blur('connection_username'))
+            .onChange((value: string) => { this.username = value; this.controller.error = ''; })
+        }.width('100%')
+        Text(this.accounts ? '密码' : '访问密码').fontSize(13).fontColor($r('app.color.muted')).width('100%')
+        TextInput({ text: this.password, placeholder: this.accounts ? '输入账号密码' : '输入工作台访问密码' }).id('connection_password')
           .type(InputType.Password).monopolizeEvents(true).height(44).fontSize(16)
           .backgroundColor($r('app.color.canvas')).fontColor($r('app.color.ink')).borderRadius(8)
           .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.controller.busy)
           .onFocus(() => this.keyboard.focus(this.getUIContext(), 'connection_password', 'connection_fields'))
           .onBlur(() => this.keyboard.blur('connection_password'))
           .onChange((value: string) => { this.password = value; this.controller.error = ''; })
-        Text('由工作台部署者设置。').fontSize(12)
+        Text(this.accounts ? '使用受邀账号的登录密码' : '由工作台部署者设置。').fontSize(12)
           .fontColor($r('app.color.muted')).width('100%')
-        ConnectionOptions({ localHttp: $localHttp, available: !this.controller.busy, rowId: 'connection_options' })
+        ConnectionOptions({ localHttp: $localHttp, available: !this.controller.busy, rowId: 'connection_options',
+          onChanged: () => { void this.inspectAccounts(); } })
         if (this.controller.error) {
           Text(this.controller.error).id('connection_error').width('100%').fontSize(13)
             .fontColor($r('app.color.error'))
@@ -112,7 +143,7 @@ export struct ConnectionFields {
       Blank().layoutWeight(1)
       ConnectionAction({ label: '检查并切换',
         primary: true, busy: this.controller.busy, available: !!this.origin && !!this.password,
-        onAction: () => this.controller.connect({ origin: this.origin, password: this.password, localHttp: this.localHttp }) })
+        onAction: () => { void this.connect(); } })
         .id('connection_submit')
     }.width('100%')
 

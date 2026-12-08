@@ -1,6 +1,6 @@
 import { QaHistoryWindow, visibleQaHistory, retainQaHistory } from './QaHistory';
 import { ApiClient, ApiError, ApiStreamCancelledError } from '../../common/network/ApiClient';
-import { RagChatMessage, RagCitation, RagDeltaEvent, RagDoneEvent, RagErrorEvent, RagHistoryMessage, RagQueryRequest, RagSession, RagSessionResponse, RagSessionsResponse, RagSessionSummary, RagSessionWriteRequest, RagSourceRef, RagSourcesEvent, RagStatusEvent } from './QaModels';
+import { QaPlatformModel, QaModelAccess, RagChatMessage, RagCitation, RagDeltaEvent, RagDoneEvent, RagErrorEvent, RagHistoryMessage, RagQueryRequest, RagSession, RagSessionResponse, RagSessionsResponse, RagSessionSummary, RagSessionWriteRequest, RagSourceRef, RagSourcesEvent, RagStatusEvent } from './QaModels';
 import { QaStreamParser } from './QaStreamParser';
 import { QaTaskClient } from './QaTaskClient';
 import { QaTask, QaTaskSubmission, QaAnswerMessage, latestTask, taskActive, taskRetained, taskMessages } from './QaTaskModels';
@@ -46,6 +46,44 @@ export class QaSessionController {
   messages: RagChatMessage[] = [];
   question: string = '';
   answerMode: string = 'logs_only';
+  platformAccounts: boolean = false;
+  platformModels: QaPlatformModel[] = [];
+  platformModelId: string = '';
+  platformRemaining: number = 0;
+  platformLoading: boolean = false;
+  platformError: string = '';
+  private modelAccessRevision: number = 0;
+  private modelSettledTask: string = '';
+
+  platformIssue(): string {
+    if (!this.platformAccounts) return '';
+    if (this.platformLoading) return '正在读取模型与额度…';
+    if (this.platformError) return this.platformError;
+    if (!this.platformModels.length) return '暂无可用模型，请联系维护者分配';
+    if (!this.platformModels.some((model: QaPlatformModel) => model.id === this.platformModelId)) return '请选择问答模型';
+    if (this.platformRemaining <= 0) return '本月额度已用完，可以继续查看历史';
+    return '';
+  }
+
+  canSendModel(): boolean { return this.platformIssue() === ''; }
+
+  async loadPlatformModels(): Promise<void> {
+    if (!this.platformAccounts || this.pageDisposed) return;
+    const revision = ++this.modelAccessRevision;
+    this.platformLoading = true; this.platformError = '';
+    try {
+      const access = await this.transport.get<QaModelAccess>('/rag/models');
+      if (this.pageDisposed || revision !== this.modelAccessRevision) return;
+      if (!access || !Array.isArray(access.models) || !Number.isSafeInteger(access.remainingMicroCny) || access.remainingMicroCny < 0 ||
+        access.models.some((model: QaPlatformModel) => !model || typeof model.id !== 'string' ||
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(model.id) || typeof model.name !== 'string' || !model.name.trim())) throw new Error('模型目录格式异常');
+      this.platformModels = access.models; this.platformRemaining = access.remainingMicroCny;
+      if (!access.models.some((model: QaPlatformModel) => model.id === this.platformModelId)) this.platformModelId = access.models[0]?.id || '';
+    } catch (_) {
+      if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformError = '读取模型与额度失败，请重试';
+    } finally { if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformLoading = false; }
+  }
+
   sending: boolean = false;
   statusText: string = '';
   errorMessage: string = '';
@@ -158,6 +196,7 @@ export class QaSessionController {
 
   async submitQuestionEdit(id: string): Promise<void> {
     const edit = this.questionEdit(), client = this.taskClient, saved = this.canonical.get(this.sessionId);
+    if (!this.canSendModel()) { this.errorMessage = this.platformIssue(); return; }
     if (!edit || edit.messageId !== id || !client || !saved || !this.canEditQuestion(id) || this.taskBlocked ||
       client.pending.some((input: QaTaskSubmission) => input.sessionId === this.sessionId)) return;
     const question = edit.content.trim();
@@ -167,6 +206,7 @@ export class QaSessionController {
     const original = this.selectedTask;
     const input: QaTaskSubmission = { submissionId: util.generateRandomUUID(), sessionId, baseVersion: edit.baseVersion,
       question, mode: this.answerMode, editMessageId: id };
+    if (this.platformAccounts) input.modelId = this.platformModelId;
     if (original?.submissionId === edit.submissionId && original?.editMessageId === id && original.question === question && ['failed', 'cancelled', 'interrupted'].includes(original.state)) input.retryTaskId = original.id;
     edit.error = ''; edit.submissionId = input.submissionId;
     this.sending = true; this.errorMessage = ''; this.view.beforeSend();
@@ -699,6 +739,10 @@ export class QaSessionController {
   private applyTasks(): void {
     const client = this.taskClient;
     if (!client || this.pageDisposed) return;
+    if (this.platformAccounts) {
+      const settled = client.tasks.filter((task: QaTask) => !taskActive(task)).map((task: QaTask) => `${task.id}:${task.state}`).sort().join(',');
+      if (settled !== this.modelSettledTask) { this.modelSettledTask = settled; void this.loadPlatformModels(); }
+    }
     client.viewSession(this.sessionId);
     this.taskReady = client.ready; this.taskError = client.error || client.connectionError;
     const navigation = JSON.stringify([client.tasks.map((task: QaTask) => [task.id, task.state, task.saveState, task.applicable]), client.pending]);
@@ -885,6 +929,7 @@ export class QaSessionController {
 
   private async sendTask(replaceLast: boolean = false, retryTaskId: string = ''): Promise<void> {
     const client = this.taskClient, question = this.question.trim();
+    if (!this.canSendModel()) { this.errorMessage = this.platformIssue(); return; }
     if (!client || this.questionEdit() || !question || question.length > 2000 || this.sending || this.sessionLoading || this.taskSaving || (retryTaskId ? this.blockTaskSubmission(false) : this.taskBlocked) || this.taskSaveError) return;
     if (!client.ready) { this.errorMessage = '任务协议尚未就绪，请重试检查'; return; }
     const originSessionId = this.sessionId;
@@ -898,6 +943,7 @@ export class QaSessionController {
     const sessionId = this.sessionId;
     const input: QaTaskSubmission = { submissionId: util.generateRandomUUID(), sessionId, baseVersion: this.canonical.get(sessionId)?.version || this.sessionVersion || null, question, mode: this.answerMode, replaceLast };
     if (retryTaskId) input.retryTaskId = retryTaskId;
+    if (this.platformAccounts) input.modelId = this.platformModelId;
     this.question = ''; this.errorMessage = ''; this.sending = true; this.view.beforeSend(); this.view.showComposer();
     this.view.onBusyChange(false); this.view.onPendingChange(false);
     try { await client.submit(input); }

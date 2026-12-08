@@ -19,6 +19,7 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
   if (workspace) {
     const ready = workspaceTasksConfigured();
     return NextResponse.json({ instanceId: workspace, serverVersion: packageInfo.version, apiContractVersion: 1,
+      authentication: { accounts: true },
       features: { aiWriting: { supported: false, configured: false }, aiTaxonomy: { supported: false, configured: false },
         aiHighlighting: { supported: false, configured: false }, aiNoteExtraction: { supported: false, configured: false },
         ragTasks: { supported: true, configured: ready, protocolVersion: 1, questionEditing: true },

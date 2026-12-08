@@ -29,7 +29,7 @@ function state(values = {}) {
   Object.assign(host, { configured: true, queueEditId: '', queueEditContent: '',
     data: { question: '', sending: false, receivedDone: false, pendingWrite: undefined,
       sessionLoading: false, taskSaving: false, taskBlocked: false, taskSaveError: '',
-      questionEdit: () => undefined, canQueueQuestion: () => false, queueBusy: false, queue: { items: [] }, ...values } });
+      canSendModel: () => true, questionEdit: () => undefined, canQueueQuestion: () => false, queueBusy: false, queue: { items: [] }, ...values } });
   return host;
 }
 
@@ -37,6 +37,7 @@ test('native send stop and save states use the same action palette and disabled 
   for (const [values, enabled, label, color, opacity] of [
     [{}, false, '发送问题', 'primary', 0.58],
     [{ question: '合成输入' }, true, '发送问题', 'primary', 1],
+    [{ question: '合成输入', canSendModel: () => false }, false, '发送问题', 'primary', 1],
     [{ sending: true }, true, '停止生成', 'surface_dark', 1],
     [{ sending: true, receivedDone: true }, false, '正在保存回答', 'surface_dark', 0.58],
     [{ sending: true, pendingWrite: {} }, false, '正在保存回答', 'surface_dark', 0.58],

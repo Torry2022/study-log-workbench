@@ -1,4 +1,6 @@
 import { QaHistoryWindow } from './QaHistory';
+export interface QaPlatformModel { id: string; name: string; }
+export interface QaModelAccess { models: QaPlatformModel[]; remainingMicroCny: number; }
 export interface RagSessionSummary {
   id: string;
   title: string;

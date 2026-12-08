@@ -12,8 +12,6 @@
 .welcome-journal-preview .markdown-preview { padding: 24px; margin: 0; font-size: 14px; line-height: 1.8; }
 .welcome-journal-preview .markdown-preview h3 { margin: 0 0 12px; font-size: 21px; line-height: 1.4; }
 .welcome-journal-preview .markdown-preview p { margin: 0 0 12px; }
-.welcome-journal-preview .markdown-preview ul { margin: 0; padding-left: 20px; }
-.welcome-journal-preview .markdown-preview li { margin: 3px 0; }
 .getting-started-dialog { width: min(760px, calc(100vw - 48px)); height: min(680px, calc(100dvh - 48px)); grid-template-rows: auto auto minmax(0,1fr) auto; }
 .getting-started-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 20px 28px 0; gap: 8px; }
 .getting-started-steps button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 8px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--muted); background: transparent; font-size: 13px; }

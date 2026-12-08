@@ -5,7 +5,7 @@ import { MarkdownPreview } from "./MarkdownPreview";
 
 export function WelcomeJournalPreview() {
   return <div className="welcome-journal-preview" aria-label="学习日志示例">
-    <div className="welcome-journal-toolbar"><span><FileText size={15} />学习日志</span><span><CalendarDays size={14} />今天</span></div>
-    <MarkdownPreview active={false} content={"### 为学过的内容留下线索\n\n记下一个新概念，也记下理解它的过程。把阅读笔记和实践中的发现放在一起，让之后的自己能接着往下想。\n\n- 用自己的话解释一次\n- 留下尝试过的方法和结果\n- 写下接下来想弄明白的问题"} />
+    <div className="welcome-journal-toolbar"><span><FileText size={15} />日志示例</span><span><CalendarDays size={14} />今天</span></div>
+    <MarkdownPreview active={false} content={"### 排查搜索请求重复发送\n\n切换页面后，一次搜索会发送两次请求。检查代码发现，旧页面的事件监听器仍然生效。\n\n在页面卸载时移除监听器，再次切换页面，确认每次搜索只发送一次请求。"} />
   </div>;
 }

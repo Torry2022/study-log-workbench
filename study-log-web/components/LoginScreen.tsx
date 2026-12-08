@@ -1,9 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { CalendarDays, CircleAlert, Eye, EyeOff, Lightbulb, RefreshCw, Search } from "lucide-react";
-import { WelcomeJournalPreview } from "./WelcomeJournalPreview";
+import { CircleAlert, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
-import "@/app/getting-started.css";
 import { withBasePath } from "@/lib/base-path";
 
 function LoginKnowledgeTexture() {
@@ -135,29 +133,32 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
     const title = ready ? "欢迎使用学习日志工作台"
       : invitation === "expired" ? "邀请已失效" : invitation === "error" ? "暂时无法验证邀请" : "正在验证邀请";
     return (
-      <main className="invitation-screen" aria-labelledby="invitation-title">
-        <LoginKnowledgeTexture />
-        <div className="login-brand-row">
-          <ThemeLogo className="brand-mark login-brand-mark" />
-          <span>学习日志</span>
-        </div>
-        <div className={ready ? "invitation-content" : "invitation-status"}>
-          <div className="invitation-welcome">
-
-            <h1 id="invitation-title" aria-live="polite">{title}</h1>
-            {ready && <><p>记录每天的技术学习，让日志易于检索、关联与回顾。</p><WelcomeJournalPreview /><ul className="invitation-features"><li><CalendarDays size={14} />按日记录与历史版本</li><li><Lightbulb size={14} />随记与收藏</li><li><Search size={14} />搜索与日志问答</li></ul></>}
+      <main className="login-screen invitation-screen" aria-labelledby="invitation-title">
+        <section className="login-identity">
+          <LoginKnowledgeTexture />
+          <div className="login-brand-row">
+            <ThemeLogo className="brand-mark login-brand-mark" />
+            <span>学习日志</span>
+          </div>
+          <div className="login-statement invitation-welcome">
+            <h1 id="invitation-title" aria-label={title} aria-live="polite">{ready ? <>欢迎使用<br />学习日志工作台</> : title}</h1>
+            {ready && <div className="login-statement-copy">
+              <p>记录每天的技术学习<br />让日志易于检索、关联与回顾</p>
+            </div>}
             {invitation === "expired" && <p>请联系邀请人获取新的邀请链接</p>}
             {invitation === "error" && <button type="button" className="button primary" onClick={() => setInvitation("checking")}>重新验证</button>}
           </div>
-          <div className="invitation-form login-access">
+        </section>
+        <section className="login-access" aria-labelledby={ready ? "invitation-form-title" : undefined}>
+          <div className="login-access-inner invitation-form">
             {ready && <>
-              <h2>创建你的账号</h2>
+              <h2 id="invitation-form-title">创建你的账号</h2>
               {form}
             </>}
             {ready && <button type="button" disabled={busy} className="button secondary invitation-defer" onClick={returnToLogin}>暂不加入</button>}
             <button type="button" disabled={busy} className="login-link invitation-sign-in" onClick={returnToLogin}>{ready ? "已有账号，返回登录" : "返回登录"}</button>
           </div>
-        </div>
+        </section>
         {serviceOpen && <ServiceInformationDialog onClose={() => setServiceOpen(false)} />}
       </main>
     );

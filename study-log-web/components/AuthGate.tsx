@@ -3,17 +3,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
-import { setClientWorkspace } from "@/lib/client-workspace";
+import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
 import { WorkspaceState } from "./WorkspaceState";
 import { LoginScreen } from "./LoginScreen";
 
-const SessionContext = createContext({ active: false, hosted: false, logout: async () => {} });
+const SessionContext = createContext({ active: false, hosted: false, onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
 export const useSession = () => useContext(SessionContext);
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [accounts, setAccounts] = useState(false);
+  const [onboardingPending, setOnboardingPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -40,6 +41,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
         hosted = value.accounts === true;
         setAccounts(hosted);
+        setOnboardingPending(value.onboardingPending === true);
         setAuthenticated(Boolean(value.authenticated));
         setHasWorkspace(Boolean(value.authenticated));
       })
@@ -61,10 +63,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setAuthenticated(false); setHasWorkspace(false); setNotice("");
   }
 
+  async function finishOnboarding() {
+    const headers = workspaceHeaders();
+    const workspace = headers.get("X-Study-Log-Workspace");
+    const response = await fetch(withBasePath("/api/auth/onboarding"), { method: "POST", headers });
+    if (!response.ok) throw new Error("引导进度暂时无法保存");
+    if (workspaceHeaders().get("X-Study-Log-Workspace") === workspace) setOnboardingPending(false);
+  }
+
   if (authenticated === null) {
     return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"} description={connectionError || undefined} layout="fullscreen" actions={connectionError ? <button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试连接</button> : undefined} /></main>;
   }
-  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, logout }}>
+  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, onboardingPending, finishOnboarding, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
       if (accounts) { window.location.reload(); return; }
       cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");

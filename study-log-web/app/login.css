@@ -507,13 +507,14 @@ select:focus {
   font-size: 13px;
 }
 
+/* Invitation registration shares the workbench's reading and form surfaces. */
 .invitation-screen {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-rows: auto 1fr;
   min-height: 100dvh;
-  padding: 36px clamp(24px, 4vw, 64px);
+  padding: 32px clamp(24px, 4.5vw, 72px);
   color: var(--ink);
   background: var(--canvas);
   font-family: var(--font-ui);
@@ -521,42 +522,44 @@ select:focus {
 .invitation-screen .login-knowledge-texture {
   z-index: -1;
   background: var(--surface-soft);
-  mask-image: linear-gradient(110deg, black 0%, transparent 68%);
+  mask-image: linear-gradient(110deg, black 0%, transparent 64%);
 }
 .invitation-screen .login-brand-mark { width: 42px; height: 42px; }
-.invitation-content, .invitation-status {
-  place-self: center;
-  width: min(100%, 1160px);
-  padding: 40px 0 90px;
-}
-.invitation-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
-  align-items: center;
-  gap: clamp(36px, 6vw, 100px);
-}
-.invitation-welcome { text-align: center; }
-.invite-journal { display: block; width: clamp(180px, 17vw, 252px); margin: 0 auto 28px; color: var(--body); }
-.invitation-welcome h1, .invitation-form h2 {
-  margin: 0;
-  color: var(--ink);
-  font: 500 clamp(30px, 3.45vw, 50px)/1.25 var(--font-display);
-  letter-spacing: -.03em;
-}
-.invitation-welcome p { margin: 18px auto 0; color: var(--body); line-height: 1.85; font-size: 16px; }
-.invitation-welcome .button { margin-top: 24px; }
-.invitation-form.login-access { display: block; width: min(100%, 420px); place-items: initial; padding: 0; margin: auto; background: transparent; }
-.invitation-form h2 { font-size: 34px; margin-bottom: 32px; }
-.invitation-screen .login-link { margin-top: 14px; }
+.invitation-content, .invitation-status { place-self: center; width: min(100%, 1120px); padding: 48px 0 64px; }
+.invitation-content { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); align-items: center; gap: clamp(48px, 7vw, 112px); }
+.invitation-welcome { min-width: 0; }
+.invitation-welcome h1, .invitation-form h2 { margin: 0; color: var(--ink); font: 500 clamp(32px, 3.25vw, 48px)/1.25 var(--font-display); letter-spacing: -.03em; text-wrap: balance; }
+.invitation-welcome > p { margin: 20px 0 28px; max-width: 32em; color: var(--body); line-height: 1.8; font-size: 16px; }
+.invitation-features { display: flex; flex-wrap: wrap; gap: 12px 24px; list-style: none; padding: 0; margin: 20px 0 0; color: var(--muted); font-size: 13px; }
+.invitation-features li { display: flex; align-items: center; gap: 6px; }
+.invitation-features svg { color: var(--primary); flex: 0 0 auto; }
+.invitation-welcome > .button { margin-top: 24px; }
+.invitation-form.login-access { display: block; width: 100%; max-width: 400px; place-items: initial; padding: 0; margin: auto; background: transparent; }
+.invitation-form h2 { font-size: 30px; margin-bottom: 28px; }
+.invitation-screen .login-field + .login-field { margin-top: 24px; }
+.invitation-screen .login-message-slot { min-height: 24px; margin: 8px 0; }
+.invitation-service { margin-bottom: 24px; }
+.invitation-service p { margin: 0 0 4px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.invitation-screen .invitation-service .login-link { margin: 0; width: auto; min-height: 28px; text-align: left; }
+.invitation-defer { width: 100%; margin-top: 12px; min-height: 40px; }
+.invitation-screen .invitation-sign-in { margin-top: 20px; }
 @media (max-width: 800px) {
-  .invitation-screen { padding: 22px 24px max(24px,env(safe-area-inset-bottom)); }
+  .invitation-screen { padding: max(20px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom)); }
   .invitation-screen .login-brand-mark { width: 36px; height: 36px; }
-  .invitation-screen .login-knowledge-texture { mask-image: linear-gradient(black, transparent 46%); }
+  .invitation-screen .login-brand-row { font-size: 16px; gap: 10px; }
+  .invitation-screen .login-knowledge-texture { mask-image: linear-gradient(black, transparent 52%); }
   .invitation-content { display: block; }
-  .invitation-content, .invitation-status { padding: 24px 0 36px; }
-  .invite-journal { width: clamp(112px, 17svh, 160px); margin-bottom: 16px; }
-  .invitation-welcome h1 { font-size: clamp(24px, 7.6vw, 36px); font-weight: 400; }
-  .invitation-welcome p { font-size: clamp(14px, 4vw, 15px); margin-top: 12px; line-height: 1.7; }
+  .invitation-content, .invitation-status { align-self: start; }
+  .invitation-content, .invitation-status { padding: 32px 0 8px; }
+  .invitation-welcome h1 { font-size: clamp(28px, 7.4vw, 36px); font-weight: 400; text-align: left; }
+  .invitation-welcome > p { font-size: 14px; margin: 14px 0 20px; }
+  .invitation-welcome .welcome-journal-preview .markdown-preview { padding: 16px; }
+  .invitation-welcome .welcome-journal-preview .markdown-preview p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+  .invitation-welcome .welcome-journal-preview .markdown-preview ul, .invitation-features { display: none; }
   .invitation-form.login-access { margin-top: 32px; }
-  .invitation-form h2 { display: none; }
+  .invitation-form h2 { font-family: var(--font-ui); font-size: 18px; font-weight: 500; margin-bottom: 20px; letter-spacing: 0; }
+  .invitation-screen .login-field input { font-size: 16px; }
+  .invitation-service { margin-bottom: 20px; }
+  .invitation-screen .invitation-sign-in { margin-top: 16px; }
 }
+@media (max-width: 359px) { .invitation-screen { padding-left: 20px; padding-right: 20px; } }

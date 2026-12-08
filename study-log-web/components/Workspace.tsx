@@ -48,12 +48,24 @@ import type { WorkspaceMode } from "./LogReader";
 import "@/app/editing-workspace.css";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 import { useWorkspaceTransition } from "@/hooks/use-workspace-transition";
+import { todayInShanghai } from "@/lib/study-date";
+import { GettingStartedDialog } from "./GettingStartedDialog";
+import { ServiceInformationDialog } from "./ServiceInformationDialog";
 
 export function Workspace() {
-  const { active, hosted, logout } = useSession();
+  const { active, hosted, onboardingPending, finishOnboarding, logout } = useSession();
+  const [guideOpen, setGuideOpen] = useState(false), [serviceInformationOpen, setServiceInformationOpen] = useState(false);
+  const guidePresented = useRef(false);
   const beforeLeave = useRef<() => Promise<boolean>>(async () => true);
   const { runTransition, completeTransition, cancelTransition } = useWorkspaceTransition();
   const logs = useLogWorkspace(active, beforeLeave, runTransition);
+  useEffect(() => {
+    if (active && hosted && onboardingPending && !logs.loading && !logs.navigationLoading && !logs.monthsLoading &&
+        (logs.day || logs.error || !logs.months.length) && !guidePresented.current) {
+      guidePresented.current = true;
+      setGuideOpen(true);
+    }
+  }, [active, hosted, onboardingPending, logs.loading, logs.navigationLoading, logs.monthsLoading, logs.day, logs.error, logs.months.length]);
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
   const notes = useNotes({ active, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
@@ -97,6 +109,10 @@ export function Workspace() {
   const [returnStats, setReturnStats] = useState<{ scroll: number } | null>(null);
   const pendingStatsLocation = useRef<{ date: string; heading: string } | null>(null);
   const [navigationFeedback, setNavigationFeedback] = useState<FeedbackMessage | null>(null);
+  function closeGuide() {
+    setGuideOpen(false);
+    if (onboardingPending) void finishOnboarding().catch(() => setNavigationFeedback({ message: "引导进度暂未保存，可稍后从使用帮助重新打开", tone: "error" }));
+  }
   useEffect(() => {
     if (!navigationFeedback) return;
     const timer = setTimeout(() => setNavigationFeedback(null), 3600);
@@ -282,7 +298,8 @@ export function Workspace() {
       setSearchSelection(result);
     })}
     onNewQuestion={async () => { if (!(await logs.selectView("qa"))) return false; clearSearch(); setReading(false); return rag.newSession(); }}
-    onNewDate={date => { if (logs.loading || logs.error) return; void logs.selectDate(date).then(accepted => { if (accepted) setMode("source"); }); }} onLogout={() => void exit()}>
+    onNewDate={date => { if (logs.loading || logs.error) return; void logs.selectDate(date).then(accepted => { if (accepted) setMode("source"); }); }} onLogout={() => void exit()}
+    onOpenGuide={hosted ? () => setGuideOpen(true) : undefined} onServiceInformation={hosted ? () => setServiceInformationOpen(true) : undefined}>
     <AppFeedback feedback={navigationError ? { message: navigationError, tone: "error" } : navigationFeedback} onDismiss={() => setNavigationError("")} />
     <AppFeedback feedback={exporting.status || exporting.error || exporting.busy ? { message: exporting.error || exporting.status || "正在准备导出…", tone: exporting.error ? "error" : exporting.status ? "warning" : "info", action: exporting.busy ? { label: "取消导出", onClick: exporting.cancel } : undefined } : null} onDismiss={exporting.dismiss} />
     <div className="workspace-view" hidden={logs.selection.view !== "qa"}>
@@ -323,6 +340,8 @@ export function Workspace() {
       exportAction={<ExportMenu scopes={[{ scope: "notes", label: "全部随记", disabled: !notes.notes.length }]} onExport={exporting.run} busy={exporting.busy} disabled={!active || !notes.notes.length} />} /></div>
   </WorkspaceChrome>{backupOpen && active && <BackupDialog date={logs.selection.date} onClose={() => setBackupOpen(false)} onRestored={acceptExternal}
     beforeRestore={() => confirm({ title: "恢复此版本？", message: draft.dirty ? "恢复将替换所选日期的内容，并放弃未保存修改。" : "恢复将替换所选日期的内容，其他日期保持不变。", confirmLabel: "恢复", tone: "danger" })} />}
+    {guideOpen && active && <GettingStartedDialog onClose={closeGuide} onStart={() => { closeGuide(); void logs.selectDate(todayInShanghai()).then(accepted => { if (accepted) { setMode("source"); setReading(false); } }); }} onQuestion={() => { closeGuide(); void logs.selectView("qa"); }} />}
+    {serviceInformationOpen && active && <ServiceInformationDialog onClose={() => setServiceInformationOpen(false)} />}
     <HighlightReviewDialog highlighting={highlighting} />
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

@@ -56,6 +56,8 @@ export interface WorkspaceChromeProps {
   onNewQuestion: () => Promise<boolean>;
   onTheme: (theme: "system" | "light" | "dark") => void;
   onLogout: () => void;
+  onOpenGuide?: () => void;
+  onServiceInformation?: () => void;
   onRetry: () => void;
   onSearchSelect: (result: SearchSelection) => Promise<boolean>;
   onSearchChange: () => void;
@@ -72,7 +74,7 @@ const themes = [
 
 /** Presentation and navigation only; authentication and document state belong to Workspace. */
 export function WorkspaceChrome({ active, view, onView, moduleNavigation, moduleSidebar, ragNavigation, inspector, openAiRequest = 0, inspectorTab, onInspectorTab, months, days, selectedMonth, selectedDate, dayQuery: query, onDayQueryChange: setQuery, selectedLogLabel, loading, error,
-  monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onRetry, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
+  monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onOpenGuide, onServiceInformation, onRetry, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
   const [compact, setCompact] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFromFeature, setSettingsFromFeature] = useState(false);
@@ -434,7 +436,7 @@ export function WorkspaceChrome({ active, view, onView, moduleNavigation, module
       <button className="button secondary full" type="button" onClick={() => { setPanel(null); setHelpOpen(true); }}><CircleHelp size={18} />使用帮助</button>
       <button className="mobile-logout" type="button" onClick={() => { setPanel(null); onLogout(); }}><LogOut size={18} />退出登录</button>
     </section></div>}
-    {helpOpen && active && <HelpDialog onClose={() => setHelpOpen(false)} />}
+    {helpOpen && active && <HelpDialog onClose={() => setHelpOpen(false)} onOpenGuide={onOpenGuide} onServiceInformation={onServiceInformation} />}
     {settingsOpen && active && <SettingsDialog initialPage={settingsPage} returnOnSave={settingsFromFeature} themePreference={themePreference} onTheme={onTheme} onClose={() => setSettingsOpen(false)} />}
   </main>;
 }

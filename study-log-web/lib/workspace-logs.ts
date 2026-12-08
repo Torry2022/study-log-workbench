@@ -13,7 +13,7 @@ export async function ensureWorkspaceLogs(root: string) {
   const staged = await fs.mkdtemp(path.join(path.dirname(root), ".new-workspace-"));
   try {
     const date = todayInShanghai();
-    const example = await fs.readFile(path.resolve("../ops/welcome-log.md"), "utf8");
+    const example = await fs.readFile(path.resolve("../ops/welcome-workspace-log.md"), "utf8");
     await fs.writeFile(path.join(staged, date.slice(0, 7) + "_学习日志.md"), "## " + date + "\n\n" + example, { mode: 0o600 });
     // Keep the directory nonempty after the sample is deleted, including during concurrent first reads.
     await fs.writeFile(path.join(staged, ".initialized"), "", { mode: 0o600 });

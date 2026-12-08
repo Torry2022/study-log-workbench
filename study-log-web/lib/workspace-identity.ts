@@ -16,14 +16,32 @@ function identityRequest(request: NextRequest, action: string, body?: unknown) {
   });
 }
 
-export async function workspaceIdentity(request: NextRequest): Promise<string | null> {
+export async function workspaceSession(request: NextRequest): Promise<{ workspace: string; onboardingComplete?: boolean } | null> {
   if (!request.cookies.has(cookie)) return null;
   const response = await identityRequest(request, "session");
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Workspace identity service unavailable");
   const value = await response.json();
   if (typeof value.workspace !== "string") throw new Error("Missing workspace identity");
-  return value.workspace;
+  return value;
+}
+
+export async function workspaceIdentity(request: NextRequest): Promise<string | null> {
+  return (await workspaceSession(request))?.workspace ?? null;
+}
+
+export async function completeWorkspaceOnboarding(request: NextRequest) {
+  const result = await identityRequest(request, "session/onboarding", {});
+  return new NextResponse(null, { status: result.ok ? 204 : result.status === 401 ? 401 : 503 });
+}
+
+export async function workspaceServiceInformation(request: NextRequest) {
+  const result = await identityRequest(request, "service");
+  if (!result.ok) return NextResponse.json({ error: "服务说明暂时无法读取" }, { status: 503 });
+  const value = await result.json();
+  if (!Array.isArray(value.modelProviders) || value.modelProviders.some((name: unknown) => typeof name !== "string"))
+    return NextResponse.json({ error: "服务说明暂时无法读取" }, { status: 503 });
+  return NextResponse.json({ modelProviders: value.modelProviders }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function workspaceModels(request: NextRequest) {
@@ -43,7 +61,7 @@ export async function workspaceLogin(request: NextRequest, body: Record<string, 
     ? await identityRequest(request, "join", { ...credentials, token: body.token })
     : await identityRequest(request, "login", credentials);
   if (!result.ok) {
-    const error = result.status === 410 ? "邀请已失效" : result.status === 409 ? "账号已使用" : "请检查账号和密码";
+    const error = result.status === 410 ? "邀请已失效" : result.status === 409 ? "这个账号已被使用，请换一个账号" : body.token ? "创建账号失败，请检查填写内容后重试" : "请检查账号和密码";
     return NextResponse.json({ error }, { status: result.status });
   }
   const id = result.headers.getSetCookie().map(value => /^JSESSIONID=([\w.-]+);/i.exec(value)?.[1]).find(Boolean);

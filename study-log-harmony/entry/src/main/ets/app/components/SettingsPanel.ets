@@ -1,3 +1,4 @@
+import { SafeAreaBackground } from '../../common/ui/SafeAreaBackground';
 import { KeyCode } from '@kit.InputKit';
 import { AppModalScrim } from '../../common/ui/AppModalScrim';
 import { ToolbarAction } from '../../common/ui/ToolbarAction';
@@ -416,8 +417,7 @@ export struct SettingsPanel {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       if (this.breakpoint === WorkspaceBreakpoint.COMPACT) {
-        Row().width('100%').height('100%').backgroundColor($r('app.color.canvas'))
-          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        SafeAreaBackground()
       } else {
         AppModalScrim({ onDismiss: () => this.requestClose() })
       }

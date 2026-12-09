@@ -1,3 +1,4 @@
+import { SafeAreaBackground } from '../common/ui/SafeAreaBackground';
 import { ConnectionAction } from './components/ConnectionAction';
 import { LoginBackdrop } from './components/LoginBackdrop';
 import { ConnectionOptions } from './components/ConnectionOptions';
@@ -322,8 +323,11 @@ export struct LoginPage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Row().width('100%').height('100%').backgroundColor($r('app.color.canvas'))
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      SafeAreaBackground()
+      if (!this.wideLayout()) {
+        // Anchor the welcome surface color at the system edge without resizing its scroll content.
+        SafeAreaBackground({ color: $r('app.color.surface_soft'), edges: [SafeAreaEdge.TOP] }).height(1)
+      }
       Row() {
         if (this.wideLayout()) {
           Stack() {

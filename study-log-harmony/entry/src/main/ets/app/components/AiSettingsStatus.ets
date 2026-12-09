@@ -2,12 +2,18 @@ import { AiSettingsController } from '../AiSettingsController';
 import { ToolbarAction } from '../../common/ui/ToolbarAction';
 import { iconTint } from '../../common/ui/IconTint';
 import { expandSection } from '../../common/ui/WorkspaceMotion';
+import { PlatformAiController, PlatformModel } from '../../common/network/PlatformAiController';
+import { apiClient } from '../../common/network/ApiClient';
 
 @Component
 export struct AiSettingsStatus {
+  @State private platform: PlatformAiController = new PlatformAiController(apiClient);
   @ObjectLink data: AiSettingsController;
   @Link detailsOpen: boolean;
   onEdit: () => void = () => {};
+
+  aboutToAppear(): void { void this.platform.load(); }
+  aboutToDisappear(): void { this.platform.dispose(); }
 
   @Builder
   private field(label: string, value: string) {
@@ -32,7 +38,20 @@ export struct AiSettingsStatus {
 
   build() {
     Column({ space: 16 }) {
-      if (this.data.loading) {
+      if (this.platform.hosted) {
+        Column() {
+          this.field('可用模型', this.platform.loading ? '正在读取' :
+            this.platform.models.map((model: PlatformModel) => model.name).join('、') || '待分配')
+          Divider().color($r('app.color.hairline'))
+          this.field('本月可用额度', this.platform.remaining < 0 ? '待读取' :
+            `¥${(this.platform.remaining / 1000000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`)
+        }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
+          .border({ width: 1, color: $r('app.color.hairline') }).id('settings_platform_summary')
+        Text('在各项 AI 功能中选择模型，使用时扣减账号额度。')
+          .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).width('100%')
+        if (this.platform.issue()) Text(this.platform.issue()).fontSize(13).lineHeight(20)
+          .fontColor($r('app.color.muted')).width('100%')
+      } else if (this.data.loading) {
         Row({ space: 8 }) {
           LoadingProgress().width(16).height(16).color($r('app.color.primary'))
           Text('正在读取模型设置…').fontSize(13).fontColor($r('app.color.muted'))
@@ -105,7 +124,10 @@ export struct AiSettingsStatus {
           '暂时无法读取模型配置，请联系工作台部署者检查。')
           .fontSize(14).lineHeight(22).fontColor($r('app.color.muted')).width('100%')
       }
-      if (!this.data.loading) {
+      if (this.platform.hosted) {
+        ToolbarAction({ label: this.platform.error ? '重试' : '刷新模型与额度', showIcon: false, segmented: true,
+          available: !this.platform.loading, onAction: () => this.platform.load() }).id('settings_platform_reload')
+      } else if (!this.data.loading) {
         ToolbarAction({ label: this.data.error ? '重试' : '重新读取', showIcon: false, segmented: true,
           onAction: () => this.data.load(true) }).id('settings_ai_reload')
       }

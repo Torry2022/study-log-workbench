@@ -10,6 +10,7 @@ import { WorkspaceState } from "./WorkspaceState";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LocalAiSettings } from "./LocalAiSettings";
 import { RemoteAiSettings, type RemoteAiSummary } from "./RemoteAiSettings";
+import { usePlatformModel } from "@/hooks/use-platform-model";
 import "@/app/help.css";
 import "@/app/settings-dialog.css";
 
@@ -37,6 +38,7 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
   const [confirmAction, setConfirmAction] = useState<"connection" | "backup" | "restore" | null>(null);
   const [attempt, setAttempt] = useState(0), [actionError, setActionError] = useState("");
   const currentPage = page === "menu" ? "records" : page;
+  const platform = usePlatformModel(currentPage === "ai");
   const contentRef = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   const { backdropRef, requestExit } = useDialogExit(close);
@@ -90,8 +92,13 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
           {desktop?.mode === "local" && <><p className="settings-path">{desktop.root}</p><div className="settings-action-list"><button type="button" className="button secondary" onClick={() => void desktopAction("folder")}>打开保存文件夹</button><button type="button" className="button secondary" onClick={() => void desktopAction("backup")}>创建完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("restore")}>恢复完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("history")}>日志历史版本设置</button></div></>}
           {desktop && <button type="button" className="button secondary settings-inline-action" onClick={() => void desktopAction("connection")}>更换工作台</button>}{actionError && <p role="alert">{actionError}</p>}
         </section>
-        <section className="settings-ai" hidden={currentPage !== "ai"}><h3 id="settings-ai-title">AI 服务</h3><p className="settings-intro">{desktop?.mode === "local" ? "用于整理学习材料和回顾记录。" : "连接这个工作台的设备共用 AI 服务配置。"}</p>
-          {localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
+        <section className="settings-ai" hidden={currentPage !== "ai"}><h3 id="settings-ai-title">AI 服务</h3><p className="settings-intro">{platform.hosted ? "在各项 AI 功能中选择模型，使用时扣减账号额度。" : desktop?.mode === "local" ? "用于整理学习材料和回顾记录。" : "连接这个工作台的设备共用 AI 服务配置。"}</p>
+          {platform.hosted ? <>
+            <dl className="settings-summary"><div><dt>可用模型</dt><dd>{platform.loading ? "正在读取" : platform.models.map(model => model.name).join("、") || "待分配"}</dd></div>
+              <div><dt>本月可用额度</dt><dd>{platform.remaining === null ? "待读取" : new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(platform.remaining / 1e6)}</dd></div></dl>
+            {platform.issue && <p className="status-line warning" role="status">{platform.issue}</p>}
+            <button className="button secondary settings-inline-action" type="button" disabled={platform.loading} onClick={() => void platform.refresh()}>{platform.issue && !platform.loading ? "重试" : "刷新模型与额度"}</button>
+          </> : localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
           {content.kind === "loading" && <WorkspaceState kind="loading" layout="compact" title="正在读取设置" />}
           {content.kind === "error" && <WorkspaceState kind="error" layout="compact" title="无法读取设置" description="请检查连接后重试。" actions={<button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试</button>} />}
           {content.kind === "unavailable" && <><WorkspaceState kind="error" layout="compact" title="模型设置暂不可用" description="请联系工作台维护者检查配置。" /><AiMaintenanceHelp /></>}

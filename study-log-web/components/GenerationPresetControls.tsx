@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Plus, Settings2, Trash2, X } from "lucide-react";
@@ -21,7 +23,7 @@ export function GenerationPresetControls({ presets, disabled }: { presets: Gener
         </select>
         <button className="mini-button" type="button" title="管理生成方案" aria-label="管理生成方案" disabled={disabled || !presets.snapshot} onClick={() => setOpen(true)}><Settings2 size={15} /></button>
       </div>
-      {presets.error && !open && <div className="generation-preset-error" role="alert">{presets.error}<button className="mini-button" type="button" disabled={presets.loading || presets.saving} onClick={() => void presets.refresh()}>重试</button></div>}
+      <InlineStatus show={Boolean(presets.error && !open)}><div className="generation-preset-error" role="alert">{presets.error}<button className="mini-button" type="button" disabled={presets.loading || presets.saving} onClick={() => void presets.refresh()}>重试</button></div></InlineStatus>
     </div>
     {open && <GenerationPresetManager presets={presets} onClose={() => setOpen(false)} />}
   </>;
@@ -118,8 +120,8 @@ function GenerationPresetManager({ presets, onClose }: { presets: GenerationPres
             <label htmlFor="preset-name">方案名称</label><input id="preset-name" value={name} readOnly={readOnly} disabled={busy} maxLength={80} onChange={event => setName(event.target.value)} />
             <label htmlFor="preset-prompt">提示词</label><textarea id="preset-prompt" value={prompt} readOnly={readOnly} disabled={busy} onChange={event => setPrompt(event.target.value)} />
             {readOnly && <p className="generation-presets-hint">{editingId === "legacy" ? "沿用原有写作提示词，可复制后修改。" : "内置方案只读，可复制后编辑。"}</p>}
-            {selected?.issue && <p className="generation-preset-error" role="alert">{selected.issue}</p>}
-            {presets.error && <p className="generation-preset-error" role="alert">{presets.error}</p>}
+            <InlineStatus show={Boolean(selected?.issue)}><p className="generation-preset-error" role="alert">{selected?.issue}</p></InlineStatus>
+            <InlineStatus show={Boolean(presets.error)}><p className="generation-preset-error" role="alert">{presets.error}</p></InlineStatus>
             {presets.conflict && <button type="button" className="button secondary" disabled={busy} onClick={() => void refreshVersion()}>查看最新内容</button>}
             {serverCopy && <details className="generation-presets-comparison"><summary>最新保存内容</summary><p>{serverCopy.name}</p><pre>{serverCopy.prompt}</pre></details>}
             {notice && <p className="generation-presets-hint" role="status">{notice}</p>}

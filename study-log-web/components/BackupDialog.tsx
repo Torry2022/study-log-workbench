@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { ArchiveRestore, DatabaseBackup, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BackupDiffViewer } from "@/components/BackupDiffViewer";
@@ -216,7 +218,7 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
         </header>
         <div className="backup-dialog-content">
           <section className="backup-status-panel" aria-label="日志版本说明"><div className="backup-status-mark"><DatabaseBackup size={20} /></div><div><strong>保存前日志版本</strong><span>这里展示已保留的历史内容；恢复仅影响所选日期。</span></div></section>
-          {error && <div className="backup-dialog-error" role="alert">{error}</div>}
+          <InlineStatus show={Boolean(error)}><div className="backup-dialog-error" role="alert">{error}</div></InlineStatus>
           <button className="button backup-version-toggle" type="button" aria-expanded={versionsExpanded} aria-controls="backup-versions" onClick={() => setVersionsExpanded(value => !value)}>{selected ? `历史版本 · ${formatDateTime(selected.createdAt)}` : "选择历史版本"} · {versionsExpanded ? "收起" : "更换"}</button>
           <div className="backup-dialog-main" data-versions-expanded={versionsExpanded}>
             <aside id="backup-versions" className="backup-version-panel">

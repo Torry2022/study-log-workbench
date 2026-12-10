@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { Check, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -46,8 +48,8 @@ function ReviewContent({ highlighting }: { highlighting: HighlightingController 
       <div className="diff-header"><div><h3>重点标注浏览</h3><p>已标注 {review.boldCount} 处重点，模型：{review.model}</p></div><div className="diff-window-actions"><button className="button icon-only diff-dialog-size-toggle" type="button" onClick={() => setMaximized(value => !value)} aria-label={maximized ? "还原重点标注窗口" : "最大化重点标注窗口"} title={maximized ? "还原" : "最大化"}>{maximized ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button><button className="button icon-only" type="button" onClick={close} aria-label="关闭差异查看"><X size={17} /></button></div></div>
       {(review.warnings.length > 0 || highlighting.status || highlighting.stale) && <div className="diff-warnings" role={highlighting.statusKind === "error" ? "alert" : "status"}>
         {review.warnings.map((warning, index) => <p className="status-line warning" key={`${index}:${warning}`}>{warning}</p>)}
-        {highlighting.status && <p className={`status-line ${highlighting.statusKind}`}>{highlighting.status}</p>}
-        {highlighting.stale && !highlighting.status && <p className="status-line warning">当前编辑草稿已变化，请重新标注后再应用。</p>}
+        <InlineStatus show={Boolean(highlighting.status)}><p className={`status-line ${highlighting.statusKind}`}>{highlighting.status}</p></InlineStatus>
+        <InlineStatus show={Boolean(highlighting.stale && !highlighting.status)}><p className="status-line warning">当前编辑草稿已变化，请重新标注后再应用。</p></InlineStatus>
       </div>}
       <div className="version-switch view-mode-switch motion-segmented" data-selected-index={side} style={{ "--segment-count": 2 } as CSSProperties} role="group" aria-label="查看版本">{["原文", "标注后"].map((label, index) => <button key={label} className={`view-mode-button${side === index ? " active" : ""}`} type="button" aria-pressed={side === index} onClick={() => setSide(index)}>{label}</button>)}</div>
       <div className="diff-grid" data-side={side}>

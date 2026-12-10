@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { Bold, Check, ChevronLeft, FileImage, FileText, Italic, Lightbulb, Link2, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -313,10 +315,10 @@ export function NotesModule({ notes, themeMode, onOpenLogTarget, exportAction, e
       </div>
     </div></div>
     <div className="reader-content reader-content-notes"><div className={`notes-workspace${notes.editorOpen ? " notes-workspace-editor secondary-page-reveal" : extraction ? " notes-workspace-tool secondary-page-reveal" : ""}`}>
-      {(notes.loaded || notes.editorOpen || extraction) && notes.loadError && <div className="notes-error" role="alert">{notes.loadError}<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button></div>}
-      {notes.error && <div className="notes-error" role="alert">{notes.error}{notes.conflict && <button className="button secondary" type="button" disabled={notes.busy} onClick={() => void notes.reloadDraft()}>重新读取服务器版本</button>}</div>}
-      {notes.message && <div className="notes-feedback" role="status">{notes.message}</div>}
-      {notes.insertions.status && <div className={notes.insertions.failed ? "notes-error" : "notes-feedback"} role={notes.insertions.failed ? "alert" : "status"}>{notes.insertions.status}</div>}
+      <InlineStatus show={Boolean((notes.loaded || notes.editorOpen || extraction) && notes.loadError)}><div className="notes-error" role="alert">{notes.loadError}<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button></div></InlineStatus>
+      <InlineStatus show={Boolean(notes.error)}><div className="notes-error" role="alert">{notes.error}{notes.conflict && <button className="button secondary" type="button" disabled={notes.busy} onClick={() => void notes.reloadDraft()}>重新读取服务器版本</button>}</div></InlineStatus>
+      <InlineStatus show={Boolean(notes.message)}><div className="notes-feedback" role="status">{notes.message}</div></InlineStatus>
+      <InlineStatus show={Boolean(notes.insertions.status)}><div className={notes.insertions.failed ? "notes-error" : "notes-feedback"} role={notes.insertions.failed ? "alert" : "status"}>{notes.insertions.status}</div></InlineStatus>
       {extraction || (notes.editorOpen ? <NoteEditor notes={notes} /> : !notes.loaded ? notes.loadError ? <WorkspaceState kind="error" title="随记加载失败" description={notes.loadError} className="notes-state" actions={<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载随记" className="notes-state" /> : null : notes.visibleNotes.length ? <div className="notes-feed result-surface-reveal" key={`${notes.yearFilter}:${notes.tagFilter}:${notes.submittedQuery}:${notes.visibleNotes.map(note => note.id).join(",")}`}>{notes.visibleNotes.map(note => <NoteItem key={note.id} note={note} notes={notes} themeMode={themeMode} onOpenLogTarget={onOpenLogTarget} />)}</div> : <WorkspaceState kind="empty" icon={Lightbulb} title={notes.notes.length ? "没有匹配的随记" : "留下一条值得回看的想法"} description={notes.notes.length ? "试试其他关键词、年份或标签。" : "读书时的启发、实践中的经验，或一个想继续追问的问题，都可以单独记在这里。"} layout="module" className={`notes-state notes-empty-state${!notes.notes.length ? " workspace-onboarding" : ""}`}
         actions={!notes.notes.length ? <button className="button primary" type="button" disabled={notes.saving} onClick={() => void notes.openNew()}><Plus size={15} />新建随记</button> : undefined}>
         {!notes.notes.length && <article className="notes-empty-example" aria-label="随记写法示例">

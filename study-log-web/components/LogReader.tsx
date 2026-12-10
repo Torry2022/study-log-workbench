@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { BookOpen, ChevronLeft, ChevronRight, CornerUpLeft, DatabaseBackup, Edit3, Eye, FileText, LayoutList, Link2, Maximize2, Minimize2, MoreHorizontal, PanelRightOpen, RefreshCw, Save, Star, Trash2, Upload, X } from "lucide-react";
@@ -549,11 +551,11 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     </div></div>
     <div className={`reader-content editing-workspace mode-${mode}`} data-workspace-transition-surface>
     {mode !== "preview" && reloadLoading}
-    {linkError && <div className="editor-navigation-status" role="alert">{linkError}</div>}
-    {favorites.error && <div className="editor-navigation-status" role="alert">{favorites.error}<button className="button secondary" type="button" onClick={() => void favorites.reload()}>重试收藏</button></div>}
-    {missingHeading && <div className="editor-navigation-status" role="status">未找到目标小节，已打开该日日志。<button className="button secondary" type="button" onClick={() => setMissingHeading(false)}>关闭</button></div>}
+    <InlineStatus show={Boolean(linkError)}><div className="editor-navigation-status" role="alert">{linkError}</div></InlineStatus>
+    <InlineStatus show={Boolean(favorites.error)}><div className="editor-navigation-status" role="alert">{favorites.error}<button className="button secondary" type="button" onClick={() => void favorites.reload()}>重试收藏</button></div></InlineStatus>
+    <InlineStatus show={Boolean(missingHeading)}><div className="editor-navigation-status" role="status">未找到目标小节，已打开该日日志。<button className="button secondary" type="button" onClick={() => setMissingHeading(false)}>关闭</button></div></InlineStatus>
     <input ref={imageInput} type="file" multiple accept={IMAGE_ACCEPT} hidden aria-label="选择日志图片" onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ""; void attachments.upload(files); }} />
-    {attachments.status && <div className="editor-attachment-status" role={attachments.failed ? "alert" : "status"}>{attachments.status}</div>}
+    <InlineStatus show={Boolean(attachments.status)}><div className="editor-attachment-status" role={attachments.failed ? "alert" : "status"}>{attachments.status}</div></InlineStatus>
     <AppFeedback feedback={editing.error ? { message: editing.error, tone: "error", action: editing.conflict ? { label: "重新读取", onClick: editing.onReload } : undefined } : null} onDismiss={editing.onDismissError} />
     <AppFeedback feedback={error && hasSettledDay && !loadErrorDismissed ? { message: error, tone: "error", action: { label: "重试", onClick: onRetry } } : null} onDismiss={() => setLoadErrorDismissed(true)} />
     <AppFeedback feedback={active && editing.saved && !editing.dirty && !editing.error ? { message: "已保存", tone: "success" } : null} onDismiss={() => {}} />

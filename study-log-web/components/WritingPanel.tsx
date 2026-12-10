@@ -1,4 +1,6 @@
 "use client";
+
+import { InlineStatus } from "@/components/InlineStatus";
 import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { Check, Upload, Wand2, X } from "lucide-react";
@@ -40,13 +42,13 @@ export function WritingPanel({ writing }: { writing: WritingController; themeMod
       <input type="file" multiple accept=".txt,.md,.markdown,.pdf,.docx,.pptx" aria-label="导入学习材料文件" disabled={Boolean(writing.busy)} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ""; void writing.importFiles(files); }} />
     </label></div>
     <textarea id="writing-material" className="material-textarea" value={writing.material} onChange={event => writing.setMaterial(event.target.value)} placeholder="粘贴笔记、代码片段、课程内容或项目进展" />
-    {writing.date && writing.inputProblem && (writing.material || writing.instruction) && <p className="status-line warning">{writing.inputProblem}</p>}
+    <InlineStatus show={Boolean(writing.date && writing.inputProblem && (writing.material || writing.instruction))}><p className="status-line warning">{writing.inputProblem}</p></InlineStatus>
     <button className="button primary full" type="button" onClick={() => void writing.generate()} disabled={Boolean(writing.busy) || writing.presets.loading || writing.presets.saving || !writing.configured || !writing.platform.ready || Boolean(writing.inputProblem)}><Wand2 size={15} />{writing.busy === "generate" ? "生成中" : "生成日志草稿"}</button>
-    {writing.busy === "generate" && <p className="status-line pending" role="status">正在生成日志草稿…</p>}
+    <InlineStatus show={Boolean(writing.busy === "generate")}><p className="status-line pending" role="status">正在生成日志草稿…</p></InlineStatus>
     {writing.busy && writing.busy !== "apply" && <button className="mini-button" type="button" onClick={writing.cancelOperation}><X size={13} />取消当前操作</button>}
-    {writing.status && <p className={`status-line ${writing.statusKind}`} role={writing.statusKind === "error" ? "alert" : "status"}>{writing.status}</p>}
+    <InlineStatus show={Boolean(writing.status)}><p className={`status-line ${writing.statusKind}`} role={writing.statusKind === "error" ? "alert" : "status"}>{writing.status}</p></InlineStatus>
     {[...writing.materialWarnings, ...writing.generationWarnings].map((warning, index) => <p className="status-line warning" key={`${index}:${warning}`}>{warning}</p>)}
-    {writing.output && writing.outputDate && writing.outputDate !== writing.date && <p className="status-line warning">该草稿属于 {writing.outputDate}，切回对应日志后才能追加。</p>}
+    <InlineStatus show={Boolean(writing.output && writing.outputDate && writing.outputDate !== writing.date)}><p className="status-line warning">该草稿属于 {writing.outputDate}，切回对应日志后才能追加。</p></InlineStatus>
     <label htmlFor="writing-output">生成草稿</label>
     <textarea id="writing-output" className="ai-output" value={writing.busy === "generate" && !writing.output ? "正在生成，请稍候..." : writing.output} onChange={event => writing.setOutput(event.target.value)} readOnly={writing.busy === "generate" && !writing.output} />
     <button className="button secondary-on-dark full" type="button" onClick={() => void writing.apply()} disabled={Boolean(writing.busy) || !writing.output.trim() || writing.outputDate !== writing.date}><Check size={15} />追加到编辑器</button>

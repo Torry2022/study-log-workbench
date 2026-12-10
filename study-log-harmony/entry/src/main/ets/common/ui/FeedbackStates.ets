@@ -1,5 +1,7 @@
 import { WorkspaceBreakpoint } from '../AppConfig';
 import { workspaceSerifFamily } from './Typography';
+import { expandSection } from './WorkspaceMotion';
+import { FrameAction } from './FrameAction';
 
 @Component
 export struct EmptyState {
@@ -58,16 +60,56 @@ export struct LoadFailure {
 
 @Component
 export struct InlineStatus {
-  @Prop compact: boolean = false;
-  @Prop text: string = '';
+  @Prop @Watch('updateText') compact: boolean = false;
+  @Prop @Watch('updateText') text: string = '';
+  @State private visibleText: string = '';
+  @State private statusHeight: number = 0;
+  @State private contentHeight: number = 0;
+  private statusWidth: number = 360;
+  private mounted: boolean = false;
   @Prop error: boolean = false;
   @Prop loading: boolean = false;
-  @Prop retry: boolean = false;
-  @Prop retryLabel: string = '重试';
+  @Prop @Watch('updateText') retry: boolean = false;
+  @Prop @Watch('updateText') retryLabel: string = '重试';
   onRetry: () => void = () => {};
 
-  build() {
+  aboutToAppear(): void {
+    this.mounted = true;
+    this.getUIContext().postFrameCallback(new FrameAction(() => {
+      if (this.mounted) this.updateText();
+    }));
+  }
+
+  aboutToDisappear(): void { this.mounted = false; }
+
+  private measureHeight(): number {
+    const context = this.getUIContext();
+    const measure = context.getMeasureUtils();
+    const retryWidth = this.retry ? context.px2vp(Number(measure.measureTextSize({
+      textContent: this.retryLabel, fontSize: 13 }).width)) + 24 + 8 : 0;
+    const text = measure.measureTextSize({ textContent: this.text, fontSize: 13,
+      constraintWidth: Math.max(1, this.statusWidth - 32 - 16 - 8 - retryWidth), maxLines: 2 });
+    return Math.max(16, context.px2vp(Number(text.height)), this.retry ? 36 : 0) + (this.compact ? 8 : 18) + 1;
+  }
+
+  private updateText(): void {
+    if (!this.mounted) return;
     if (this.text) {
+      expandSection(this.getUIContext(), () => {
+        this.visibleText = this.text;
+        this.contentHeight = this.measureHeight();
+        this.statusHeight = this.contentHeight;
+      });
+    } else {
+      this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseInOut, onFinish: () => {
+        if (this.mounted && !this.text) expandSection(this.getUIContext(), () => this.visibleText = '');
+      } }, () => this.statusHeight = 0);
+    }
+  }
+
+  build() {
+    Column() {
+      if (this.visibleText) {
       Row({ space: 8 }) {
         if (this.loading) {
           LoadingProgress().width(16).height(16).color($r('app.color.primary'))
@@ -76,7 +118,7 @@ export struct InlineStatus {
           .fontSize(16)
           .fontColor([this.error ? $r('app.color.error') : $r('app.color.success')])
         }
-        Text(this.text)
+        Text(this.visibleText)
           .fontSize(13)
           .fontColor(this.error ? $r('app.color.error') : $r('app.color.body'))
           .maxLines(2)
@@ -92,6 +134,16 @@ export struct InlineStatus {
       .padding({ left: 16, right: 16, top: this.compact ? 4 : 9, bottom: this.compact ? 4 : 9 })
       .backgroundColor(this.error ? $r('app.color.error_surface') : $r('app.color.success_surface'))
       .border({ width: { bottom: 1 }, color: $r('app.color.hairline_soft') })
-    }
+      .height(this.contentHeight).flexShrink(0)
+      }
+    }.width('100%').height(this.statusHeight).clip(true).enabled(!!this.text)
+      .visibility(this.visibleText ? Visibility.Visible : Visibility.None)
+      .onAreaChange((_old: Area, area: Area) => {
+        if (Number(area.width) !== this.statusWidth) {
+          this.statusWidth = Number(area.width);
+          if (this.text) this.updateText();
+        }
+      })
+      .accessibilityLevel(this.text ? 'auto' : 'no-hide-descendants')
   }
 }

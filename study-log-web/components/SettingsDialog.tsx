@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, BookOpen, Bot, Info, Monitor, Settings, X } from "lucide-react";
@@ -96,7 +98,7 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
           {platform.hosted ? <>
             <dl className="settings-summary"><div><dt>可用模型</dt><dd>{platform.loading ? "正在读取" : platform.models.map(model => model.name).join("、") || "待分配"}</dd></div>
               <div><dt>本月可用额度</dt><dd>{platform.remaining === null ? "待读取" : new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(platform.remaining / 1e6)}</dd></div></dl>
-            {platform.issue && <p className="status-line warning" role="status">{platform.issue}</p>}
+            <InlineStatus show={Boolean(platform.issue)}><p className="status-line warning" role="status">{platform.issue}</p></InlineStatus>
             <button className="button secondary settings-inline-action" type="button" disabled={platform.loading} onClick={() => void platform.refresh()}>{platform.issue && !platform.loading ? "重试" : "刷新模型与额度"}</button>
           </> : localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
           {content.kind === "loading" && <WorkspaceState kind="loading" layout="compact" title="正在读取设置" />}

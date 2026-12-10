@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { BarChart3, CalendarDays, FileText, Tags } from "lucide-react";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { StatsOverview } from "./stats/StatsOverview";
@@ -41,13 +43,13 @@ export function StudyStatsPage({ stats, onOpenEntry, onOpenLog }: Props) {
     </div></div>
     <div className="stats-shell stats-shell-embedded" inert={!stats.active}>
     <section className="stats-workspace stats-workspace-embedded stats-workspace-v2">
-      {stats.taxonomyError && <div className="stats-feedback error" role="alert"><span>{stats.taxonomyError}</span>
+      <InlineStatus show={Boolean(stats.taxonomyError)}><div className="stats-feedback error" role="alert"><span>{stats.taxonomyError}</span>
         <button type="button" className="button secondary" disabled={stats.busy || stats.initialLoading} onClick={() => void stats.reloadTaxonomy()}>重新读取分类</button>
-      </div>}
-      {stats.statsError && stats.monthlyStats && <div className="stats-feedback error" role="alert"><span>{stats.statsError}</span>
+      </div></InlineStatus>
+      <InlineStatus show={Boolean(stats.statsError && stats.monthlyStats)}><div className="stats-feedback error" role="alert"><span>{stats.statsError}</span>
         <button type="button" className="button secondary" disabled={stats.loading} onClick={stats.refreshStats}>重试</button>
-      </div>}
-      {stats.feedback && <div className="stats-feedback" role="status"><span>{stats.feedback}</span><button type="button" className="button secondary" onClick={stats.dismissFeedback}>关闭</button></div>}
+      </div></InlineStatus>
+      <InlineStatus show={Boolean(stats.feedback)}><div className="stats-feedback" role="status"><span>{stats.feedback}</span><button type="button" className="button secondary" onClick={stats.dismissFeedback}>关闭</button></div></InlineStatus>
       {stats.view === "overview" ? <>
         {showInitialLoading ? <WorkspaceState kind="loading" title="正在加载统计数据" className="stats-empty" /> : !stats.monthlyStats && (stats.loading || stats.initialLoading) ? null : stats.statsError && !stats.monthlyStats ?
           <WorkspaceState kind="error" title={stats.statsError} className="stats-empty" actions={<button type="button" className="button secondary" onClick={stats.refreshStats}>重试</button>} /> :

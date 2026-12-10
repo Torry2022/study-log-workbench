@@ -1,4 +1,6 @@
 "use client";
+
+import { InlineStatus } from "@/components/InlineStatus";
 import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { ChevronLeft, FileText, Save, Trash2, Upload, WandSparkles, X } from "lucide-react";
@@ -22,9 +24,9 @@ export function NoteCandidateExtractor({ extraction }: { extraction: NoteCandida
     {!extraction.configured && <FeatureAvailability title="暂时无法提取随记" description="可以先选好材料，配置模型后再提取随记。" messages={extraction.configurationError ? [extraction.configurationError] : extraction.configurationMessages} onCheck={() => void extraction.refreshConfiguration()} />}
     <PlatformModelPicker model={extraction.platform} disabled={extraction.locked} />
     <div className="notes-ai-runbar"><p>提取时会将所选文件的文本发送给已配置的模型。候选不会自动保存。</p><div><button className="button primary" type="button" disabled={!extraction.configured || !extraction.platform.ready || !extraction.files.length || extraction.locked} onClick={() => void extraction.extract()}><WandSparkles size={15} />{extraction.busy === "extract" ? "提取中" : extraction.candidates.length ? "重新提取" : "提取随记"}</button>{extraction.busy === "extract" && <button className="button secondary" type="button" onClick={extraction.cancel}>取消提取</button>}</div></div>
-    {extraction.error && <div className="notes-error" role="alert">{extraction.error}</div>}
-    {extraction.status && <div className="notes-feedback" role="status">{extraction.status}</div>}
-    {extraction.retrySave && <div className="notes-feedback" role="status">正在确认保存结果，暂时不能修改这些随记。可以重试保存，不会重复保存。</div>}
+    <InlineStatus show={Boolean(extraction.error)}><div className="notes-error" role="alert">{extraction.error}</div></InlineStatus>
+    <InlineStatus show={Boolean(extraction.status)}><div className="notes-feedback" role="status">{extraction.status}</div></InlineStatus>
+    <InlineStatus show={Boolean(extraction.retrySave)}><div className="notes-feedback" role="status">正在确认保存结果，暂时不能修改这些随记。可以重试保存，不会重复保存。</div></InlineStatus>
     {extraction.warnings.length > 0 && <div className="notes-ai-warnings" role="status">{extraction.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</div>}
     {extraction.candidates.length > 0 && <div className="notes-ai-results">
       <div className="notes-ai-results-heading"><div><div className="notes-ai-results-title"><h3>候选随记</h3><label className="notes-ai-select-all"><input type="checkbox" disabled={extraction.locked} checked={selectedCount === extraction.candidates.length} ref={element => { if (element) element.indeterminate = selectedCount > 0 && selectedCount < extraction.candidates.length; }} onChange={event => extraction.selectAll(event.target.checked)} />全选</label></div><span>{extraction.candidates.length}条候选，已选择{selectedCount}条{extraction.model ? ` · ${extraction.model}` : ""}</span></div><label><span>记录时间</span><input type="datetime-local" disabled={extraction.locked} value={extraction.recordedAt} max={localDateTimeInput()} onChange={event => extraction.setRecordedAt(event.target.value)} /></label></div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { useSession } from "./AuthGate";
@@ -309,9 +311,9 @@ export function Workspace() {
         onBeginQuestionEdit={rag.beginQuestionEdit} onQuestionEditChange={rag.changeQuestionEdit} onCancelQuestionEdit={rag.cancelQuestionEdit}
         onSendQuestionEdit={() => void rag.sendQuestionEdit()}
         feedback={<>
-          {rag.taskConnectionError && <div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.taskConnectionError}</span><button type="button" onClick={rag.retryTaskConnection}>重试连接</button></div>}
-          {rag.error && !rag.questionEdit?.orphaned && <div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.error}</span><button type="button" disabled={rag.saving || rag.generating || !active} onClick={() => void rag.reloadSession()}>重试</button>{!rag.questionEdit && <button type="button" onClick={rag.clearError}>关闭</button>}</div>}
-          {((!rag.serverTask || rag.savingSelection) && (rag.saveError || rag.saving)) && <div className={`rag-message-state ${rag.saveError ? "error" : "note"} rag-navigation-error`} role={rag.saveError ? "alert" : "status"}>{rag.saveError && <CircleAlert size={15} aria-hidden="true" />}<span>{rag.saveError || "正在保存问答历史…"}</span>{rag.saveError && <>{rag.canRetrySave && <button type="button" disabled={rag.saving || !active} onClick={rag.retrySave}>重试保存</button>}<button type="button" disabled={rag.saving || !active} onClick={() => void rag.reloadSession()}>{rag.savingSelection ? "重新读取会话" : rag.serverTask ? "放弃未保存回答并重新读取" : "放弃本地回答并重新读取"}</button></>}</div>}
+          <InlineStatus show={Boolean(rag.taskConnectionError)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.taskConnectionError}</span><button type="button" onClick={rag.retryTaskConnection}>重试连接</button></div></InlineStatus>
+          <InlineStatus show={Boolean(rag.error && !rag.questionEdit?.orphaned)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.error}</span><button type="button" disabled={rag.saving || rag.generating || !active} onClick={() => void rag.reloadSession()}>重试</button>{!rag.questionEdit && <button type="button" onClick={rag.clearError}>关闭</button>}</div></InlineStatus>
+          <InlineStatus show={Boolean(((!rag.serverTask || rag.savingSelection) && (rag.saveError || rag.saving)))}><div className={`rag-message-state ${rag.saveError ? "error" : "note"} rag-navigation-error`} role={rag.saveError ? "alert" : "status"}>{rag.saveError && <CircleAlert size={15} aria-hidden="true" />}<span>{rag.saveError || "正在保存问答历史…"}</span>{rag.saveError && <>{rag.canRetrySave && <button type="button" disabled={rag.saving || !active} onClick={rag.retrySave}>重试保存</button>}<button type="button" disabled={rag.saving || !active} onClick={() => void rag.reloadSession()}>{rag.savingSelection ? "重新读取会话" : rag.serverTask ? "放弃未保存回答并重新读取" : "放弃本地回答并重新读取"}</button></>}</div></InlineStatus>
         </>}
         availability={rag.configurationError ? <FeatureAvailability title="暂时无法提问" description="提问需要配置模型和日志检索服务，设置方法见“检查说明”；已有问答记录仍可查看。" messages={[rag.configurationError]} onCheck={() => void rag.refreshConfiguration()} /> : undefined}
         question={rag.question} stage={rag.stage} generating={rag.generating} themeMode={theme} answerMode={rag.answerMode} focusRequestToken={rag.focusToken} sessionNavigationToken={rag.navigationToken} answerStartToken={rag.answerStartToken}

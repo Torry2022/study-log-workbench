@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Star, X } from "lucide-react";
@@ -19,7 +21,7 @@ export function FavoriteGroupDialog({ favoriteId, favorites, onClose, onOpenCent
   return createPortal(<div ref={backdropRef} className="favorite-group-dialog-backdrop" role="presentation" onClick={close}>
     <div className="favorite-group-dialog" role="dialog" aria-modal="true" aria-labelledby="favorite-group-dialog-title" onClick={event => event.stopPropagation()}>
       <div className="favorite-group-dialog-header"><div><h3 id="favorite-group-dialog-title">选择分组</h3></div><button type="button" onClick={close} disabled={favorites.busy} aria-label="关闭选择分组"><X size={18} /></button></div>
-      {favorites.error && <div className="favorites-error" role="alert">{favorites.error}</div>}
+      <InlineStatus show={Boolean(favorites.error)}><div className="favorites-error" role="alert">{favorites.error}</div></InlineStatus>
       <div className="favorite-group-dialog-list">{favorites.groups.length ? favorites.groups.map(group => <label className="favorite-group-option" key={group.id}>
         <span><strong>{group.name}</strong><small>{favorites.favorites.filter(item => item.groupIds.includes(group.id)).length} 条收藏</small></span>
         <input type="checkbox" checked={favorite.groupIds.includes(group.id)} disabled={favorites.busy} onChange={event => void favorites.setGroup(favorite.id, group.id, event.target.checked)} />

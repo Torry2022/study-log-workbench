@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineStatus } from "@/components/InlineStatus";
+
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ArrowUpDown, ChevronDown, FileText, Grid2X2, LayoutList, Search, Star, X } from "lucide-react";
 import { WorkspaceState } from "./WorkspaceState";
@@ -52,7 +54,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
       </div>
     </div></div>
     <div className="reader-content reader-content-favorites"><div className="favorites-view">
-      {favorites.loaded && favorites.error && <div className="favorites-error" role="alert">{favorites.error}<button className="button secondary" type="button" disabled={favorites.loading || favorites.busy} onClick={() => void favorites.reload()}>重试</button></div>}
+      <InlineStatus show={Boolean(favorites.loaded && favorites.error)}><div className="favorites-error" role="alert">{favorites.error}<button className="button secondary" type="button" disabled={favorites.loading || favorites.busy} onClick={() => void favorites.reload()}>重试</button></div></InlineStatus>
       {!favorites.loaded ? favorites.error ? <WorkspaceState kind="error" title="收藏加载失败" description={favorites.error} className="favorites-empty-state" actions={<button className="button secondary" type="button" disabled={favorites.loading} onClick={() => void favorites.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载收藏" className="favorites-empty-state" /> : null : <div className="result-surface-reveal" key={`${favorites.view}:${favorites.filters.sort}:${favorites.filters.group}:${favorites.filters.month}:${favorites.filters.query}:${favorites.filters.headingsOnly}:${favorites.filters.ignoreCase}`}>
         {favorites.favorites.length > 0 && <div className="favorites-results"><span>{favorites.visible.length} 条收藏{favorites.filters.group !== "all" && ` · ${favorites.filters.group === "ungrouped" ? "未分组" : groupsById.get(favorites.filters.group) || ""}`}{favorites.filters.query && ` · ${favorites.filters.query}`}</span></div>}
         {monthGroups.length ? <div className="favorites-groups">{monthGroups.map(([month, items]) => <section className="favorites-month-group" key={month}>

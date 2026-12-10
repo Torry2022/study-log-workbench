@@ -18,10 +18,8 @@ export struct CompactWorkspaceTopBar {
   onOpenNavigation: () => void = () => {};
   onOpenSearch: () => void = () => {};
   onSetTheme: (value: string) => void = () => {};
-  onOpenSettings: () => void = () => {};
-  onOpenAbout: () => void = () => {};
+  onOpenSettings: (section: string) => void = () => {};
   onOpenHelp: () => void = () => {};
-  onChangeServer: () => void = () => {};
 
   private showTopBarDivider(): boolean {
     if ((this.selectedModule === 1)) return this.modules.notesScrolled;
@@ -82,11 +80,11 @@ export struct CompactWorkspaceTopBar {
         this.themeChoice('light', '日间', $r('sys.symbol.sun_max'))
         this.themeChoice('dark', '夜间', $r('sys.symbol.moon'))
       }.width('100%')
-      this.compactAppSettingsAction($r('app.media.settings_2'), '设置', () => this.onOpenSettings())
-      this.compactAppSettingsAction($r('app.media.info'), '关于', () => this.onOpenAbout())
+      this.compactAppSettingsAction($r('app.media.link_2'), '工作台连接', () => this.onOpenSettings('records'))
+      this.compactAppSettingsAction($r('app.media.sparkles'), 'AI 服务', () => this.onOpenSettings('ai'))
+      this.compactAppSettingsAction($r('app.media.sliders_horizontal'), '外观与阅读', () => this.onOpenSettings('reading'))
       this.compactAppSettingsAction($r('app.media.circle_help'), '使用帮助', () => this.onOpenHelp())
-      this.compactAppSettingsAction($r('app.media.log_out'), '更换服务器', () =>
-        this.onChangeServer())
+      this.compactAppSettingsAction($r('app.media.info'), '关于', () => this.onOpenSettings('about'))
     }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 18 })
       .alignItems(HorizontalAlign.Center).backgroundColor($r('app.color.canvas'))
   }

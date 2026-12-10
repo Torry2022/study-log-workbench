@@ -1,7 +1,4 @@
-import { DiagnosticsEntry } from '../../common/ui/DiagnosticsEntry';
-import { DiagnosticsDialog } from '../../common/ui/DiagnosticsDialog';
-import { floatingSurfaceTransition } from '../../common/ui/WorkspaceMotion';
-import { SafeAreaBackground } from '../../common/ui/SafeAreaBackground';
+import { DiagnosticsPanel } from '../../common/ui/DiagnosticsPanel';
 import { KeyCode } from '@kit.InputKit';
 import { AppModalScrim } from '../../common/ui/AppModalScrim';
 import { ToolbarAction } from '../../common/ui/ToolbarAction';
@@ -33,7 +30,6 @@ import { revealResults, secondaryPageTransition } from '../../common/ui/Workspac
 
 @Component
 export struct SettingsPanel {
-  @State private diagnosticsOpen: boolean = false;
   @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
   @StorageProp('pref_readingScale') private readingScale: number = 1;
   @StorageProp('pref_editorSize') private editorSize: number = 14;
@@ -46,7 +42,9 @@ export struct SettingsPanel {
   @State private sectionOpacity: number = 1;
   @State private hoveredSection: string = '';
   @State private panelWidth: number = 0;
+  @State private availableWidth: number = 0;
   @State private version: string = '';
+  @State private aboutBodyHeight: number = 0;
   @State private availableHeight: number = 640;
   @State private ai: AiSettingsController = new AiSettingsController(apiClient, () => activeInstance.capabilities,
     (summary: AiSettingsSummary) => { void this.restoreAiPending(summary); });
@@ -59,6 +57,7 @@ export struct SettingsPanel {
   @ObjectLink connection: ConnectionController;
   onCancelConnection: () => void = () => {};
   initialSection: string = 'menu';
+  @Prop returnToQuickMenu: boolean = false;
   onConnect: () => void = () => {};
   onDisconnect: () => void = () => {};
   onTheme: (value: string) => void = () => {};
@@ -115,6 +114,7 @@ export struct SettingsPanel {
   private sections(): string[] { return this.connected ? ['records', 'ai', 'reading', 'about'] : ['reading', 'about']; }
 
   private sectionLabel(section: string): string {
+    if (section === 'diagnostics') return '诊断日志';
     return section === 'records' ? '工作台连接' : section === 'ai' ? 'AI 服务' : section === 'reading' ? '外观与阅读' : '关于';
   }
 
@@ -126,7 +126,7 @@ export struct SettingsPanel {
   }
 
   private selectSection(section: string): void {
-    if (!this.sections().includes(section)) return;
+    if (section !== 'diagnostics' && !this.sections().includes(section)) return;
     if (this.changingConnection) return;
     if (this.aiEditor.editing && section !== 'ai') {
       this.requestClose(() => { this.aiEditor.dispose(); this.selectSection(section); });
@@ -143,14 +143,14 @@ export struct SettingsPanel {
   }
 
   private requestBack(): void {
-    if (this.diagnosticsOpen) { this.closeDiagnostics(); return; }
     if (this.disconnecting) return;
     if (this.changingConnection) { this.onCancelConnection(); return; }
+    if (this.section === 'diagnostics') { this.selectSection('about'); return; }
     if (this.currentSection() === 'ai' && this.aiEditor.editing) {
       this.requestClose(() => this.finishAiEditing());
       return;
     }
-    if (!this.wide() && this.currentSection() !== 'menu') { this.section = 'menu'; return; }
+    if (!this.wide() && !this.returnToQuickMenu && this.currentSection() !== 'menu') { this.section = 'menu'; return; }
     this.requestClose();
   }
 
@@ -206,7 +206,11 @@ export struct SettingsPanel {
     return $r('app.media.info');
   }
 
-  private dialogHeight(): number { return Math.min(640, this.availableHeight * 0.9); }
+  private dialogHeight(): number {
+    const maxHeight = Math.min(640, this.availableHeight * 0.9);
+    if (this.wide() || this.currentSection() !== 'about') return maxHeight;
+    return Math.min(maxHeight, this.aboutBodyHeight > 0 ? this.aboutBodyHeight + 58 : 270);
+  }
 
   private selectArrow(): SymbolGlyphModifier {
     const modifier = new SymbolGlyphModifier($r('sys.symbol.chevron_down'));
@@ -215,17 +219,21 @@ export struct SettingsPanel {
     return modifier;
   }
 
+  private sectionSelected(section: string): boolean {
+    return this.currentSection() === section || (section === 'about' && this.currentSection() === 'diagnostics');
+  }
+
   @Builder
   private sectionButton(section: string, label: string) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 12 }) {
         Image(this.sectionIcon(section)).width(18).height(18)
-          .colorFilter(iconTint(!this.wide() || this.currentSection() === section ? $r('app.color.primary_active') : $r('app.color.muted')))
+          .colorFilter(iconTint(!this.wide() || this.sectionSelected(section) ? $r('app.color.primary_active') : $r('app.color.muted')))
           .flexShrink(0)
         if (this.wide()) {
           Text(label).fontFamily(workspaceSansFamily(this.breakpoint)).fontSize(14)
             .layoutWeight(1).textAlign(TextAlign.Start)
-            .fontColor(this.currentSection() === section ? $r('app.color.primary_active') : $r('app.color.ink'))
+            .fontColor(this.sectionSelected(section) ? $r('app.color.primary_active') : $r('app.color.ink'))
         } else {
           Column({ space: 4 }) {
             Text(label).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
@@ -237,9 +245,9 @@ export struct SettingsPanel {
     }.width('100%').constraintSize({ minHeight: this.wide() ? 44 : 76 })
       .padding({ left: 16, right: 16, top: this.wide() ? 0 : 12, bottom: this.wide() ? 0 : 12 })
       .border({ width: this.wide() ? 0 : 1, color: $r('app.color.hairline') }).borderRadius(this.wide() ? 8 : 12).clip(true)
-      .attributeModifier(new InteractiveSurface(this.currentSection() === section ? $r('app.color.surface_card') :
+      .attributeModifier(new InteractiveSurface(this.sectionSelected(section) ? $r('app.color.surface_card') :
         this.wide() ? Color.Transparent : $r('app.color.surface_soft'),
-        this.hoveredSection === section, this.currentSection() === section))
+        this.hoveredSection === section, this.sectionSelected(section)))
       .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredSection = hover ? section : ''))
       .accessibilityText(label).id('settings_section_' + section)
       .onClick(() => this.selectSection(section))
@@ -406,9 +414,10 @@ export struct SettingsPanel {
           Text('应用版本').fontSize(14).fontColor($r('app.color.ink')).layoutWeight(1)
           Text(this.version).fontSize(13).fontColor($r('app.color.muted'))
         }.width('100%').height(52).padding({ left: 16, right: 16 })
+        Divider().color($r('app.color.hairline'))
+        this.actionRow('诊断日志', 'settings_open_diagnostics', () => this.selectSection('diagnostics'))
       }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
         .border({ width: 1, color: $r('app.color.hairline') })
-      DiagnosticsEntry({ onOpen: () => this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => this.diagnosticsOpen = true) })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -420,17 +429,9 @@ export struct SettingsPanel {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
-  private closeDiagnostics(): void {
-    this.getUIContext().animateTo({ duration: 140, curve: Curve.EaseIn }, () => this.diagnosticsOpen = false);
-  }
-
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      if (this.breakpoint === WorkspaceBreakpoint.COMPACT) {
-        SafeAreaBackground()
-      } else {
-        AppModalScrim({ onDismiss: () => this.requestClose() })
-      }
+      AppModalScrim({ onDismiss: () => this.requestClose() })
       Column() {
         Row({ space: this.wide() ? 12 : 4 }) {
           if (!this.wide()) {
@@ -461,6 +462,20 @@ export struct SettingsPanel {
                 Column() { this.settingsMenu() }.width('100%').constraintSize({ maxWidth: 600 })
                   .padding({ left: 16, right: 16, top: 20, bottom: 24 })
               }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
+            } else if (this.currentSection() === 'diagnostics') {
+              Column() {
+                if (this.wide()) {
+                  Row({ space: 8 }) {
+                    ToolbarAction({ label: '返回关于', showLabel: false, useSymbol: true, segmented: true,
+                      symbol: $r('sys.symbol.chevron_left'), controlHeight: 44, iconWidth: 40,
+                      onAction: () => this.requestBack() }).id('settings_diagnostics_back')
+                    Text('诊断日志').fontFamily(workspaceSerifFamily(this.breakpoint)).fontSize(24)
+                      .fontColor($r('app.color.ink')).layoutWeight(1)
+                  }.width('100%').padding({ left: 20, right: 32, top: 16 })
+                }
+                DiagnosticsPanel({ embedded: true }).layoutWeight(1)
+              }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))
+                .transition(this.wide() ? TransitionEffect.IDENTITY : secondaryPageTransition())
             } else if (this.changingConnection && !this.wide()) {
               ConnectionFields({ controller: this.connection, keyboard: this.connectionKeyboard,
                 scroller: this.connectionScroller, compact: true, onClose: this.onCancelConnection })
@@ -489,25 +504,29 @@ export struct SettingsPanel {
               }.width('100%').constraintSize({ maxWidth: 600 })
                 .padding({ left: this.wide() ? 32 : 16, right: this.wide() ? 32 : 16, top: 20, bottom: 24 })
                 .alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.disconnecting)
+                .onAreaChange((_old: Area, area: Area) => {
+                  if (!this.wide() && this.currentSection() === 'about' && !this.changingConnection) {
+                    this.aboutBodyHeight = Math.ceil(Number(area.height));
+                  }
+                })
             }.id('settings_scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
               .backgroundColor($r('app.color.canvas')).zIndex(1)
               .transition(this.wide() ? TransitionEffect.IDENTITY : secondaryPageTransition())
               .onAreaChange(() => this.keyboard.reveal(this.getUIContext()))
           }.layoutWeight(1).height('100%').clip(true).opacity(this.wide() ? this.sectionOpacity : 1)
         }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
-      }.width(this.breakpoint === WorkspaceBreakpoint.COMPACT ? '100%' : '94%')
-        .height(this.breakpoint === WorkspaceBreakpoint.COMPACT ? '100%' : this.dialogHeight())
-        .constraintSize({ maxWidth: 920 }).clip(true)
+      }.width('94%')
+        .height(this.dialogHeight())
+        .constraintSize({ maxWidth: this.availableWidth >= 900 ? 920 : 540 }).clip(true)
         .onAreaChange((_old: Area, area: Area) => this.panelWidth = Number(area.width))
-        .backgroundColor($r('app.color.canvas')).borderRadius(this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12)
-        .border({ width: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 1, color: $r('app.color.hairline') })
-        .shadow({ radius: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 22, color: $r('app.color.popover_shadow'), offsetY: 8 }).onClick(() => {})
-      if (this.diagnosticsOpen) {
-        DiagnosticsDialog({ framed: false, onClose: () => this.closeDiagnostics() })
-          .zIndex(2).transition(floatingSurfaceTransition())
-      }
+        .backgroundColor($r('app.color.canvas')).borderRadius(12)
+        .border({ width: 1, color: $r('app.color.hairline') })
+        .shadow({ radius: 22, color: $r('app.color.popover_shadow'), offsetY: 8 }).onClick(() => {})
     }.width('100%').height('100%')
-      .onAreaChange((_old: Area, area: Area) => this.availableHeight = Number(area.height))
+      .onAreaChange((_old: Area, area: Area) => {
+        this.availableWidth = Number(area.width);
+        this.availableHeight = Number(area.height);
+      })
       .onKeyEvent((event: KeyEvent) => {
         if (event.type === KeyType.Down && event.keyCode === KeyCode.KEYCODE_ESCAPE) {
           event.stopPropagation(); this.requestBack();

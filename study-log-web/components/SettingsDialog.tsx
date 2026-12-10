@@ -2,7 +2,7 @@
 
 import { InlineStatus } from "@/components/InlineStatus";
 
-import { DiagnosticsPanel } from "./DiagnosticsPanel";
+import { DiagnosticsContent } from "./DiagnosticsPanel";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, BookOpen, Bot, Info, Monitor, Settings, X } from "lucide-react";
@@ -21,8 +21,9 @@ type SettingsCapability = { protocolVersion: number; readable: boolean; writable
 type Capabilities = { instanceId: string; serverVersion?: string; settings?: { ai?: SettingsCapability }; aiConfiguration?: { provider?: { configured?: boolean } } };
 type AiSummary = RemoteAiSummary & { source: string };
 type Content = { kind: "loading" } | { kind: "legacy"; configured?: boolean } | { kind: "unavailable" } | { kind: "ready"; summary: AiSummary } | { kind: "error" };
-type Page = "menu" | "records" | "ai" | "appearance" | "about";
-const sections = [{ id: "records", label: "学习记录", Icon: BookOpen }, { id: "ai", label: "AI 服务", Icon: Bot }, { id: "appearance", label: "外观", Icon: Monitor }, { id: "about", label: "关于与连接详情", Icon: Info }] as const;
+export type SettingsSection = "records" | "ai" | "appearance" | "about";
+type Page = "menu" | SettingsSection | "diagnostics";
+export const settingsSections = [{ id: "records", label: "学习记录", Icon: BookOpen }, { id: "ai", label: "AI 服务", Icon: Bot }, { id: "appearance", label: "外观", Icon: Monitor }, { id: "about", label: "关于", Icon: Info }] as const;
 
 function AiMaintenanceHelp() {
   return <details className="settings-help"><summary>如何配置 AI 服务</summary>
@@ -31,7 +32,7 @@ function AiMaintenanceHelp() {
   </details>;
 }
 
-export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = false, themePreference, onTheme }: { onClose: () => void; initialPage?: Page; returnOnSave?: boolean; themePreference: "system" | "light" | "dark"; onTheme: (value: "system" | "light" | "dark") => void }) {
+export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = false, returnOnSave = false, themePreference, onTheme }: { onClose: () => void; initialPage?: Page; fromQuickMenu?: boolean; returnOnSave?: boolean; themePreference: "system" | "light" | "dark"; onTheme: (value: "system" | "light" | "dark") => void }) {
   const [content, setContent] = useState<Content>({ kind: "loading" });
   const [desktop, setDesktop] = useState<{ mode: "local" | "remote"; root: string; appVersion?: string } | null>(null);
   const [localConfig, setLocalConfig] = useState<DesktopAiConfiguration | null>(null);
@@ -46,6 +47,11 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
   const live = useRef(true);
   const { backdropRef, requestExit } = useDialogExit(close);
   function close() { if (dirty) setConfirmClose(true); else requestExit(onClose); }
+  function back() {
+    if (page === "diagnostics") setPage("about");
+    else if (fromQuickMenu) close();
+    else setPage("menu");
+  }
   useEffect(() => lockBodyScroll(), []);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { if (page !== "menu" && contentRef.current) contentRef.current.scrollTop = 0; }, [page]);
@@ -87,10 +93,10 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
   }
 
   return createPortal(<><div ref={backdropRef} className="help-dialog-backdrop settings-dialog-backdrop" onClick={close}>
-    <section className="help-dialog settings-dialog" data-page={page} role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title" onClick={event => event.stopPropagation()}>
+    <section className="help-dialog settings-dialog" data-page={page} data-quick={fromQuickMenu || undefined} role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title" onClick={event => event.stopPropagation()}>
       <header className="help-dialog-header"><div><span className="help-dialog-icon"><Settings size={20} /></span><div><h2 id="settings-dialog-title">设置</h2><p>当前工作台</p></div></div><button type="button" aria-label="关闭设置" onClick={close}><X size={18} /></button></header>
-      <div className="settings-dialog-layout"><nav className="settings-nav" aria-label="设置分类">{sections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id ? "page" : undefined} onClick={() => setPage(id)}><Icon size={17} />{label}<span aria-hidden="true">›</span></button>)}</nav>
-      <div ref={contentRef} className="help-dialog-content settings-dialog-content"><button className="settings-back button secondary" type="button" onClick={() => setPage("menu")}><ArrowLeft size={16} />设置</button>
+      <div className="settings-dialog-layout"><nav className="settings-nav" aria-label="设置分类">{settingsSections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id || (id === "about" && currentPage === "diagnostics") ? "page" : undefined} onClick={() => setPage(id)}><Icon size={17} />{label}<span aria-hidden="true">›</span></button>)}</nav>
+      <div ref={contentRef} className="help-dialog-content settings-dialog-content"><button className="settings-back button secondary" type="button" onClick={back}><ArrowLeft size={16} />{page === "diagnostics" ? "返回关于" : fromQuickMenu ? "返回快捷设置" : "返回设置"}</button>
         <section hidden={currentPage !== "records"}><h3>学习记录</h3><p className="settings-intro">{desktop?.mode === "local" ? "日志、随记和附件保存在这台电脑。" : "学习记录保存在当前工作台服务器上。"}</p>
           {desktop?.mode === "local" && <><p className="settings-path">{desktop.root}</p><div className="settings-action-list"><button type="button" className="button secondary" onClick={() => void desktopAction("folder")}>打开保存文件夹</button><button type="button" className="button secondary" onClick={() => void desktopAction("backup")}>创建完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("restore")}>恢复完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("history")}>日志历史版本设置</button></div></>}
           {desktop && <button type="button" className="button secondary settings-inline-action" onClick={() => void desktopAction("connection")}>更换工作台</button>}{actionError && <p role="alert">{actionError}</p>}
@@ -110,14 +116,15 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
           {actionError && <p role="alert">{actionError}</p>}
         </section>
         <section hidden={page !== "appearance"}><h3>外观</h3><div className="settings-theme" role="group" aria-label="主题模式">{([["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]] as const).map(([value, label]) => <button type="button" key={value} className="button secondary" aria-pressed={themePreference === value} onClick={() => onTheme(value)}>{label}</button>)}</div></section>
-        <section hidden={page !== "about"}><h3>关于与连接详情</h3>
+        <section hidden={page !== "about"}><h3>关于</h3>
           <dl className="settings-summary">
             {desktop?.appVersion && <div><dt>桌面版本</dt><dd>{desktop.appVersion}</dd></div>}
             <div><dt>工作台版本</dt><dd>{serverVersion || "未提供"}</dd></div>
             <div><dt>使用方式</dt><dd>{desktop?.mode === "local" ? "本机" : desktop?.mode === "remote" ? "连接服务器" : "浏览器"}</dd></div>
             {desktop?.mode !== "local" && <div><dt>工作台地址</dt><dd>{window.location.origin}/study-log</dd></div>}
-          </dl><DiagnosticsPanel />
+          </dl><button className="button secondary settings-inline-action" type="button" onClick={() => setPage("diagnostics")}>诊断日志</button>
         </section>
+        {page === "diagnostics" && <section className="settings-diagnostic-content"><h3>诊断日志</h3><DiagnosticsContent /></section>}
       </div></div>
     </section>
   </div>{confirmClose && <ConfirmDialog open title="放弃未保存的设置？" message="填写的设置尚未保存，关闭后需要重新填写。" confirmLabel="放弃并关闭" cancelLabel="继续编辑" onCancel={() => setConfirmClose(false)} onConfirm={() => { setConfirmClose(false); requestExit(onClose); }} />}

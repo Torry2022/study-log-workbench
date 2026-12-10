@@ -287,9 +287,8 @@ export struct WorkspaceSurface {
       compactSettingsOpen: $compactSettingsOpen,
       onOpenNavigation: () => this.navigationCommands.navigation(true), onOpenSearch: () => this.navigationCommands.openSearch(),
       onSetTheme: (value: string) => this.navigationCommands.theme(value),
-      onOpenSettings: () => this.navigationCommands.settings(), onOpenAbout: () => this.navigationCommands.about(),
-      onOpenHelp: () => this.navigationCommands.help(),
-      onChangeServer: () => this.navigationCommands.changeServer() })
+      onOpenSettings: (section: string) => this.navigationCommands.settings(section),
+      onOpenHelp: () => this.navigationCommands.help(true) })
   }
 
   private preparationHint(): LoadingHintPlacement {

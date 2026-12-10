@@ -93,6 +93,7 @@ struct Index {
   @StorageLink('previewImageSource') private previewImageSource: string = '';
   @State private imagePreviewOpacity: number = 0;
   @State private settingsOpen: boolean = false;
+  @State private settingsFromCompact: boolean = false;
   @State private settingsInitialSection: string = 'menu';
   private settingsBack: () => void = () => { this.settingsOpen = false; };
   private firstConnectionBack: () => boolean = () => false;
@@ -107,6 +108,7 @@ struct Index {
   @State private connection: ConnectionController = this.createConnectionController();
   @State private aboutOpen: boolean = false;
   @State private helpOpen: boolean = false;
+  private helpFromQuickMenu: boolean = false;
   @State private menuFocusRevision: number = 0;
   @State private desktopMenuOpen: boolean = false;
   private altPressedAlone: boolean = false;
@@ -371,9 +373,14 @@ struct Index {
       if (active()) this.requestModule(index, discardNotes, discardQa, afterSwitch, targetDate);
     };
     commands.openSearch = (): void => { if (active()) this.openCurrentSearch(); };
-    commands.settings = (): void => { if (active()) this.settingsOpen = true; };
+    commands.settings = (section?: string): void => {
+      if (!active()) return;
+      this.settingsFromCompact = section !== undefined;
+      this.settingsInitialSection = section ?? 'menu';
+      this.settingsOpen = true;
+    };
     commands.about = (): void => { if (active()) this.aboutOpen = true; };
-    commands.help = (): void => { if (active()) this.openHelp(); };
+    commands.help = (fromQuickMenu?: boolean): void => { if (active()) this.openHelp(fromQuickMenu); };
     commands.theme = (value: string): void => { if (active()) this.setTheme(value); };
     commands.changeServer = (): void => {
       if (!active() || this.connectionOpen || this.disconnecting) return;
@@ -965,6 +972,7 @@ struct Index {
       this.replacingConnection = true;
       this.connected = false;
       this.settingsOpen = false;
+      this.settingsFromCompact = false;
       if (previousCredential) TokenStore.removeCredential(previousCredential);
     } finally {
       if (credentialId && !committed) await TokenStore.removeCredential(credentialId);
@@ -1003,6 +1011,7 @@ struct Index {
       apiClient.setToken('');
       this.invalidateModules();
       this.connected = false; this.settingsOpen = false; this.settingsInitialSection = 'menu';
+      this.settingsFromCompact = false;
       this.restoreOnAppear = false;
       activeInstance.activate('', '');
       try {
@@ -1070,7 +1079,11 @@ struct Index {
       .some((entry: DesktopMenuEntry) => entry.id === id && entry.enabled);
     if (enabled && id.startsWith('theme_')) this.setTheme(id.slice(6));
     else if (enabled && id === 'connect') focusControl.requestFocus('login_origin_input');
-    else if (enabled && id === 'settings') this.settingsOpen = true;
+    else if (enabled && id === 'settings') {
+      this.settingsFromCompact = false;
+      this.settingsInitialSection = 'menu';
+      this.settingsOpen = true;
+    }
     else if (enabled && id === 'about') this.aboutOpen = true;
     else if (enabled && id === 'help') this.openHelp();
     else if (enabled) this.desktopCommands.execute(id);
@@ -1090,11 +1103,19 @@ struct Index {
     } }, () => this.imagePreviewOpacity = 0);
   }
 
-  private openHelp(): void {
+  private openHelp(fromQuickMenu: boolean = false): void {
+    this.helpFromQuickMenu = fromQuickMenu;
     this.helpOpen = true;
     setTimeout(() => {
       if (this.helpOpen && !this.aboutOpen && !this.settingsOpen) focusControl.requestFocus('help_close_button');
     }, 20);
+  }
+
+  private closeHelp(): void {
+    this.helpOpen = false;
+    const restoreQuickMenu = this.helpFromQuickMenu;
+    this.helpFromQuickMenu = false;
+    if (restoreQuickMenu && this.connected && !this.isWide()) this.compactSettingsOpen = true;
   }
 
   private focusWorkspaceRegion(reverse: boolean): void {
@@ -1133,7 +1154,7 @@ struct Index {
     if (this.connectionOpen) { this.closeConnection(); return true; }
     if (this.settingsOpen) { this.settingsBack(); return true; }
     if (this.aboutOpen) { this.aboutOpen = false; return true; }
-    if (this.helpOpen) { this.helpOpen = false; return true; }
+    if (this.helpOpen) { this.closeHelp(); return true; }
     if (this.previewImageSource) { this.closeImagePreview(); return true; }
     if (!this.connected && this.firstConnectionBack()) return true;
     if (this.desktopThemeOpen) { this.desktopThemeOpen = false; return true; }
@@ -1258,6 +1279,7 @@ struct Index {
 
   private openAiSettings(): void {
     if (!this.connected || this.settingsOpen) return;
+    this.settingsFromCompact = false;
     this.settingsInitialSection = 'ai';
     this.settingsOpen = true;
   }
@@ -1272,10 +1294,11 @@ struct Index {
   private settingsContent() {
     SettingsPanel({ connected: this.connected, disconnecting: this.disconnecting, initialSection: this.settingsInitialSection,
       changingConnection: this.connectionOpen && this.connectionReturnsToSettings, connection: this.connection,
+      returnToQuickMenu: this.settingsFromCompact,
       onCancelConnection: () => this.closeConnection(),
       onAiSaved: () => {
         this.workspaceAiCapabilities = activeInstance.capabilities;
-        if (this.settingsInitialSection === 'ai') {
+        if (this.settingsInitialSection === 'ai' && !this.settingsFromCompact) {
           this.settingsOpen = false;
           this.settingsInitialSection = 'menu';
           appFeedback.show('AI 设置已保存', 'success');
@@ -1292,7 +1315,13 @@ struct Index {
           this.settingsOpen = false;
         }
       },
-      onClose: () => { this.settingsOpen = false; this.settingsInitialSection = 'menu'; } })
+      onClose: () => {
+        const fromCompact = this.settingsFromCompact;
+        this.settingsFromCompact = false;
+        this.settingsOpen = false;
+        this.settingsInitialSection = 'menu';
+        if (fromCompact && this.connected && !this.isWide()) this.compactSettingsOpen = true;
+      } })
   }
 
   @Builder
@@ -1365,7 +1394,11 @@ struct Index {
 
       } else if (!this.replacingConnection) {
         LoginPage({ restoreOnAppear: this.restoreOnAppear, entryBusy: this.disconnecting,
-          onOpenLocalSettings: () => { this.settingsInitialSection = 'menu'; this.settingsOpen = true; },
+          onOpenLocalSettings: () => {
+            this.settingsFromCompact = false;
+            this.settingsInitialSection = 'menu';
+            this.settingsOpen = true;
+          },
           onBackHandler: (back: () => boolean) => this.firstConnectionBack = back,
           onInitialReady: () => this.launchReady = true,
           onConnected: (origin: string, capabilities: InstanceCapabilities) => this.connectedTo(origin, capabilities) })
@@ -1403,7 +1436,7 @@ struct Index {
           .transition(floatingSurfaceTransition())
       }
       if (this.helpOpen) {
-        HelpPanel({ onClose: () => this.helpOpen = false }).zIndex(100)
+        HelpPanel({ onClose: () => this.closeHelp() }).zIndex(100)
           .transition(floatingSurfaceTransition())
       }
       }.width('100%').layoutWeight(1).backgroundColor($r('app.color.canvas'))

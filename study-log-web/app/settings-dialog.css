@@ -7,6 +7,13 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-nav button[aria-current="page"] { background: var(--surface-soft); color: var(--primary); }
 .settings-nav button span { display: none; margin-left: auto; }
 .settings-back { display: none; }
+.settings-dialog[data-quick] { width: min(540px, 100%); }
+.settings-dialog[data-quick] .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+.settings-dialog[data-quick] .settings-nav { display: none; }
+.settings-dialog[data-quick] .settings-back { display: inline-flex; margin-bottom: 16px; }
+.settings-dialog[data-page="diagnostics"] .settings-back { display: inline-flex; margin-bottom: 16px; }
+.settings-diagnostic-content .diagnostics-body { padding: 16px 0; }
+.settings-diagnostic-content .diagnostics-footer { padding-inline: 0; }
 .settings-dialog-content { display: block; padding: 24px; }
 .settings-dialog-content > section { max-width: 600px; margin: 0 auto; }
 .settings-dialog-content h3 { color: var(--ink); font-size: 15px; }
@@ -52,8 +59,9 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   .settings-back { display: inline-flex; margin-bottom: 20px; }
 }
 @media (max-width: 700px) {
-  .settings-dialog-backdrop { padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left); }
-  .settings-dialog { width: 100%; height: min(620px, var(--mobile-viewport-height, 100dvh)); max-height: var(--mobile-viewport-height, 100dvh); border-radius: 0; }
-  .settings-dialog-content { padding: 20px max(16px, var(--safe-area-right)) calc(20px + var(--safe-area-bottom)) max(16px, var(--safe-area-left)); }
+  .settings-dialog-backdrop { padding: max(16px, var(--safe-area-top)) max(12px, var(--safe-area-right)) max(16px, var(--safe-area-bottom)) max(12px, var(--safe-area-left)); }
+  .settings-dialog { width: min(100%, 540px); height: min(580px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); max-height: calc(var(--mobile-viewport-height, 100dvh) - 32px); border-radius: var(--radius-lg); }
+  .settings-dialog-content { padding: 18px; }
   .settings-summary > div { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
 }
+.settings-dialog[data-quick]:is([data-page="about"], [data-page="appearance"]) { height: auto; max-height: min(580px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); }

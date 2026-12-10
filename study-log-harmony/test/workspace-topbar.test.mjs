@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 const source = await readFile(new URL('../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
-const methods = ['workspaceShortcutBlocked', 'dismissTopLayer', 'onBackPress', 'handleWorkspaceKey'].map(name => {
+const methods = ['workspaceShortcutBlocked', 'closeHelp', 'dismissTopLayer', 'onBackPress', 'handleWorkspaceKey'].map(name => {
   const start = source.search(new RegExp(`^  (?:private )?${name}\\(`, 'm'));
   const rest = source.slice(start + 1);
   const end = rest.search(/^  (?:private |onBackPress\(|@Builder|build\()/m);
@@ -105,6 +105,23 @@ test('system Back dismisses the top layer before asking to exit', () => {
   assert.equal(terminations, 0);
   assert.equal(page.onBackPress(), true);
   assert.equal(terminations, 1);
+});
+
+test('closing quick-menu help restores the compact menu once', () => {
+  const page = workspace();
+  page.desktopThemeOpen = false;
+  page.isWide = () => false;
+  page.helpOpen = true;
+  page.helpFromQuickMenu = true;
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.helpOpen, false);
+  assert.equal(page.compactSettingsOpen, true);
+  assert.equal(page.helpFromQuickMenu, false);
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.compactSettingsOpen, false);
+  page.helpOpen = true;
+  assert.equal(page.onBackPress(), true);
+  assert.equal(page.compactSettingsOpen, false);
 });
 
 test('theme initial focus waits for a mounted frame and ignores closed or superseded panels', async () => {

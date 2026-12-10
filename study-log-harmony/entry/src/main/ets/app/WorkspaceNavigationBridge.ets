@@ -37,9 +37,9 @@ export interface WorkspaceNavigationView {
 // The mounted log view registers its feature callbacks; Index owns module decisions and transitions.
 export class WorkspaceNavigationCommands {
   openSearch: () => void = () => {};
-  settings: () => void = () => {};
+  settings: (section?: string) => void = () => {};
   about: () => void = () => {};
-  help: () => void = () => {};
+  help: (fromQuickMenu?: boolean) => void = () => {};
   theme: (value: string) => void = () => {};
   changeServer: () => void = () => {};
   refreshNavigation: () => Promise<void> = async () => {};

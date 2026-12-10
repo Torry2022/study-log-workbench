@@ -146,7 +146,7 @@ export struct HelpPanel {
         .backgroundColor($r('app.color.surface_soft'))
         .border({ width: 1, color: $r('app.color.hairline') })
         .borderRadius(8).clip(true)
-        .key('help_close_button').accessibilityText('关闭帮助').bindTips('关闭帮助', WORKSPACE_TIPS).onClick(() => this.onClose())
+        .key('help_close_button').id('workspace_help_close').accessibilityText('关闭帮助').bindTips('关闭帮助', WORKSPACE_TIPS).onClick(() => this.onClose())
     }
     .width('100%').height(68).padding({ left: 20, right: 20 })
     .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
@@ -222,7 +222,7 @@ export struct HelpPanel {
         }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').scrollBar(BarState.Auto).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     }
-    .width('76%').height('84%').constraintSize({ maxWidth: 980, maxHeight: 780 })
+    .width('76%').height('84%').constraintSize({ maxWidth: 760, maxHeight: 780 })
     .backgroundColor($r('app.color.canvas'))
     .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(12)
     .shadow({ radius: 22, color: $r('app.color.popover_shadow'), offsetY: 8 })
@@ -237,7 +237,7 @@ export struct HelpPanel {
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.xmark')).fontSize(17).fontColor([$r('app.color.ink')])
         }.width(36).height(36).padding(0).borderRadius(8).clip(true)
-          .backgroundColor($r('app.color.surface_soft')).key('help_close_button')
+          .backgroundColor($r('app.color.surface_soft')).key('help_close_button').id('workspace_help_close')
           .accessibilityText('关闭帮助').bindTips('关闭帮助', WORKSPACE_TIPS).onClick(() => this.onClose())
       }.width('100%').height(58).padding({ left: 18, right: 18 })
         .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
@@ -259,8 +259,8 @@ export struct HelpPanel {
           }.width('100%').alignItems(HorizontalAlign.Start)
         }.width('100%').padding({ left: 18, right: 18, top: 16, bottom: 16 }).alignItems(HorizontalAlign.Start)
       }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
-    }.width('88%').height('84%').constraintSize({ maxHeight: 780 }).backgroundColor($r('app.color.canvas'))
-      .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(10)
+    }.width('94%').height('90%').constraintSize({ maxWidth: 540, maxHeight: 640 }).backgroundColor($r('app.color.canvas'))
+      .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(12).clip(true)
   }
 
   build() {

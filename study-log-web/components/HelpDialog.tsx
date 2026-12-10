@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp, X } from "lucide-react";
@@ -32,6 +33,7 @@ export function HelpDialog({ onClose, onOpenGuide, onServiceInformation }: { onC
         </div></section>
         <section><h3>内部链接</h3><p>在源码区选中文字，使用“编辑 → 内部链接”或 Ctrl + Shift + K，选择目标日志或小节。打开链接后，可用“返回”回到原位置。</p></section>
         <section className="help-shortcuts"><h3>快捷键</h3><p>macOS 使用 Command 代替 Ctrl、Option 代替 Alt，另有标注的除外。源码快捷键仅在编辑器聚焦时生效，包含常用的 CodeMirror 原生操作；同一键位在搜索框、问答输入框等区域按当前控件处理。</p><div className="help-shortcut-grid">{groups.map(group => <section key={group.title}><h4>{group.title}</h4><dl>{group.items.map(([keys, action]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>)}</dl></section>)}</div></section>
+        <DiagnosticsPanel />
       </div>
     </section>
   </div>, document.body);

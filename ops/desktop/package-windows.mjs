@@ -16,7 +16,7 @@ export const runtime = Object.freeze({ version: "22.23.3", archive: "node-v22.23
   executableSha256: "9c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e" });
 
 const sha256 = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-const safeCopy = source => !/^\.env(?:\.|$)/i.test(path.basename(source)) && ![".local", ".git"].includes(path.basename(source));
+const safeCopy = source => !/^\.env(?:\.|$)/i.test(path.basename(source)) && ![".local", ".git", ".diagnostics"].includes(path.basename(source));
 
 export async function packageWindows(output, { cache = path.join(repository, ".local", "windows-runtime"), archive: createArchive = true } = {}) {
   if (process.platform !== "win32" || process.arch !== "x64") throw new Error("请在 Windows x64 上构建此安装包");

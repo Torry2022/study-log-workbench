@@ -20,6 +20,9 @@ async function loadEts(name, dependencies = {}) {
   runInNewContext(code, { module, exports: module.exports, Error, SyntaxError, JSON, Date, ArrayBuffer, setTimeout, clearTimeout,
     Uint8Array,
     require(name) {
+      if (name.endsWith('/diagnostics/Diagnostics')) return { diagnosticOperation: () => 'unknown', diagnostics: {
+        record() {}, newFlow() {}, newRequest: () => '10000000-0000-4000-8000-000000000001', currentFlow: () => '20000000-0000-4000-8000-000000000001' } };
+
       if (name === '@kit.ArkTS') return { util: { TextDecoder: { create: () => {
         const decoder = new TextDecoder();
         return { decodeToString: (bytes, options) => decoder.decode(bytes, options) };

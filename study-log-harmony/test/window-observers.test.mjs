@@ -22,7 +22,7 @@ function setup() {
     getWindowAvoidArea(type) { if (destroyed) throw new Error('1300002'); return { bottomRect: { height: type === 1 ? 24 : 12 } }; }
   };
   const stage = { getMainWindowSync: () => mainWindow, loadContent(_path, callback) { contentCallback = callback; } };
-  vm.runInNewContext(code, { module, exports: module.exports, console: { warn() {} },
+  vm.runInNewContext(code, { diagnostics: { record() {}, flush() {}, initialize() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, console: { warn() {} },
     UIAbility: class { context = { config: { colorMode: 0 } }; },
     ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 1 } },
     deviceInfo: { deviceType: 'tablet' }, DesktopWindow: {},

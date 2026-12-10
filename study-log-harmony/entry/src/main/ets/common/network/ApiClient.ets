@@ -1,3 +1,4 @@
+import { diagnostics, diagnosticOperation } from '../diagnostics/Diagnostics';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
@@ -39,6 +40,24 @@ export class ApiStreamCancelledError extends Error {
 }
 
 export class ApiClient {
+  private async diagnosticFetch(session: rcp.Session, path: string, request: rcp.Request): Promise<rcp.Response> {
+    const requestId = diagnostics.newRequest(), flowId = diagnostics.currentFlow();
+    const operation = diagnosticOperation(path), started = Date.now();
+    const headers: rcp.RequestHeaders = request.headers || {};
+    headers['X-Study-Log-Request'] = requestId; headers['X-Study-Log-Trace'] = flowId; request.headers = headers;
+    diagnostics.record('request.start', operation, 0, 0, 0, requestId, 0, flowId);
+    try {
+      const response = await session.fetch(request);
+      diagnostics.record('request.end', operation, response.statusCode, 0, Date.now() - started, requestId, 0, flowId);
+      if (response.statusCode === 401) diagnostics.record('auth.rejected', operation, 401, 0, 0, requestId, 0, flowId);
+      return response;
+    } catch (error) {
+      diagnostics.record('request.error', operation, 0, Number((error as BusinessError).code) || 0, Date.now() - started, requestId, 0, flowId);
+      throw error as Error;
+    }
+  }
+
+
   private token: string = '';
   private sessionRevision: number = 0;
   private onUnauthorized: () => void = () => {};
@@ -138,7 +157,7 @@ export class ApiClient {
     this.activeStreamSession = session;
     this.activeStreamRequest = request;
     try {
-      const response = await session.fetch(request).catch(() => {
+      const response = await this.diagnosticFetch(session, path, request).catch(() => {
         throw new ApiError('无法连接服务器，请检查网络后重试', 0, 'NETWORK_ERROR');
       });
       if (!current()) throw new ApiStreamCancelledError();
@@ -183,7 +202,7 @@ export class ApiClient {
     const request = new rcp.Request(activeInstance.apiUrl(path), 'GET', headers);
     cancellation.bind(() => { try { session.cancel(request); } catch (_) {} });
     try {
-      const response = await session.fetch(request).catch(() => {
+      const response = await this.diagnosticFetch(session, path, request).catch(() => {
         cancellation.check();
         if (!current()) throw new ApiStreamCancelledError();
         throw parseFailure || new ApiError('任务事件连接中断，正在重新连接', 0, 'NETWORK_ERROR');
@@ -210,7 +229,7 @@ export class ApiClient {
       transfer: { autoRedirect: false, timeout: { connectMs: 15000, transferMs: 240000 } }
     } });
     try {
-      const response = await session.fetch(new rcp.Request(activeInstance.apiUrl(path), 'GET', headers)).catch(() => {
+      const response = await this.diagnosticFetch(session, path, new rcp.Request(activeInstance.apiUrl(path), 'GET', headers)).catch(() => {
         throw new ApiError('无法连接服务器，请检查网络后重试', 0, 'NETWORK_ERROR');
       });
       if (instanceRevision !== activeInstance.revision || sessionRevision !== this.sessionRevision) {
@@ -239,7 +258,7 @@ export class ApiClient {
       transfer: { autoRedirect: false, timeout: { connectMs: 15000, transferMs: 240000 } }
     } });
     try {
-      const response = await session.fetch(new rcp.Request(activeInstance.apiUrl(path), 'POST', headers, form)).catch(() => {
+      const response = await this.diagnosticFetch(session, path, new rcp.Request(activeInstance.apiUrl(path), 'POST', headers, form)).catch(() => {
         throw new ApiError('无法连接服务器，请检查网络后重试', 0, 'NETWORK_ERROR');
       });
       if (instanceRevision !== activeInstance.revision || sessionRevision !== this.sessionRevision) {
@@ -282,7 +301,7 @@ export class ApiClient {
         catch (_) { /* The read may have just completed. */ }
       });
       if (method === 'GET') deadline = setTimeout(() => { timedOut = true; try { session.cancel(request); } catch (_) {} }, 10000);
-      const response = await session.fetch(request).catch((error: BusinessError) => {
+      const response = await this.diagnosticFetch(session, path, request).catch((error: BusinessError) => {
         cancellation?.check();
         throw new ApiError('无法连接服务器，请检查网络后重试', 0, String(timedOut ? 1007900028 : error.code || 'NETWORK_ERROR'));
       });

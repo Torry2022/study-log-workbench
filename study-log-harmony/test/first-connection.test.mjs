@@ -13,7 +13,10 @@ const capabilities = { instanceId: id, apiContractVersion: 1, features: Object.f
 async function load(file, dependencies) {
   const source = await readFile(new URL(file + '.ets', root), 'utf8'), module = { exports: {} };
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { module, exports: module.exports, Error, Map, Uint8Array, JSON, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } });
+    { module, exports: module.exports, Error, Map, Uint8Array, JSON, require(name) {
+      if (name.endsWith('/diagnostics/Diagnostics')) return { diagnosticOperation: () => 'unknown', diagnostics: {
+        record() {}, newFlow() {}, newRequest: () => '10000000-0000-4000-8000-000000000001', currentFlow: () => '20000000-0000-4000-8000-000000000001' } };
+ assert.ok(name in dependencies, name); return dependencies[name]; } });
   return module.exports;
 }
 const loginSource = await readFile(new URL('app/LoginPage.ets', root), 'utf8');

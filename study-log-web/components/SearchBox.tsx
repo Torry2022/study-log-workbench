@@ -1,5 +1,6 @@
 "use client";
 
+import { newDiagnosticFlow, recordDiagnostic } from "@/lib/diagnostics";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
@@ -71,6 +72,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
   async function runSearch(text = trimmed, caseInsensitive = ignoreCase, titleOnly = headingsOnly) {
     const normalized = text.trim();
     if (!enabled.current || !normalized || selectingRef.current) return;
+    newDiagnosticFlow(); recordDiagnostic("search.start");
     cancelRequest();
     const controller = new AbortController();
     request.current = controller;
@@ -79,7 +81,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     try {
       const params = new URLSearchParams({ q: normalized, ignoreCase: String(caseInsensitive), scope: titleOnly ? "heading" : "all" });
       const response = await requestJson<{ results: SearchResult[] }>(`/api/search?${params}`, { signal: controller.signal });
-      if (!controller.signal.aborted && current === sequence.current && enabled.current) setResults(response.results);
+      if (!controller.signal.aborted && current === sequence.current && enabled.current) { recordDiagnostic("search.results", { count: response.results.length }); setResults(response.results); }
     } catch (failure) {
       if (!controller.signal.aborted && current === sequence.current && enabled.current) setError(failure instanceof Error ? failure.message : "搜索失败，请重试");
     } finally {
@@ -101,7 +103,9 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     const current = sequence.current;
     selectingRef.current = true; setSelecting(true); setError("");
     try {
+      recordDiagnostic("navigation.start", { operation: "search" });
       const accepted = await onSelect({ ...result, query: trimmed, ignoreCase, scope: headingsOnly ? "heading" : "all" });
+      recordDiagnostic(accepted ? "navigation.found" : "navigation.missing", { operation: "search" });
       if (accepted && enabled.current && current === sequence.current) { setResults([]); setSubmitted(false); close(); }
     } catch (failure) {
       if (enabled.current && current === sequence.current) { setError(failure instanceof Error ? failure.message : "打开结果失败，请重试"); setOpen(true); }

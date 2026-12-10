@@ -5,6 +5,8 @@ import "../public/ui/theme.css";
 import "../public/ui/controls.css";
 import "./fonts.css";
 import "./globals.css";
+import "./diagnostics.css";
+import { DiagnosticsLifecycle } from "@/components/DiagnosticsPanel";
 import "./log-reload.css";
 import "../public/scrollbars/overlay-scrollbars.css";
 import "./login.css";
@@ -47,7 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeInitializer }} />
         <script dangerouslySetInnerHTML={{ __html: logReloadInitializer }} />
       </head>
-      <body>{children}<Script src="/study-log/scrollbars/overlay-scrollbars.js" strategy="afterInteractive" /></body>
+      <body><DiagnosticsLifecycle />{children}<Script src="/study-log/scrollbars/overlay-scrollbars.js" strategy="afterInteractive" /></body>
     </html>
   );
 }

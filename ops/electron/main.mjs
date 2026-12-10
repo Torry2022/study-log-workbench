@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { createDiagnosticStore } from './diagnostics.mjs';
 import { normalizeOrigin, checkCapabilities, connectServer, inspectServer } from './server-connection.mjs';
 import { checkForUpdate, parseVersion } from './updates.mjs';
 
@@ -46,6 +47,13 @@ const manager = new DesktopManager({ packageRoot: payload,
     node: path.join(repository, '.local/windows-runtime/node-v22.23.3-win-x64/node.exe')
   }) });
 const preferences = path.join(app.getPath('userData'), 'desktop.json');
+const diagnosticCore = await import(pathToFileURL(path.join(uiAssets, 'diagnostics.mjs')));
+const diagnostics = createDiagnosticStore(path.join(app.getPath('userData'), 'diagnostics'), diagnosticCore, app.getVersion());
+void diagnostics.record({ event: 'app.start' });
+app.on('browser-window-blur', () => { void diagnostics.record({ event: 'app.background' }); });
+app.on('browser-window-focus', () => { void diagnostics.record({ event: 'app.foreground' }); });
+app.on('render-process-gone', () => { void diagnostics.record({ event: 'runtime.error' }); });
+app.on('before-quit', () => { void diagnostics.flush().catch(() => {}); });
 let workspaceView, titleMenu, connectionWindow, nextConnection, connectionLocal;
 let startupWindow, startupCancelled = false, preferencesLoaded = false;
 let closeAfterTransition = false, reopenAfterExit = false;
@@ -131,6 +139,10 @@ function trusted(event) {
       && workspaceUrl() && new URL(event.senderFrame.url).origin === new URL(workspaceUrl()).origin;
   } catch { return false; }
 }
+for (const action of ['record','read','clear']) ipcMain.handle('diagnostics:' + action, (event, value) => {
+  if (!trusted(event)) throw Error('Unauthorized');
+  return action === 'record' ? diagnostics.record(value) : action === 'read' ? diagnostics.read(value) : diagnostics.clear();
+});
 ipcMain.on('workbench:close', event => { if (trusted(event)) win.close(); });
 ipcMain.on('workbench:settings-unavailable', event => {
   if (trusted(event)) void dialog.showMessageBox(win, { type: 'info', title: '模型设置', message: '当前服务器暂不支持查看模型设置', detail: '请联系服务器维护者。' });
@@ -538,6 +550,7 @@ async function finishWindow() {
   finishing = true;
   if (preferencesLoaded) await savePreferences().catch(reportError);
   await manager.operation(() => manager.shutdown());
+  await diagnostics.flush().catch(() => {});
   win = null;
   const target = nextConnection; nextConnection = null;
   const selected = nextRoot, action = pendingAction, previous = manager.root;

@@ -37,7 +37,7 @@ export class Root { ${rootMethods} }
 export class Workspace { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  runInNewContext(code, { module, exports: module.exports, $r: value => value,
+  runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, $r: value => value,
     AppStorage: {get: () => false}, LoadingHintPlacement: class {}, AlertDialog: { show: value => dialogs.push(value) },
     setTimeout: fn => frames.push(fn), appFeedback: { show() {}, dismissScope() {} }, Curve: { EaseOut: 0 },
     FrameAction: class { constructor(action) { this.action = action; } } });
@@ -190,7 +190,7 @@ test('revisiting notes preserves cached content; explicit refresh reaches the mo
   const code = ts.transpileModule(`export class Notes { ${extract(notesSource, ['refreshRevisionChanged'])} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  runInNewContext(code, { module, exports: module.exports });
+  runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports });
   const notes = new module.exports.Notes();
   let loads = 0;
   notes.load = () => { loads += 1; };
@@ -217,7 +217,7 @@ test('revisiting statistics reloads months silently through the mounted page', a
   const code = ts.transpileModule(`export class Stats { ${extract(statsSource, ['visitRevisionChanged'])} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  runInNewContext(code, { module, exports: module.exports });
+  runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports });
   const stats = new module.exports.Stats();
   let loads = 0;
   stats.loadMonths = () => { loads += 1; };
@@ -416,7 +416,7 @@ test('window resize policy survives question blur and focus transfer to workspac
 export class Qa { ${extract(qa, ['focusQuestion', 'blurQuestion'])} }`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS }
  }).outputText;
- runInNewContext(code, { module, exports: module.exports, KeyboardAvoidMode: { RESIZE: 1 },
+ runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, KeyboardAvoidMode: { RESIZE: 1 },
   appFeedback: { attach() {} }, workspacePreferences: { initialize() {} }, apiClient: { setUnauthorizedHandler() {} } });
  const root = new module.exports.Root(); root.getUIContext = () => context; root.registerFonts = () => {};
  const page = new module.exports.Qa(); page.getUIContext = () => context; page.setComposerHidden = () => {};

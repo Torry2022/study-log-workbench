@@ -155,8 +155,9 @@ async function scan(root) {
       entries.push({ path: relative, type: "directory" });
       directories.set(relative, stat);
       for (const name of (await fs.readdir(target)).sort()) {
-        // Only the exact lock created by this operation is excluded.
+        // Runtime diagnostics and the exact operation lock stay outside the data archive.
         if (relative === "data" && name === ".instance-operation.lock") continue;
+        if (relative === "backups" && name === ".diagnostics") continue;
         if (relative === "config" && name !== "ai-settings.json") continue;
         await visit(`${relative}/${name}`);
       }

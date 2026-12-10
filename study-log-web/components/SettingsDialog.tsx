@@ -2,6 +2,7 @@
 
 import { InlineStatus } from "@/components/InlineStatus";
 
+import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, BookOpen, Bot, Info, Monitor, Settings, X } from "lucide-react";
@@ -115,7 +116,7 @@ export function SettingsDialog({ onClose, initialPage = "menu", returnOnSave = f
             <div><dt>工作台版本</dt><dd>{serverVersion || "未提供"}</dd></div>
             <div><dt>使用方式</dt><dd>{desktop?.mode === "local" ? "本机" : desktop?.mode === "remote" ? "连接服务器" : "浏览器"}</dd></div>
             {desktop?.mode !== "local" && <div><dt>工作台地址</dt><dd>{window.location.origin}/study-log</dd></div>}
-          </dl>
+          </dl><DiagnosticsPanel />
         </section>
       </div></div>
     </section>

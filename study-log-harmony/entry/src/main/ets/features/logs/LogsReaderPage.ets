@@ -1,3 +1,4 @@
+import { diagnostics } from '../../common/diagnostics/Diagnostics';
 import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
 import { AppModalFrame } from '../../common/ui/AppModalFrame';
 import { WorkspaceSidebarState } from '../../app/WorkspaceSidebarState';
@@ -1568,6 +1569,9 @@ export struct LogsReaderPage {
   }
 
   private showTargetResult(kind: string, found: boolean): void {
+    if (kind === 'search' && this.targetKind !== 'search') return;
+    diagnostics.record(found ? 'navigation.found' : 'navigation.missing', kind === 'search' ? 'search' : 'logs');
+    if (kind === 'search') { this.targetKind = ''; this.targetQuery = ''; }
     if (kind === 'outline') {
       appFeedback.show(found ? '已定位到小节' : '未找到大纲小节',
         found ? 'success' : 'warning', 3600, 'navigation');

@@ -19,3 +19,6 @@ playwright-report/
 *.p7b
 *.hap
 __pycache__/
+
+# Local technical diagnostics
+.diagnostics/

@@ -17,7 +17,10 @@ async function load(file, deps = {}, extra = {}) {
   const module = { exports: {} };
   runInNewContext(code, { module, exports: module.exports, Error, JSON, Date, Map, Uint8Array,
     Observed: value => value, ...extra,
-    require(name) { assert.ok(name in deps, `Missing ${name}`); return deps[name]; } });
+    require(name) {
+      if (name.endsWith('/diagnostics/Diagnostics')) return { diagnosticOperation: () => 'unknown', diagnostics: {
+        record() {}, newFlow() {}, newRequest: () => '10000000-0000-4000-8000-000000000001', currentFlow: () => '20000000-0000-4000-8000-000000000001' } };
+ assert.ok(name in deps, `Missing ${name}`); return deps[name]; } });
   return module.exports;
 }
 const { ReadCancellation } = await load('common/network/ReadCancellation');

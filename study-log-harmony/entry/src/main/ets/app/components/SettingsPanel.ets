@@ -1,3 +1,6 @@
+import { DiagnosticsEntry } from '../../common/ui/DiagnosticsEntry';
+import { DiagnosticsDialog } from '../../common/ui/DiagnosticsDialog';
+import { floatingSurfaceTransition } from '../../common/ui/WorkspaceMotion';
 import { SafeAreaBackground } from '../../common/ui/SafeAreaBackground';
 import { KeyCode } from '@kit.InputKit';
 import { AppModalScrim } from '../../common/ui/AppModalScrim';
@@ -30,6 +33,7 @@ import { revealResults, secondaryPageTransition } from '../../common/ui/Workspac
 
 @Component
 export struct SettingsPanel {
+  @State private diagnosticsOpen: boolean = false;
   @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
   @StorageProp('pref_readingScale') private readingScale: number = 1;
   @StorageProp('pref_editorSize') private editorSize: number = 14;
@@ -139,6 +143,7 @@ export struct SettingsPanel {
   }
 
   private requestBack(): void {
+    if (this.diagnosticsOpen) { this.closeDiagnostics(); return; }
     if (this.disconnecting) return;
     if (this.changingConnection) { this.onCancelConnection(); return; }
     if (this.currentSection() === 'ai' && this.aiEditor.editing) {
@@ -403,6 +408,7 @@ export struct SettingsPanel {
         }.width('100%').height(52).padding({ left: 16, right: 16 })
       }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
         .border({ width: 1, color: $r('app.color.hairline') })
+      DiagnosticsEntry({ onOpen: () => this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => this.diagnosticsOpen = true) })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -412,6 +418,10 @@ export struct SettingsPanel {
       Text(title).fontSize(14).fontColor($r('app.color.ink'))
       Text(detail).fontSize(12).lineHeight(18).wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.muted'))
     }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  private closeDiagnostics(): void {
+    this.getUIContext().animateTo({ duration: 140, curve: Curve.EaseIn }, () => this.diagnosticsOpen = false);
   }
 
   build() {
@@ -492,6 +502,10 @@ export struct SettingsPanel {
         .backgroundColor($r('app.color.canvas')).borderRadius(this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12)
         .border({ width: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 1, color: $r('app.color.hairline') })
         .shadow({ radius: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 22, color: $r('app.color.popover_shadow'), offsetY: 8 }).onClick(() => {})
+      if (this.diagnosticsOpen) {
+        DiagnosticsDialog({ framed: false, onClose: () => this.closeDiagnostics() })
+          .zIndex(2).transition(floatingSurfaceTransition())
+      }
     }.width('100%').height('100%')
       .onAreaChange((_old: Area, area: Area) => this.availableHeight = Number(area.height))
       .onKeyEvent((event: KeyEvent) => {

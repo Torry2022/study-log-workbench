@@ -1,5 +1,6 @@
 "use client";
 
+import { diagnosticFetch, recordDiagnostic } from "@/lib/diagnostics";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
@@ -25,7 +26,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     let hosted = false;
     setConnectionError("");
-    fetch(withBasePath("/api/auth/me"), { signal: controller.signal })
+    diagnosticFetch(withBasePath("/api/auth/me"), { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("连接失败，请重试");
         return response.json();
@@ -42,13 +43,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
         hosted = value.accounts === true;
         setAccounts(hosted);
         setOnboardingPending(value.onboardingPending === true);
+        recordDiagnostic(value.authenticated ? "auth.accepted" : "auth.rejected", { operation: "auth" });
         setAuthenticated(Boolean(value.authenticated));
         setHasWorkspace(Boolean(value.authenticated));
       })
       .catch(() => { if (!controller.signal.aborted) setConnectionError("连接失败，请检查服务状态后重试"); });
     const expire = () => {
       cancelWorkspaceRequests();
-      setAuthenticated(false);
+      recordDiagnostic("auth.rejected"); setAuthenticated(false);
       if (hosted) setHasWorkspace(false);
       setNotice(hosted ? "请重新登录工作台" : "登录已过期，请重新登录以继续；当前工作区保留在此页面中");
     };
@@ -57,16 +59,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [attempt]);
 
   async function logout() {
-    const response = await fetch(withBasePath("/api/auth/logout"), { method: "POST" });
+    const response = await diagnosticFetch(withBasePath("/api/auth/logout"), { method: "POST" });
     if (!response.ok) throw new Error("退出失败，请重试");
     cancelWorkspaceRequests();
-    setAuthenticated(false); setHasWorkspace(false); setNotice("");
+    recordDiagnostic("auth.logout"); setAuthenticated(false); setHasWorkspace(false); setNotice("");
   }
 
   async function finishOnboarding() {
     const headers = workspaceHeaders();
     const workspace = headers.get("X-Study-Log-Workspace");
-    const response = await fetch(withBasePath("/api/auth/onboarding"), { method: "POST", headers });
+    const response = await diagnosticFetch(withBasePath("/api/auth/onboarding"), { method: "POST", headers });
     if (!response.ok) throw new Error("引导进度暂时无法保存");
     if (workspaceHeaders().get("X-Study-Log-Workspace") === workspace) setOnboardingPending(false);
   }
@@ -76,6 +78,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
   return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, onboardingPending, finishOnboarding, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
+      recordDiagnostic("auth.accepted", { operation: "auth" });
       if (accounts) { window.location.reload(); return; }
       cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");
     }} />}

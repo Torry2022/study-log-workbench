@@ -245,3 +245,15 @@ test("external source changes between manifest scan and payload write prevent pu
   assert.match(await fs.readFile(path.join(root, "data", "2025_学习日志.md"), "utf8"), /external synthetic edit$/);
   const release = await acquireInstanceLock(path.join(root, "data")); await release();
 });
+
+test("full backup excludes the active diagnostic store while preserving data and history", async t => {
+  const { root, archive } = await fixture(t);
+  await fs.mkdir(path.join(root, "backups", ".diagnostics"));
+  await fs.writeFile(path.join(root, "backups", ".diagnostics", "technical-v1.json"), '[{"event":"app.start"}]');
+  await fs.writeFile(path.join(root, "data", "diagnostics.txt"), "Synthetic user attachment");
+  await backupInstance(root, archive);
+  const { manifest } = await verifyArchive(archive);
+  assert.ok(!manifest.entries.some(entry => entry.path.startsWith("backups/.diagnostics")));
+  assert.ok(manifest.entries.some(entry => entry.path === "data/diagnostics.txt"));
+  assert.ok(manifest.entries.some(entry => entry.path === "backups/synthetic-log.md"));
+});

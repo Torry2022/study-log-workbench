@@ -1,3 +1,4 @@
+import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { ColorMetrics, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
@@ -57,6 +58,7 @@ export default class EntryAbility extends UIAbility {
   };
 
   onCreate(): void {
+    diagnostics.initialize(this.context.filesDir);
     this.publishSystemTheme(this.context.config.colorMode);
     this.initialThemeReady = this.initializeTheme();
   }
@@ -133,13 +135,16 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    diagnostics.record('app.foreground');
     AppStorage.setOrCreate<boolean>('workspaceForeground', true);
     this.observeWindow();
   }
 
-  onBackground(): void { AppStorage.setOrCreate<boolean>('workspaceForeground', false); }
+  onBackground(): void {
+    diagnostics.record('app.background'); diagnostics.flush(); AppStorage.setOrCreate<boolean>('workspaceForeground', false); }
 
   onWindowStageDestroy(): void {
+    diagnostics.record('app.stop'); diagnostics.flush();
     const closingWindow = this.mainWindow;
     this.mainWindow = undefined;
     this.contentReady = false;

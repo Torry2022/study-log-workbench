@@ -1,3 +1,4 @@
+import { recordServerDiagnostic } from "./server-diagnostics";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAppPassword, getCookieSecure, getSessionSecret } from "@/lib/config";
@@ -100,7 +101,17 @@ export function isAppTokenAuthenticated(request: NextRequest): boolean {
 
 export function isAuthenticated(request: NextRequest): boolean {
   if (process.env.WORKSPACE_IDENTITY_URL) return false;
-  return isCookieAuthenticated(request) || isAppTokenAuthenticated(request);
+  const authenticated = isCookieAuthenticated(request) || isAppTokenAuthenticated(request);
+  if (!authenticated) {
+    const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") || "");
+    const token = bearer?.[1] || request.cookies.get(COOKIE_NAME)?.value;
+    const signed = token ? readSignedPayload(token) as { sub?: unknown; exp?: unknown; aud?: unknown } | null : null;
+    const audience = bearer ? signed?.aud === APP_TOKEN_AUDIENCE : signed && !("aud" in signed);
+    const expired = audience && signed?.sub === "owner" && typeof signed.exp === "number" && signed.exp <= Math.floor(Date.now()/1000);
+    recordServerDiagnostic({ event: "auth.rejected", operation: "auth", status: 401, code: expired ? 1 : token ? 2 : 3,
+      requestId: request.headers.get("X-Study-Log-Request") || undefined, flowId: request.headers.get("X-Study-Log-Trace") || undefined });
+  }
+  return authenticated;
 }
 
 export function setSessionCookie(response: NextResponse): void {

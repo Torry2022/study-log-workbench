@@ -1,4 +1,5 @@
 "use client";
+import { diagnosticFetch } from "@/lib/diagnostics";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +17,7 @@ export function ServiceInformationDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => lockBodyScroll(), []);
   useEffect(() => {
     const controller = new AbortController(); setError(false);
-    fetch(withBasePath("/api/auth/service"), { signal: controller.signal }).then(async response => {
+    diagnosticFetch(withBasePath("/api/auth/service"), { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error();
       const value = await response.json();
       if (!Array.isArray(value.modelProviders) || value.modelProviders.some((name: unknown) => typeof name !== "string")) throw new Error();

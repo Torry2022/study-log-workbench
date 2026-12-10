@@ -1,3 +1,4 @@
+import { diagnosticFetch } from "./diagnostics.ts";
 import { withBasePath } from "./base-path.ts";
 import { workspaceHeaders } from "./client-workspace.ts";
 
@@ -27,7 +28,7 @@ export class ApiRequestError extends Error {
 export async function requestDownload(url: string, init?: RequestInit): Promise<{ blob: Blob; fileName: string; warningCount: number }> {
   const signal = init?.signal ? AbortSignal.any([init.signal, workspaceRequests.signal]) : workspaceRequests.signal;
   signal.throwIfAborted();
-  const response = await fetch(withBasePath(url), { ...init, headers: workspaceHeaders(init?.headers), signal, cache: "no-store" });
+  const response = await diagnosticFetch(withBasePath(url), { ...init, headers: workspaceHeaders(init?.headers), signal, cache: "no-store" });
   signal.throwIfAborted();
   if (!response.ok) {
     const payload = await response.json().catch(() => ({})) as { error?: string; code?: string };
@@ -71,7 +72,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
     const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
     const timeout = retry ? setTimeout(() => deadline.abort(), 10_000) : undefined;
     try {
-      const response = await fetch(withBasePath(url), {
+      const response = await diagnosticFetch(withBasePath(url), {
         ...init, signal: combined,
         headers: workspaceHeaders(init?.headers, !(init?.body instanceof FormData))
       });

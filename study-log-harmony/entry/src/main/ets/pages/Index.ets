@@ -1,3 +1,4 @@
+import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { WorkspaceSurface } from '../app/components/WorkspaceSurface';
 import { LogSession } from '../features/logs/LogSession';
 import { LoadingHintPlacement } from '../common/ui/LoadingHintAnchor';
@@ -497,6 +498,7 @@ struct Index {
   }
 
   private selectSearchResult(result: LogSearchResult): void {
+    diagnostics.record('navigation.start', 'search');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(result.date)) return;
     const view = this.workspaceNavigationView;
     if (!view) return;
@@ -798,6 +800,7 @@ struct Index {
   aboutToDisappear(): void { this.settingsConfirmation.settle(false); this.connectionOpen = false; this.connection.dispose(); this.invalidateModules(); this.removeUnauthorizedHandler(); appFeedback.detach(); }
 
   private async expireSession(): Promise<void> {
+    diagnostics.record('auth.rejected', 'auth', 401);
     if (this.expiring) return;
     this.expiring = true;
     this.connection.cancel();

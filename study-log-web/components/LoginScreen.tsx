@@ -1,4 +1,7 @@
 "use client";
+import { diagnosticFetch } from "@/lib/diagnostics";
+import "@/app/help.css";
+import { DiagnosticsDialog } from "./DiagnosticsPanel";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CircleAlert, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
@@ -44,6 +47,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
@@ -51,7 +55,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   useEffect(() => {
     if (token === null || invitation !== "checking") return;
     const controller = new AbortController();
-    fetch(withBasePath("/api/auth/invite"), {
+    diagnosticFetch(withBasePath("/api/auth/invite"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }), signal: controller.signal,
     }).then(response => {
@@ -70,7 +74,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
     if (busy || !password || invitation !== "ready") return;
     setBusy(true); setStatus("");
     try {
-      const response = await fetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(accounts ? { username, password, token } : { password }) });
+      const response = await diagnosticFetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(accounts ? { username, password, token } : { password }) });
       if (token && response.status === 410) {
         setPassword("");
         setInvitation("expired");
@@ -196,8 +200,10 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
             </header>
 
             {form}
+            <button type="button" className="login-link" onClick={() => setDiagnosticsOpen(true)}>诊断日志</button>
           </div>
           {!accounts && <footer className="login-footer">学习日志工作台自部署版</footer>}
         </section>
+        {diagnosticsOpen && <DiagnosticsDialog onClose={() => setDiagnosticsOpen(false)} />}
       </main>);
 }

@@ -12,6 +12,7 @@ function harness(results){
  const reasons={exports:{}};runInNewContext(reasonCode,{module:reasons,exports:reasons.exports});const cancellation={exports:{}};runInNewContext(cancelCode,{module:cancellation,exports:cancellation.exports,Error});
  const m={exports:{}};
  runInNewContext(api,{module:m,exports:m.exports,Error,SyntaxError,JSON,Date,setTimeout,clearTimeout,require(name){
+  if(name.endsWith('/diagnostics/Diagnostics'))return{diagnosticOperation:()=> 'unknown',diagnostics:{record(){},newRequest:()=> '10000000-0000-4000-8000-000000000001',currentFlow:()=> '20000000-0000-4000-8000-000000000001'}};
   if(name==='./ApiError')return{ApiError};if(name==='./ReadCancellation')return cancellation.exports;if(name==='./ReadFailure')return reasons.exports;
   if(name==='./InstanceConfig')return{activeInstance:{revision:binding,apiUrl:p=>'https://synthetic.invalid'+p}};
   if(name==='../AppConfig')return{API_BASE_URL:'https://synthetic.invalid',API_MODE:'production'};

@@ -20,3 +20,5 @@ study-log-web/playwright-report/
 !ops/tools.Dockerfile
 !prompts/
 !prompts/*.md
+
+study-log-web/.diagnostics/

@@ -26,7 +26,7 @@ function subject(api = {}, history = {}) {
   const instance = { revision: 1, namespace: 'synthetic-a', activate() { this.revision++; this.namespace = ''; } };
   const transport = { setToken() {}, getConnectionBinding: () => `${instance.namespace}:${instance.revision}`,
     get: async () => ({ favorites: [], groups: [] }), ...api };
-  runInNewContext(code, { module, exports: module.exports, apiClient: transport, activeInstance: instance,
+  runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, apiClient: transport, activeInstance: instance,
     LoadingHintPlacement: class {}, util: { generateRandomUUID: () => 'synthetic-mutation' },
     logDraftStore: { initialize: async () => {}, load: () => undefined },
     appFeedback: { show() {} }, preferences: { getPreferences: async (_context, options) => ({ get: async () => history[options.name] || [] }) } });

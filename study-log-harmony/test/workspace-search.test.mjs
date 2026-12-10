@@ -16,7 +16,7 @@ function workspace() {
   const KeyCode = { KEYCODE_ESCAPE: 2070, KEYCODE_ENTER: 2054, KEYCODE_DPAD_UP: 2012, KEYCODE_DPAD_DOWN: 2013 };
   runInNewContext(ts.transpileModule(`${controller}\nexport class Workspace { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-  }).outputText, { module, exports: module.exports, KeyCode, SearchHistoryStore: class { async load() { return []; } save() {} }, ScrollAlign: { AUTO: 0 },
+  }).outputText, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, KeyCode, SearchHistoryStore: class { async load() { return []; } save() {} }, ScrollAlign: { AUTO: 0 },
     workspaceKey: (event, code) => event.type === 0 && event.keyCode === code });
   const page = new module.exports.Workspace();
   Object.assign(page, { searchOpen: true, calendarOpen: false,

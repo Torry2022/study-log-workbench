@@ -11,7 +11,10 @@ async function loadEts(name, dependencies) {
     target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
   runInNewContext(code, { module, exports: module.exports, Error, JSON, Map, Uint8Array,
-    require(name) { if (!(name in dependencies)) throw new Error(`Missing dependency: ${name}`); return dependencies[name]; }
+    require(name) {
+      if (name.endsWith('/diagnostics/Diagnostics')) return { diagnosticOperation: () => 'unknown', diagnostics: {
+        record() {}, newFlow() {}, newRequest: () => '10000000-0000-4000-8000-000000000001', currentFlow: () => '20000000-0000-4000-8000-000000000001' } };
+ if (!(name in dependencies)) throw new Error(`Missing dependency: ${name}`); return dependencies[name]; }
   });
   return module.exports;
 }

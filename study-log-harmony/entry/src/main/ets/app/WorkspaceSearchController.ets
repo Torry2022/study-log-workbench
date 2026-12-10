@@ -1,3 +1,4 @@
+import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { common } from '@kit.AbilityKit';
 import { LogSearchResult } from '../features/logs/LogSearchPanel';
 import { LogSearchRepository } from '../features/logs/LogSearchRepository';
@@ -35,6 +36,7 @@ export class WorkspaceSearchController {
     if (!this.view.active()) return;
     const query = this.searchQuery.trim();
     if (!query || this.searchLoading) return;
+    diagnostics.newFlow(); diagnostics.record('search.start', 'search');
     this.view.reveal();
     if (this.view.remember()) this.updateSearchHistory(
       [query, ...this.searchHistory.filter((item: string) => item !== query)].slice(0, 8));
@@ -49,6 +51,7 @@ export class WorkspaceSearchController {
       const response = await this.searches.search(query, this.searchHeadingsOnly, this.searchIgnoreCase);
       if (revision !== this.searchRequestRevision || lifecycle !== this.view.lifecycle() || !this.view.active() || !this.view.open()) return;
       if (!Array.isArray(response.results)) throw new Error('搜索响应格式异常');
+      diagnostics.record('search.results', 'search', 0, 0, 0, '', response.results.length);
       this.searchResults = response.results;
     } catch (error) {
       if (revision === this.searchRequestRevision && lifecycle === this.view.lifecycle() && this.view.active() && this.view.open()) {

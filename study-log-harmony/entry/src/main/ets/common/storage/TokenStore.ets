@@ -1,3 +1,4 @@
+import { diagnostics } from '../diagnostics/Diagnostics';
 import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
 import { activeInstance } from '../network/InstanceConfig';
@@ -21,7 +22,7 @@ export class TokenStore {
     attributes.set(asset.Tag.SECRET, bytes(token));
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
     attributes.set(asset.Tag.SYNC_TYPE, asset.SyncType.NEVER);
-    try { await asset.add(attributes); }
+    try { await asset.add(attributes); diagnostics.record('auth.accepted', 'auth'); }
     catch (error) {
       await TokenStore.removeCredential(credentialId);
       throw error instanceof Error ? error : new Error('无法保存连接凭据，请重试');
@@ -45,14 +46,16 @@ export class TokenStore {
     }
   }
   static async read(): Promise<string> {
+    diagnostics.record('auth.restore');
     const query: asset.AssetMap = new Map();
     query.set(asset.Tag.ALIAS, bytes(alias()));
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL);
     try {
       const result: asset.AssetMap[] = await asset.query(query);
       const secret = result.length ? result[0].get(asset.Tag.SECRET) : undefined;
+      diagnostics.record(secret instanceof Uint8Array ? 'credential.found' : 'credential.missing');
       return secret instanceof Uint8Array ? decoder.decodeToString(secret) : '';
-    } catch (_) { return ''; }
+    } catch (_) { diagnostics.record('credential.error'); return ''; }
   }
 
   static async write(token: string): Promise<void> {
@@ -65,7 +68,7 @@ export class TokenStore {
     attributes.set(asset.Tag.SECRET, bytes(token));
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
     attributes.set(asset.Tag.SYNC_TYPE, asset.SyncType.NEVER);
-    await asset.add(attributes);
+    await asset.add(attributes); diagnostics.record('auth.accepted', 'auth');
   }
 
   static async clear(): Promise<void> {

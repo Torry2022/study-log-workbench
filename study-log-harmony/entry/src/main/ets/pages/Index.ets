@@ -839,11 +839,9 @@ struct Index {
       body: draft.text, baseVersion: draft.baseVersion, updatedAt: updatedAt };
   }
 
-  private readEditorRecovery(scope: string, kind: string = '', target: string = ''): void {
+  private readEditorRecovery(scope: string): void {
     try {
-      const drafts = editorDrafts.list(scope);
-      this.recoveryOffers = kind ? drafts.filter((draft: EditorDraft) =>
-        draft.kind === kind && (target ? draft.target === target : draft.baseVersion === '')) : drafts;
+      this.recoveryOffers = editorDrafts.list(scope);
     } catch (_) { appFeedback.show('本机草稿读取失败，请检查设备存储', 'error'); }
   }
 
@@ -938,11 +936,6 @@ struct Index {
     this.workspaceAiCapabilities = activeInstance.capabilities;
     this.recoveryLog = undefined;
     AppStorage.setOrCreate<string>('editorNoteRecovery', '');
-    editorDrafts.onOffer = (scope: string, kind: string, target: string): boolean => {
-      if (!this.connected || scope !== activeInstance.namespace) return false;
-      this.readEditorRecovery(scope, kind, target);
-      return this.recoveryOffers.length > 0;
-    };
     this.connected = true;
     this.readEditorRecovery(namespace);
     this.search.restoreSearchHistory();

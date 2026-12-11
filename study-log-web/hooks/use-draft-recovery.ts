@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { putDraft, readDrafts, removeDraft, type DraftInput, type LocalDraft } from "@/lib/local-drafts";
+import { observeDrafts, putDraft, readDrafts, removeDraft, type DraftInput, type LocalDraft } from "@/lib/local-drafts";
 
 type PendingDraft = { id: string; scope: string; target: string; latest: LocalDraft };
 const draftId = () => globalThis.crypto.randomUUID?.() ?? Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
@@ -92,8 +92,9 @@ export function useDraftCapture(scope: string, target: string, input: DraftInput
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const whenSettled = useCallback(() => work.current, []);
   return {
-    discard,
+    discard, whenSettled,
     adopt: (draft: LocalDraft) => { adopted.current = draft; },
     saveAs: (input: DraftInput) => {
       const previous = pending.current;
@@ -110,8 +111,6 @@ export function useDraftCapture(scope: string, target: string, input: DraftInput
 }
 
 export function useDraftRecovery(scope: string, ready: boolean) {
-  const liveScope = useRef(scope);
-  liveScope.current = scope;
   const queried = useRef("");
   const [pending, setPending] = useState<LocalDraft[]>([]);
 
@@ -137,17 +136,38 @@ export function useDraftRecovery(scope: string, ready: boolean) {
     setPending(items => items.filter(item => item.id !== draft.id));
   }
 
-  const offer = useCallback(async (kind: LocalDraft["kind"], target: string) => {
-    if (!scope) return false;
-    try {
-      const items = (await readDrafts(scope)).filter(item => item.kind === kind && item.target === target);
-      if (!items.length || liveScope.current !== scope) return false;
-      setPending(items.sort((left, right) => right.updatedAt - left.updatedAt));
-      return true;
-    } catch {
-      return false;
-    }
+  return { drafts: pending.filter(item => item.scope === scope), dismiss, discard };
+}
+
+export function useSavedDrafts(scope: string, showNewNotes: boolean, whenSettled?: () => Promise<void>) {
+  const liveScope = useRef(scope);
+  liveScope.current = scope;
+  const [newNotes, setNewNotes] = useState<LocalDraft[]>([]);
+
+  const readTarget = useCallback(async (kind: LocalDraft["kind"], target: string) => {
+    if (!scope || !target) return;
+    const items = await readDrafts(scope);
+    if (liveScope.current === scope) return items.sort((a, b) => b.updatedAt - a.updatedAt)
+      .find(item => item.kind === kind && item.target === target);
   }, [scope]);
 
-  return { drafts: pending.filter(item => item.scope === scope), dismiss, discard, offer };
+  useEffect(() => {
+    if (!scope || !showNewNotes) {
+      setNewNotes([]);
+      return;
+    }
+    let revision = 0;
+    function refresh() {
+      const request = ++revision;
+      void Promise.resolve(whenSettled?.()).then(() => readDrafts(scope)).then(items => {
+        if (request === revision) setNewNotes(items.filter(item => item.kind === "note" && !item.target)
+          .sort((a, b) => b.updatedAt - a.updatedAt));
+      }).catch(() => {});
+    }
+    const stop = observeDrafts(scope, refresh);
+    refresh();
+    return () => { revision++; stop(); };
+  }, [scope, showNewNotes, whenSettled]);
+
+  return { readTarget, newNotes: newNotes.filter(item => item.scope === scope) };
 }

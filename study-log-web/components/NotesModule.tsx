@@ -1,5 +1,6 @@
 "use client";
 
+import { NewNoteDraftRow } from "./DraftRecoveryDialog";
 import { InlineStatus } from "@/components/InlineStatus";
 
 import { Bold, Check, ChevronLeft, FileImage, FileText, Italic, Lightbulb, Link2, Plus, Save, Search, Trash2, X } from "lucide-react";
@@ -98,7 +99,7 @@ function NoteTagPicker({ value, options, onChange }: {
 }
 
 function NoteEditor({ notes }: { notes: NotesController }) {
-  const { tags, busy, draft, updateDraft, saveDraft, closeEditor, insertions, conflict } = notes;
+  const { tags, busy, draft, editingNewDraft, updateDraft, saveDraft, closeEditor, insertions, conflict } = notes;
   const { bodyRef, insightRef, format, openInternalLink, uploadFiles, setActiveField, setComposing } = insertions;
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>, field: "body" | "insight") {
     const files = Array.from(event.clipboardData.files).filter(file => imageExtension(file));
@@ -114,14 +115,14 @@ function NoteEditor({ notes }: { notes: NotesController }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <section className="notes-composer" aria-label={draft.id ? "编辑随记" : "新建随记"}>
+    <section className="notes-composer" aria-label={draft.id ? "编辑随记" : editingNewDraft ? "编辑随记草稿" : "新建随记"}>
       <div className="notes-composer-heading">
         <div className="notes-composer-identity">
           <button type="button" onClick={() => void closeEditor()} aria-label="返回随记列表" title="返回随记列表">
             <ChevronLeft size={18} />
           </button>
           <div>
-            <span>{draft.id ? "编辑随记" : "新建随记"}</span>
+            <span>{draft.id ? "编辑随记" : editingNewDraft ? "编辑随记草稿" : "新建随记"}</span>
             <small>{draft.id ? "修改已记录的内容" : "记录值得反复回看的观点、经验或判断"}</small>
           </div>
         </div>
@@ -319,7 +320,7 @@ export function NotesModule({ notes, themeMode, onOpenLogTarget, exportAction, e
       <InlineStatus show={Boolean(notes.error)}><div className="notes-error" role="alert">{notes.error}{notes.conflict && <button className="button secondary" type="button" disabled={notes.busy} onClick={() => void notes.reloadDraft()}>重新读取服务器版本</button>}</div></InlineStatus>
       <InlineStatus show={Boolean(notes.message)}><div className="notes-feedback" role="status">{notes.message}</div></InlineStatus>
       <InlineStatus show={Boolean(notes.insertions.status)}><div className={notes.insertions.failed ? "notes-error" : "notes-feedback"} role={notes.insertions.failed ? "alert" : "status"}>{notes.insertions.status}</div></InlineStatus>
-      {extraction || (notes.editorOpen ? <NoteEditor notes={notes} /> : !notes.loaded ? notes.loadError ? <WorkspaceState kind="error" title="随记加载失败" description={notes.loadError} className="notes-state" actions={<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载随记" className="notes-state" /> : null : notes.visibleNotes.length ? <div className="notes-feed result-surface-reveal" key={`${notes.yearFilter}:${notes.tagFilter}:${notes.submittedQuery}:${notes.visibleNotes.map(note => note.id).join(",")}`}>{notes.visibleNotes.map(note => <NoteItem key={note.id} note={note} notes={notes} themeMode={themeMode} onOpenLogTarget={onOpenLogTarget} />)}</div> : <WorkspaceState kind="empty" icon={Lightbulb} title={notes.notes.length ? "没有匹配的随记" : "留下一条值得回看的想法"} description={notes.notes.length ? "试试其他关键词、年份或标签。" : "读书时的启发、实践中的经验，或一个想继续追问的问题，都可以单独记在这里。"} layout="module" className={`notes-state notes-empty-state${!notes.notes.length ? " workspace-onboarding" : ""}`}
+      {extraction || (notes.editorOpen ? <NoteEditor notes={notes} /> : !notes.loaded ? notes.loadError ? <WorkspaceState kind="error" title="随记加载失败" description={notes.loadError} className="notes-state" actions={<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载随记" className="notes-state" /> : null : (notes.visibleNotes.length || notes.newNoteDrafts.length) ? <div className="notes-feed result-surface-reveal" key={`${notes.yearFilter}:${notes.tagFilter}:${notes.submittedQuery}:${notes.visibleNotes.map(note => note.id).join(",")}`}>{notes.newNoteDrafts.map(draft => <NewNoteDraftRow key={draft.id} draft={draft} onOpen={() => notes.openSavedDraft(draft)} />)}{notes.visibleNotes.map(note => <NoteItem key={note.id} note={note} notes={notes} themeMode={themeMode} onOpenLogTarget={onOpenLogTarget} />)}</div> : <WorkspaceState kind="empty" icon={Lightbulb} title={notes.notes.length ? "没有匹配的随记" : "留下一条值得回看的想法"} description={notes.notes.length ? "试试其他关键词、年份或标签。" : "读书时的启发、实践中的经验，或一个想继续追问的问题，都可以单独记在这里。"} layout="module" className={`notes-state notes-empty-state${!notes.notes.length ? " workspace-onboarding" : ""}`}
         actions={!notes.notes.length ? <button className="button primary" type="button" disabled={notes.saving} onClick={() => void notes.openNew()}><Plus size={15} />新建随记</button> : undefined}>
         {!notes.notes.length && <article className="notes-empty-example" aria-label="随记写法示例">
           <small>写法示例 · 不会保存为随记</small>

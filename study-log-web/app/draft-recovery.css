@@ -4,6 +4,10 @@
 .draft-recovery-choice { display: grid; gap: 6px; }
 .draft-recovery-choice select { max-width: 100%; }
 .draft-recovery-error { color: var(--error); }
+.note-local-draft.button { width: 100%; min-width: 0; justify-content: flex-start; padding: 10px 14px; }
+.note-local-draft > svg { flex: none; color: var(--muted); }
+.note-local-draft-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; white-space: nowrap; }
+.note-local-draft small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 480px) {
   .confirmation-with-discard .confirmation-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .confirmation-with-discard .confirmation-discard { grid-column: 1 / -1; grid-row: 2; justify-self: start; }

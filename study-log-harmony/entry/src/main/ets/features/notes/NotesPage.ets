@@ -117,6 +117,7 @@ export struct NotesPage {
 
   aboutToAppear(): void {
     this.draftNamespace = activeInstance.namespace;
+    this.refreshNewNoteDrafts();
     this.onPrepareConnection(() => this.preserveConnectionDraft());
     this.recoverEditorDraft();
     this.load();
@@ -195,7 +196,7 @@ export struct NotesPage {
   }
 
   private startNew(): void {
-    if (!this.noteEditor.editing && editorDrafts.onOffer(this.draftNamespace, 'note', '')) return;
+    this.editingNewDraft = false;
     this.noteEditor.startNew(this.localTimestamp());
     this.reportDirty();
     this.data.errorMessage = '';
@@ -207,7 +208,11 @@ export struct NotesPage {
   }
 
   private startEdit(note: StudyNote): void {
-    if (!this.noteEditor.editing && editorDrafts.onOffer(this.draftNamespace, 'note', note.id)) return;
+    if (!this.noteEditor.editing) {
+      const saved = editorDrafts.find(this.draftNamespace, 'note', note.id);
+      if (saved) { this.restoreSavedNote(saved); return; }
+    }
+    this.editingNewDraft = false;
     this.noteEditor.startEdit(note);
     this.reportDirty();
     this.data.errorMessage = '';
@@ -287,6 +292,19 @@ export struct NotesPage {
 
   @StorageProp('editorNoteRecovery') @Watch('recoverEditorDraft') private recoveryValue: string = '';
   private recoveryCapture: EditorDraftCapture = new EditorDraftCapture();
+  @StorageProp('editorNoteDraftRevision') @Watch('refreshNewNoteDrafts') private noteDraftRevision: number = 0;
+  @State private newNoteDrafts: EditorDraft[] = [];
+  @State private editingNewDraft: boolean = false;
+
+  private refreshNewNoteDrafts(): void {
+    const scope = this.draftNamespace;
+    if (!scope) return;
+    try {
+      this.newNoteDrafts = editorDrafts.list(scope).filter((draft: EditorDraft) => draft.kind === 'note' && !draft.baseVersion);
+    } catch (_) {
+      this.newNoteDrafts = [];
+    }
+  }
 
   private recoverySnapshot(): EditorDraft {
     const draft = this.noteEditor.draft(this.draftNamespace);
@@ -299,10 +317,18 @@ export struct NotesPage {
     if (!this.recoveryValue || !this.draftNamespace) return;
     try {
       const offered = JSON.parse(this.recoveryValue) as EditorDraft;
+      AppStorage.setOrCreate<string>('editorNoteRecovery', '');
+      this.restoreSavedNote(offered);
+    } catch (_) { this.showToast('无法读取这份随记草稿', 'error'); }
+  }
+
+  private restoreSavedNote(offered: EditorDraft): void {
+    if (this.noteEditor.editing) return;
+    try {
       const draft = JSON.parse(offered.body) as PreservedNoteDraft;
       if (offered.scope !== this.draftNamespace || draft.namespace !== this.draftNamespace ||
         (draft.editingId || draft.clientId) !== offered.target) return;
-      AppStorage.setOrCreate<string>('editorNoteRecovery', '');
+      this.editingNewDraft = !draft.editingId;
       this.noteEditor.restore(draft);
       this.editorScrollOffset = 0;
       const note = this.data.notes.find((item: StudyNote) => item.id === draft.editingId);
@@ -323,7 +349,7 @@ export struct NotesPage {
   private editor() {
     Column() {
       if (this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT) {
-        SearchPageHeader({ title: this.noteEditor.editingId ? '编辑随记' : '新建随记',
+        SearchPageHeader({ title: this.noteEditor.editingId ? '编辑随记' : this.editingNewDraft ? '编辑随记草稿' : '新建随记',
           backLabel: '返回随记', backId: 'note_editor_back',
           backAvailable: !this.data.saving && !this.imageUploading, onBack: () => this.closeEditor() })
       }
@@ -333,7 +359,7 @@ export struct NotesPage {
         ToolbarAction({ label: '返回随记', useSymbol: true, symbol: $r('sys.symbol.chevron_backward'),
           showLabel: false, available: !this.data.saving && !this.imageUploading, onAction: () => this.closeEditor() }).id('note_editor_back')
         Column({ space: 1 }) {
-          Text(this.noteEditor.editingId ? '编辑随记' : '新建随记')
+          Text(this.noteEditor.editingId ? '编辑随记' : this.editingNewDraft ? '编辑随记草稿' : '新建随记')
             .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         NoteRecordedAt({ value: this.noteEditor.recordedAt, editable: !this.data.saving && !this.imageUploading,
@@ -550,6 +576,26 @@ export struct NotesPage {
   }
 
   @Builder
+  private draftRow(draft: EditorDraft) {
+    Row() {
+      Row({ space: 10 }) {
+        SymbolGlyph($r('sys.symbol.doc_text')).fontSize(17).fontColor([$r('app.color.muted')])
+        Text(draft.label).fontSize(15).fontColor($r('app.color.ink')).layoutWeight(1)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text('草稿').fontSize(12).fontColor($r('app.color.muted'))
+        SymbolGlyph($r('sys.symbol.chevron_forward')).fontSize(13).fontColor([$r('app.color.muted')])
+      }.width('100%').constraintSize({ minHeight: 44 })
+        .padding({ left: 12, right: 12 }).borderRadius(8)
+        .backgroundColor($r('app.color.surface_card'))
+        .border({ width: 1, color: $r('app.color.hairline') })
+        .accessibilityGroup(true).accessibilityText(draft.label + '，草稿')
+        .onClick(() => this.restoreSavedNote(draft))
+    }.width('100%').constraintSize({ maxWidth: READING_MAX_WIDTH })
+      .padding({ left: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? 16 : 24,
+        right: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? 16 : 24, top: 8 })
+  }
+
+  @Builder
   private list() {
     List({ scroller: this.noteScroller }) {
       ListItem() {
@@ -560,7 +606,12 @@ export struct NotesPage {
             onRetry: () => this.load() })
         }.onAreaChange((_oldArea, area) => this.listHeaderHeight = Number(area.height))
       }
-      if (this.visibleNotes.length === 0) {
+      ForEach(this.newNoteDrafts, (draft: EditorDraft) => {
+        ListItem() {
+          Row() { this.draftRow(draft) }.width('100%').justifyContent(FlexAlign.Center)
+        }
+      }, (draft: EditorDraft) => draft.target)
+      if (this.visibleNotes.length === 0 && this.newNoteDrafts.length === 0) {
         ListItem() {
           Column() {
             if (this.data.loading && this.data.notes.length === 0) {

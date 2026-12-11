@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight, FileText } from "lucide-react";
 import { useState } from "react";
 import type { LocalDraft } from "@/lib/local-drafts";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -9,6 +10,17 @@ function timestamp(draft: LocalDraft) {
   const date = new Date(draft.updatedAt).toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" });
   return "暂存于 " + date;
 }
+
+export function NewNoteDraftRow({ draft, onOpen }: { draft: LocalDraft; onOpen: () => void }) {
+  return <button className="button secondary note-local-draft" type="button" onClick={onOpen}>
+    <FileText size={16} aria-hidden="true" />
+    <span className="note-local-draft-title">{draft.label}</span>
+    <small>草稿</small>
+    <ChevronRight size={15} aria-hidden="true" />
+  </button>;
+}
+
+function draftType(draft: LocalDraft) { return draft.kind === "log" ? "日志草稿" : "随记草稿"; }
 
 export function DraftRecoveryDialog({ drafts, onKeep, onResume, onDiscard }: {
   drafts: LocalDraft[];
@@ -22,8 +34,8 @@ export function DraftRecoveryDialog({ drafts, onKeep, onResume, onDiscard }: {
   const selected = drafts.find(item => item.id === id) ?? drafts[0];
   if (!selected) return null;
 
-  const returnHint = selected.kind === "log" ? "保留后，重新进入这篇日志的编辑模式即可找回。" :
-    selected.target ? "保留后，重新编辑这条随记即可找回。" : "保留后，再点「新建随记」即可找回。";
+  const returnHint = selected.kind === "log" ? "保留后，编辑这篇日志时会恢复草稿。" :
+    selected.target ? "保留后，编辑这条随记时会恢复草稿。" : "保留后，可从随记列表打开这份草稿。";
 
   async function act(action: (draft: LocalDraft) => Promise<unknown>) {
     if (busy) return;
@@ -36,14 +48,14 @@ export function DraftRecoveryDialog({ drafts, onKeep, onResume, onDiscard }: {
     finally { setBusy(false); }
   }
 
-  return <ConfirmDialog open title="有未保存的编辑" message="上次的修改还没保存，已暂存在这台设备上。"
+  return <ConfirmDialog open title={drafts.length === 1 ? draftType(selected) : "有未保存的草稿"} message="上次编辑的内容还没有保存，草稿已暂存在这台设备上。"
     confirmLabel="继续编辑" cancelLabel="保留草稿" busy={busy}
     onConfirm={() => void act(onResume)} onCancel={onKeep}
     onDiscard={() => void act(onDiscard)}>
     <div className="draft-recovery-record">
       {drafts.length > 1 ? <label className="draft-recovery-choice">草稿<select value={selected.id} disabled={busy}
         onChange={event => { setId(event.target.value); setError(""); }}>
-        {drafts.map(draft => <option key={draft.id} value={draft.id}>{draft.label}，{timestamp(draft)}</option>)}
+        {drafts.map(draft => <option key={draft.id} value={draft.id}>{draftType(draft)}：{draft.label}，{timestamp(draft)}</option>)}
       </select></label> : <>
         <strong>{selected.label}</strong>
         <small>{timestamp(selected)}</small>

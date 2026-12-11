@@ -49,13 +49,25 @@ export function readDrafts(scope: string): Promise<LocalDraft[]> {
     transaction("readonly", store => store.index("scope").getAll(scope));
 }
 
+const changes = new EventTarget();
+
+export function observeDrafts(scope: string, refresh: () => void) {
+  changes.addEventListener(scope, refresh);
+  return () => changes.removeEventListener(scope, refresh);
+}
+
 export async function putDraft(draft: LocalDraft): Promise<void> {
-  if (window.studyLogDrafts) return window.studyLogDrafts.write(draft);
-  await transaction("readwrite", store => store.put(draft));
+  if (window.studyLogDrafts) await window.studyLogDrafts.write(draft);
+  else await transaction("readwrite", store => store.put(draft));
+  changes.dispatchEvent(new Event(draft.scope));
 }
 
 export async function removeDraft(scope: string, id: string, updatedAt?: number): Promise<void> {
-  if (window.studyLogDrafts) return window.studyLogDrafts.remove(scope, id, updatedAt);
+  if (window.studyLogDrafts) {
+    await window.studyLogDrafts.remove(scope, id, updatedAt);
+    changes.dispatchEvent(new Event(scope));
+    return;
+  }
   const db = await database();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("drafts", "readwrite");
@@ -70,4 +82,5 @@ export async function removeDraft(scope: string, id: string, updatedAt?: number)
     tx.onabort = () => reject(tx.error);
     tx.onerror = () => reject(tx.error);
   });
+  changes.dispatchEvent(new Event(scope));
 }

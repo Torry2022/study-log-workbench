@@ -15,7 +15,7 @@ import { useLogDraft } from "@/hooks/use-log-draft";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraftRecoveryDialog } from "./DraftRecoveryDialog";
-import { useDraftRecovery } from "@/hooks/use-draft-recovery";
+import { useDraftRecovery, useSavedDrafts } from "@/hooks/use-draft-recovery";
 import { workspaceStorageKey } from "@/lib/client-workspace";
 import type { LocalDraft } from "@/lib/local-drafts";
 import type { StudyNotesPayload } from "@/lib/notes-types";
@@ -89,7 +89,7 @@ export function Workspace() {
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
   const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
-  const notes = useNotes({ active, scope: draftScope, onOfferDraft: target => recovery.offer("note", target), visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
+  const notes = useNotes({ active, scope: draftScope, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
   const extraction = useNoteCandidates({ active, visible: logs.selection.view === "notes", tags: notes.tags, onConfirm: confirm, onSaved: async () => { notes.clearFilters(); notes.clearSearch(); await notes.reload(); } });
   const notesWithExtraction = { ...notes, openNew: async () => { if (!(await extraction.beforeLeave())) return false; return notes.openNew(); } };
   const stats = useStats({ active, visible: logs.selection.view === "stats", onConfirm: confirm, routeMonth: logs.selection.statsMonth, onRouteMonthChange: logs.selectStatsMonth, onDefaultMonth: logs.replaceDefaultStatsMonth });
@@ -104,11 +104,25 @@ export function Workspace() {
   useEffect(() => {
     if (recovery.drafts.length && !draft.dirty) setMode("preview");
   }, [recovery.drafts.length, draft.dirty]);
+  const { readTarget: readLogDraft } = useSavedDrafts(draftScope, false);
+  const modeRequest = useRef(0);
+  const editLocation = useRef({ day: logs.day, view: logs.selection.view, mode });
+  editLocation.current = { day: logs.day, view: logs.selection.view, mode };
   const changeMode = useCallback(async (next: WorkspaceMode) => {
+    const request = ++modeRequest.current;
     if (next === mode) return;
-    if (next !== "preview" && !draft.dirty && logs.day && await recovery.offer("log", logs.day.date)) return;
-    runTransition("log-mode", () => setMode(next), { waitForReady: true });
-  }, [mode, runTransition, draft.dirty, logs.day, recovery.offer]);
+    const day = logs.day;
+    const scope = scopeRef.current;
+    if (mode === "preview" && next !== "preview" && !draft.dirty && day) {
+      try {
+        const saved = await readLogDraft("log", day.date);
+        if (request !== modeRequest.current || scope !== scopeRef.current || editLocation.current.day !== day ||
+            editLocation.current.view !== "log" || editLocation.current.mode !== mode) return;
+        if (saved) await draft.recover(day, saved);
+      } catch { setDraftStorageError(true); }
+    }
+    if (request === modeRequest.current) runTransition("log-mode", () => setMode(next), { waitForReady: true });
+  }, [mode, runTransition, draft, logs.day, readLogDraft]);
   async function continueDraft(saved: LocalDraft) {
     if (saved.scope !== scopeRef.current) return false;
     if (saved.kind === "log") {

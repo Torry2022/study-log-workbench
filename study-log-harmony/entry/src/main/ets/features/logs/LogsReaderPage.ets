@@ -1016,10 +1016,10 @@ export struct LogsReaderPage {
     });
   }
 
-  private async switchMode(source: boolean, split: boolean = false, offerRecovery: boolean = false): Promise<void> {
-    if (offerRecovery && (source || split) && !this.session.isDirty() && this.session.selectedDate &&
-      editorDrafts.onOffer(activeInstance.namespace, 'log', this.session.selectedDate)) return;
+  private async switchMode(source: boolean, split: boolean = false): Promise<void> {
     const revision = ++this.modeRequestRevision;
+    const date = this.session.selectedDate;
+    const scope = activeInstance.namespace;
     if (source === this.sourceMode && split === this.splitMode) {
       if (this.workspaceTransition.waitingKind === 'mode' && this.workspaceTransition.task) {
         this.workspaceTransition.clear();
@@ -1050,6 +1050,23 @@ export struct LogsReaderPage {
       this.workspaceTransition.clear();
       await this.workspaceTransition.cover('mode');
       if (revision !== this.modeRequestRevision) return;
+    }
+    if (revision !== this.modeRequestRevision || this.session.selectedDate !== date || activeInstance.namespace !== scope) return;
+    if ((source || split) && !this.sourceMode && !this.splitMode && !this.session.isDirty() &&
+      this.session.day?.date === date) {
+      const saved = editorDrafts.find(scope, 'log', date);
+      if (saved && saved.body !== this.session.baseline) {
+        this.session.resetEditor(saved.body);
+        this.session.baseVersion = saved.baseVersion;
+        this.previewText = this.session.text;
+        this.reportDraft();
+        if (saved.baseVersion !== this.session.day?.version) {
+          this.saveError = '服务器版本已变化，请复制草稿后刷新核对';
+        }
+      } else if (saved) {
+        try { editorDrafts.remove(scope, 'log', date); }
+        catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
+      }
     }
     this.sourceMode = source;
     this.splitMode = split;
@@ -1960,7 +1977,7 @@ export struct LogsReaderPage {
       }
       LogDisplayModeControl({ sourceMode: this.sourceMode, splitMode: this.splitMode,
         expanded: this.expandedModeSelector(), showLabels: this.showToolbarLabels('mode'),
-        onMode: (mode: string) => this.switchMode(mode === 'source', mode === 'split', true) })
+        onMode: (mode: string) => this.switchMode(mode === 'source', mode === 'split') })
       Column() {
         ToolbarAction({ label: this.refreshing ? '刷新中' : '刷新', reservedLabel: '刷新中',
           icon: $r('app.media.refresh_cw'), iconSize: 15, busy: this.refreshing,
@@ -2130,7 +2147,7 @@ export struct LogsReaderPage {
         sourceMode: this.sourceMode, saving: this.documents.saving, dirty: this.editorReady && this.session.isDirty(),
         moreOpen: $moreOpen, moreActionsPanel: (): void => this.compactMoreActionsPanel(),
         onActionsDisappear: () => this.handleActionsDisappear(),
-        onMode: (mode: string) => this.switchMode(mode === 'source', false, true),
+        onMode: (mode: string) => this.switchMode(mode === 'source'),
         onSave: () => this.save() })
     }
   }

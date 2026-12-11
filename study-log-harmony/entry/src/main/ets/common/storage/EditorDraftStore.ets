@@ -24,7 +24,6 @@ class EditorDraftStore {
   private directory: string = '';
   private pending: Map<string, PendingDraft> = new Map();
   private warned: boolean = false;
-  onOffer: (scope: string, kind: string, target: string) => boolean = () => false;
 
   initialize(context: common.Context): void {
     this.directory = context.getApplicationContext().filesDir + '/editor-drafts';
@@ -59,6 +58,20 @@ class EditorDraftStore {
     return drafts.sort((left: EditorDraft, right: EditorDraft) => right.updatedAt - left.updatedAt);
   }
 
+  find(scope: string, kind: string, target: string): EditorDraft | undefined {
+    try {
+      return this.list(scope).find((draft: EditorDraft) => draft.kind === kind && draft.target === target);
+    } catch (_) {
+      appFeedback.show('本机草稿读取失败，请检查设备存储', 'error');
+      return undefined;
+    }
+  }
+
+  private noteListChanged(): void {
+    AppStorage.setOrCreate<number>('editorNoteDraftRevision',
+      (AppStorage.get<number>('editorNoteDraftRevision') ?? 0) + 1);
+  }
+
   write(draft: EditorDraft): void {
     const directory = this.folder(draft.scope);
     const path = this.path(draft.scope, draft.kind, draft.target);
@@ -71,7 +84,9 @@ class EditorDraftStore {
     } finally {
       fileIo.closeSync(file);
     }
+    const isNewNote = draft.kind === 'note' && !draft.baseVersion;
     fileIo.renameSync(temp, path);
+    if (isNewNote) this.noteListChanged();
   }
 
   schedule(draft: EditorDraft): void {
@@ -115,7 +130,10 @@ class EditorDraftStore {
       clearTimeout(entry.maximum);
       this.pending.delete(path);
     }
-    if (fileIo.accessSync(path)) fileIo.unlinkSync(path);
+    if (fileIo.accessSync(path)) {
+      fileIo.unlinkSync(path);
+      if (kind === 'note') this.noteListChanged();
+    }
   }
 }
 

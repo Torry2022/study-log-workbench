@@ -9,17 +9,17 @@ import { buildFacets, draftFingerprint, emptyDraft, filterNotes, mergeSavedNote,
 import type { StudyNote, StudyNotesPayload } from "@/lib/notes-types";
 import { compareNoteUpdates } from "@/lib/note-order";
 import { useNotesInsertion } from "./use-notes-insertion";
-import { useDraftCapture } from "./use-draft-recovery";
+import { useDraftCapture, useSavedDrafts } from "./use-draft-recovery";
 import type { LocalDraft } from "@/lib/local-drafts";
 
 interface Options {
   active: boolean; visible: boolean; scope: string;
-  routeNoteId?: string; routeToken?: number; onOfferDraft?: (target: string) => Promise<boolean>;
+  routeNoteId?: string; routeToken?: number;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
 }
 export type NotesController = ReturnType<typeof useNotes>;
 
-export function useNotes({ active, visible, scope, routeNoteId = "", routeToken = 0, onConfirm, onOfferDraft }: Options) {
+export function useNotes({ active, visible, scope, routeNoteId = "", routeToken = 0, onConfirm }: Options) {
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -28,6 +28,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingNewDraft, setEditingNewDraft] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<NoteDraft>(emptyDraft);
   const current = useRef(draft);
@@ -54,13 +55,15 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const capture = useDraftCapture(active ? scope : "", editorOpen ? draft.id || "new:" + revision : "", dirty ? {
     kind: "note", target: draft.id, label: draft.title.trim() || "未命名随记", baseVersion: draft.baseVersion, body: JSON.stringify({ draft, baseline: baseline.current })
   } : null, () => setError("本机暂存失败，请及时保存当前随记"));
+  const { newNotes: newNoteDrafts, readTarget } = useSavedDrafts(active ? scope : "", visible && !editorOpen, capture.whenSettled);
   const busy = saving || insertions.busy;
   function isBusy() { return Boolean(writing.current) || confirming.current || insertions.isBusy(); }
   function updateDraft(patch: Partial<NoteDraft>) {
     insertions.track(patch);
     current.current = { ...current.current, ...patch }; setDraft(current.current); setMessage("");
   }
-  function setEditor(next: NoteDraft, open: boolean) {
+  function setEditor(next: NoteDraft, open: boolean, restoredNewNote = false) {
+    setEditingNewDraft(restoredNewNote);
     insertions.cancelUpload();
     generation.current++; setRevision(generation.current);
     current.current = next; baseline.current = draftFingerprint(next); editor.current = open;
@@ -127,16 +130,23 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     requestAnimationFrame(() => requestAnimationFrame(() => { if (live.current.active && live.current.visible && !editor.current) window.scrollTo({ top, behavior: "auto" }); }));
   }
   async function openNew() {
-    if (!editor.current && await onOfferDraft?.("")) return false;
     if (!(await confirmDiscard())) return false;
     listScroll.current = window.scrollY; setEditor(emptyDraft(), true); setMessage("");
     requestAnimationFrame(() => { if (live.current.active && live.current.visible) { window.scrollTo({ top: 0, behavior: "auto" }); insertions.bodyRef.current?.focus(); } });
     return true;
   }
   async function openEdit(note: StudyNote) {
-    if (!editor.current && await onOfferDraft?.(note.id)) return false;
     if (editor.current && current.current.id === note.id) return true;
     if (!(await confirmDiscard())) return false;
+    const token = generation.current;
+    try {
+      const saved = await readTarget("note", note.id);
+      if (token !== generation.current || !live.current.active || !live.current.visible) return false;
+      if (saved) return openSavedDraft(saved, note);
+    } catch {
+      setError("无法读取本机随记草稿");
+      return false;
+    }
     listScroll.current = window.scrollY; setEditor(noteToDraft(note), true); setMessage("");
     requestAnimationFrame(() => { if (live.current.active && live.current.visible) window.scrollTo({ top: 0, behavior: "auto" }); });
     return true;
@@ -227,10 +237,24 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     const data = JSON.parse(savedDraft.body) as { draft: NoteDraft; baseline: string };
     if (data.draft.id !== savedDraft.target) throw Error("随记草稿无法读取");
     capture.adopt(savedDraft);
-    setEditor(data.draft, true);
+    setEditor(data.draft, true, !savedDraft.target);
     baseline.current = original ? draftFingerprint(noteToDraft(original)) : data.baseline;
     if (data.draft.id && (!original || original.version !== savedDraft.baseVersion)) {
       setConflict(true); setError("原随记已有变化，本机草稿已保留");
+    }
+  }
+
+  function openSavedDraft(saved: LocalDraft, note?: StudyNote) {
+    if (saved.scope !== scope || !live.current.active || !live.current.visible) return false;
+    try {
+      listScroll.current = window.scrollY;
+      recover(saved, note);
+      setMessage("");
+      window.scrollTo({ top: 0, behavior: "auto" });
+      return true;
+    } catch {
+      setError("无法读取这份随记草稿");
+      return false;
     }
   }
 
@@ -238,9 +262,9 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const tags = useMemo(() => buildFacets(notes, "tags"), [notes]);
   const visibleNotes = useMemo(() => filterNotes(notes, yearFilter, tagFilter, submittedQuery), [notes, yearFilter, tagFilter, submittedQuery]);
   return { active, visible, notes, visibleNotes, years, tags, loaded, loading, loadError, error, message, conflict,
-    saving, busy, dirty, editorOpen, draft, revision, insertions, yearFilter, tagFilter, query, submittedQuery,
+    saving, busy, dirty, editorOpen, editingNewDraft, draft, revision, insertions, yearFilter, tagFilter, query, submittedQuery,
     setYearFilter, setTagFilter, setQuery, submitSearch: () => setSubmittedQuery(query.trim()),
     clearSearch: () => { setQuery(""); setSubmittedQuery(""); }, clearFilters: () => { setYearFilter("all"); setTagFilter("all"); },
     expandedIds, focusedNoteId, focusRevision, toggleExpanded: (id: string) => setExpandedIds(items => { const next = new Set(items); if (next.has(id)) next.delete(id); else next.add(id); return next; }),
-    reload, reloadNotes: reload, beforeLeave, openNew, openEdit, closeEditor, updateDraft, saveDraft, deleteNote, reloadDraft, recover };
+    newNoteDrafts, openSavedDraft, reload, reloadNotes: reload, beforeLeave, openNew, openEdit, closeEditor, updateDraft, saveDraft, deleteNote, reloadDraft, recover };
 }

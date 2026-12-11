@@ -200,14 +200,14 @@ async function disconnectFixture(t, fault = '') {
   store.commit(old, capabilities(first)); await credentials.TokenStore.write('synthetic-a-token');
   let token = 'synthetic-a-token', binding = 'A:1', faulty = true, invalidations = 0;
   const dialogs = [], feedback = [], logs = new Map(), notes = new Map();
-  const page = await host('pages/Index', ['connectionCanLeave', 'preserveConnectionDraft', 'disconnectConnection'], {
+  const page = await host('pages/Index', ['connectionCanLeave', 'logRecoverySnapshot', 'preserveConnectionDraft', 'disconnectConnection'], {
     activeInstance, instanceStore: store, TokenStore: credentials.TokenStore,
     apiClient: { getConnectionBinding: () => binding, setToken: value => { token = value; binding += ':changed'; } },
     AlertDialog: { show: dialog => dialogs.push(dialog) }, appFeedback: { show: (message, kind) => feedback.push({ message, kind }) },
-    logDraftStore: { save: draft => {
+    editorDrafts: { flush() {}, write: draft => {
       if (fault === 'log-storage' && faulty) throw Error('synthetic log failure');
-      logs.set(draft.namespace, draft); if (fault === 'late-preservation') queueMicrotask(() => binding = 'changed-after-preservation');
-    }, clear: namespace => logs.delete(namespace) }
+      logs.set(draft.scope, draft); if (fault === 'late-preservation') queueMicrotask(() => binding = 'changed-after-preservation');
+    } }
   });
   Object.assign(page, { connected: true, settingsOpen: true, disconnecting: false, connectionOpen: false,
     settingsConfirmation: confirmationFixture(dialogs),
@@ -235,7 +235,7 @@ test('actual disconnect protects A on draft or credential failures, then retry r
     f.recover(); const retry = f.page.disconnectConnection(); f.dialogs.at(-1).secondaryButton.action(); await retry;
     assert.equal(f.page.connected, false); assert.equal(f.page.restoreOnAppear, false); assert.equal(f.page.settingsOpen, false);
     assert.equal(f.credentials.assets.size, 0); assert.equal(f.token(), ''); assert.equal(activeInstance.namespace, '');
-    assert.equal(f.logs.get(first).text, 'synthetic log'); assert.equal(f.notes.get(first), 'synthetic note');
+    assert.equal(f.logs.get(first).body, 'synthetic log'); assert.equal(f.notes.get(first), 'synthetic note');
     assert.deepEqual(await f.store.restore(), f.old); assert.equal(await f.store.connectionDeferred(), true);
     assert.equal(f.page.disconnecting, false); assert.equal(f.feedback.at(-1).kind, 'success');
   }
@@ -286,12 +286,12 @@ test('actual Index commit protects A across credential, editor, note and pointer
     await TokenStore.write('synthetic-a-token');
     let token = 'synthetic-a-token', faultActive = true;
     const drafts = new Map(), noteDrafts = new Map();
-    const page = await host('pages/Index', ['connectionCanLeave', 'preserveConnectionDraft', 'commitConnection'], {
+    const page = await host('pages/Index', ['connectionCanLeave', 'logRecoverySnapshot', 'preserveConnectionDraft', 'commitConnection'], {
       activeInstance, instanceStore: store, TokenStore, apiClient: { setToken: value => token = value },
-      logDraftStore: { save: draft => { if (fault === 'log-storage' && faultActive) throw Error('synthetic log storage failure');
-        drafts.set(draft.namespace, draft);
+      editorDrafts: { flush() {}, write: draft => { if (fault === 'log-storage' && faultActive) throw Error('synthetic log storage failure');
+        drafts.set(draft.scope, draft);
         if (fault === 'late-preservation' && faultActive) queueMicrotask(() => bindingValid = false);
-      }, clear: namespace => drafts.delete(namespace) }
+      } }
     });
     page.modules = { qaDirty: true, notesDirty: true, prepareNotesConnection: () => {
       if (fault === 'notes' && faultActive) throw Error('synthetic note storage failure');
@@ -320,7 +320,7 @@ test('actual Index commit protects A across credential, editor, note and pointer
     assert.equal(await TokenStore.read(), candidate.token); assert.equal(token, candidate.token);
     assert.equal((await store.restore()).credentialId, activeInstance.credentialId);
     assert.equal(page.connected, false); assert.equal(page.replacingConnection, true);
-    assert.equal(drafts.get(first).text, 'synthetic unsaved log'); assert.equal(noteDrafts.get(first), 'synthetic note draft');
+    assert.equal(drafts.get(first).body, 'synthetic unsaved log'); assert.equal(noteDrafts.get(first), 'synthetic note draft');
     assert.equal(assets.size, 1, 'successful commit retires only the captured old credential');
     assert.equal((await store.prepare(old.origin, capabilities(first), false)).namespace, first);
   }
@@ -346,7 +346,7 @@ test('actual confirmation reports same-address identity changes and does not dis
   assert.throws(() => page.confirmConnection(candidate), /先保存或放弃分类修改/);
 });
 
-test('actual log snapshot fails strictly for connection but keeps expiry fallback; notes unload stays in captured A', async () => {
+test('actual log snapshot fails strictly for connection but keeps expiry fallback; notes unload flushes the captured draft', async () => {
   activeInstance.activate('https://a.example', first, capabilities(first));
   const log = await host('features/logs/LogsReaderPage', ['captureDraft'], { activeInstance });
   log.documents = {}; log.editorReady = true;
@@ -357,15 +357,18 @@ test('actual log snapshot fails strictly for connection but keeps expiry fallbac
   log.editor.command = async () => ({ documentKey: 'different', text: 'wrong document' });
   await assert.rejects(log.captureDraft(true), /日志已变化/);
   const writes = [];
-  const notes = await host('features/notes/NotesPage', ['preserveConnectionDraft', 'aboutToDisappear'], {
-    activeInstance, noteDraftStore: { save: draft => writes.push(draft) }
+  let flushes = 0;
+  const notes = await host('features/notes/NotesPage', ['preserveConnectionDraft', 'recoverySnapshot', 'aboutToDisappear'], {
+    activeInstance, editorDrafts: { write: draft => writes.push(draft), flush: () => flushes++ }
   });
-  Object.assign(notes, { draftNamespace: first, noteEditor: { editing: true, baseline: 'saved', revision: 0, draft: namespace => ({ namespace, body: 'synthetic note' }) },
+  Object.assign(notes, { draftNamespace: first, noteEditor: { editing: true, baseline: 'saved', revision: 0,
+    draft: namespace => ({ namespace, clientId: first, title: '', body: 'synthetic note' }) },
     editorValue: () => 'synthetic note', data: { dispose() {} }, resultChanges: { reset() {} }, resultSurface: { clear() {} } });
   notes.preserveConnectionDraft();
   activeInstance.activate('https://b.example', second, capabilities(second));
   notes.aboutToDisappear();
-  assert.deepEqual(writes.map(item => item.namespace), [first, first]);
+  assert.deepEqual(writes.map(item => item.scope), [first]);
+  assert.equal(flushes, 2);
   assert.throws(() => notes.preserveConnectionDraft(), /工作台已变化/);
 });
 
@@ -439,7 +442,7 @@ test('source panel wiring keeps A mounted, protects drafts before commit and rou
   assert.ok(preservationStart >= 0 && preservationEnd > preservationStart);
   const preservation = index.slice(preservationStart, preservationEnd);
   assert.match(preservation, /await this.captureDraft\(true\)/);
-  assert.ok(preservation.indexOf('prepareNotesConnection?.()') < preservation.indexOf('logDraftStore.save(draft)'));
+  assert.ok(preservation.indexOf('prepareNotesConnection?.()') < preservation.indexOf('editorDrafts.write(this.logRecoverySnapshot(draft))'));
   assert.match(commit, /if \(credentialId && !committed\) await TokenStore.removeCredential\(credentialId\)/);
   assert.match(commit, /this\.replacingConnection = true;\s*this\.connected = false;/);
   assert.match(index, /else if \(!this\.replacingConnection\) \{\s*LoginPage\(/);
@@ -448,7 +451,7 @@ test('source panel wiring keeps A mounted, protects drafts before commit and rou
   const notes = await readFile(new URL('features/notes/NotesPage.ets', root), 'utf8');
   const leaveStart = notes.indexOf('  aboutToDisappear()'), leaveEnd = notes.indexOf('  private localTimestamp(', leaveStart);
   assert.ok(leaveStart >= 0 && leaveEnd > leaveStart);
-  assert.match(notes.slice(leaveStart, leaveEnd), /noteEditor\.draft\(this\.draftNamespace\)/);
+  assert.match(notes.slice(leaveStart, leaveEnd), /editorDrafts\.flush\(\)/);
   assert.doesNotMatch(notes.slice(leaveStart, leaveEnd), /noteEditor\.draft\(activeInstance\.namespace\)/);
 });
 

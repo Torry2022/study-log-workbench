@@ -1,3 +1,4 @@
+import { editorDrafts, EditorDraft } from '../../common/storage/EditorDraftStore';
 import { diagnostics } from '../../common/diagnostics/Diagnostics';
 import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
 import { AppModalFrame } from '../../common/ui/AppModalFrame';
@@ -73,12 +74,27 @@ export struct LogsReaderPage {
   @Consume('workspaceBreakpoint') @Watch('workspaceBreakpointChanged')
   private workspaceBreakpoint: WorkspaceBreakpoint;
   @StorageLink('themePreference') private themePreference: string = 'system';
-  onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined) => void = () => {};
+  onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined, date: string) => void = () => {};
   onCaptureDraft: (capture: (strict?: boolean) => Promise<PreservedLogDraft | undefined>) => void = () => {};
   onRegisterDesktopCommands: (commands: DesktopLogCommands) => void = () => {};
   @Consume('workspaceAiCapabilities') private aiCapabilities: InstanceCapabilities | undefined;
   onOpenAiSettings: () => void = () => {};
-  initialDraft: PreservedLogDraft | undefined = undefined;
+  @Prop @Watch('recoverEditorDraft') recoveryDraft: EditorDraft | undefined = undefined;
+  private pendingEditorRecovery?: PreservedLogDraft;
+
+  private async recoverEditorDraft(): Promise<void> {
+    const draft = this.recoveryDraft;
+    if (!draft || draft.scope !== activeInstance.namespace) return;
+    const recovery: PreservedLogDraft = {
+      namespace: draft.scope, date: draft.target, text: draft.body, baseVersion: draft.baseVersion
+    };
+    this.pendingEditorRecovery = recovery;
+    await this.openDate(draft.target, true);
+    if (this.pendingEditorRecovery === recovery) {
+      this.pendingEditorRecovery = undefined;
+      appFeedback.show('日志读取失败，草稿仍保留在本机', 'error');
+    }
+  }
   @ObjectLink session: LogSession;
   @ObjectLink logNavigation: LogNavigationController;
   @State private refreshing: boolean = false;
@@ -192,7 +208,7 @@ export struct LogsReaderPage {
   @State private documents: LogDocumentController = new LogDocumentController(this.session, this.reads, this.writes);
   private editor: SourceEditorSession = new SourceEditorSession();
   private lifecycle: number = 0;
-  private restoredDraftApplied: boolean = false;
+
   private leaveCheckPending: boolean = false;
   private linkTarget: EditorSnapshot | undefined = undefined;
   logNavigationScroller: Scroller = new Scroller();
@@ -270,7 +286,6 @@ export struct LogsReaderPage {
   private bindNavigation(): void {
     this.logNavigation.bind(this.reads, {
       lifecycle: () => this.lifecycle,
-      restoreDate: () => !this.restoredDraftApplied && this.initialDraft?.namespace === activeInstance.namespace ? this.initialDraft.date : '',
       beforeRead: () => appFeedback.dismissScope('log-read'),
       readingStarted: (months: boolean) => { this.readFailed = false; if (months) this.errorMessage = ''; },
       beforeChange: async () => { this.documents.dayLoadRevision++; await this.coverLogDocument(); },
@@ -935,9 +950,10 @@ export struct LogsReaderPage {
 
   private reportDraft(): void {
     const namespace = activeInstance.namespace;
-    this.onDraftChange(namespace, this.session.isDirty() && this.session.selectedDate ? {
+    if (this.session.editorPending && this.session.text === this.session.baseline) return;
+    this.onDraftChange(namespace, this.session.text !== this.session.baseline && this.session.selectedDate ? {
       namespace, date: this.session.selectedDate, text: this.session.text, baseVersion: this.session.baseVersion
-    } : undefined);
+    } : undefined, this.session.selectedDate);
   }
 
   private async captureDraft(strict: boolean = false): Promise<PreservedLogDraft | undefined> {
@@ -1000,7 +1016,9 @@ export struct LogsReaderPage {
     });
   }
 
-  private async switchMode(source: boolean, split: boolean = false): Promise<void> {
+  private async switchMode(source: boolean, split: boolean = false, offerRecovery: boolean = false): Promise<void> {
+    if (offerRecovery && (source || split) && !this.session.isDirty() && this.session.selectedDate &&
+      editorDrafts.onOffer(activeInstance.namespace, 'log', this.session.selectedDate)) return;
     const revision = ++this.modeRequestRevision;
     if (source === this.sourceMode && split === this.splitMode) {
       if (this.workspaceTransition.waitingKind === 'mode' && this.workspaceTransition.task) {
@@ -1437,7 +1455,7 @@ export struct LogsReaderPage {
     if (lifecycle !== this.lifecycle || revision !== this.documents.dayLoadRevision || date !== this.session.selectedDate) return;
     this.session.commitDocument(day, body);
     this.session.clearDocument();
-    this.restoredDraftApplied = true;
+
     this.previewText = '';
     this.readerReady = false;
     this.renderedPreviewDate = '';
@@ -1492,8 +1510,9 @@ export struct LogsReaderPage {
 
   private installDay(day: DayEntry, date: string, heading: string, headingIndex: number): void {
     const body = this.bodyFromDay(day);
-    const restore = !this.restoredDraftApplied ? restoredLogDraft(this.initialDraft,
-      activeInstance.namespace, date, body, day.version) : undefined;
+    const recovery = this.pendingEditorRecovery;
+    const restore = restoredLogDraft(recovery,
+      activeInstance.namespace, date, body, day.version);
     const nextText = restore ? restore.text : body;
     const changed = this.session.day?.date !== date || this.previewText !== nextText;
     if (this.pendingImageDate && this.pendingImageDate !== date) this.cancelPendingImages();
@@ -1505,12 +1524,16 @@ export struct LogsReaderPage {
     }
     this.previewRestoreOffset = this.previewScrollOffsets[date] || 0;
     this.previewOffset = this.previewRestoreOffset;
-    if (this.initialDraft?.namespace === activeInstance.namespace && this.initialDraft.date === date) {
-      this.restoredDraftApplied = true;
+    if (recovery?.namespace === activeInstance.namespace && recovery.date === date) {
+      this.pendingEditorRecovery = undefined;
+      if (!restore) {
+        try { editorDrafts.remove(recovery.namespace, 'log', date); }
+        catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
+      }
     }
     if (restore) {
       this.session.resetEditor(nextText);
-      this.session.baseVersion = this.initialDraft!.baseVersion;
+      this.session.baseVersion = recovery!.baseVersion;
     }
     this.previewText = this.session.text;
     this.activeOutlineId = this.outlineHeadings()[Math.max(0, headingIndex)]?.id || '';
@@ -1937,7 +1960,7 @@ export struct LogsReaderPage {
       }
       LogDisplayModeControl({ sourceMode: this.sourceMode, splitMode: this.splitMode,
         expanded: this.expandedModeSelector(), showLabels: this.showToolbarLabels('mode'),
-        onMode: (mode: string) => this.switchMode(mode === 'source', mode === 'split') })
+        onMode: (mode: string) => this.switchMode(mode === 'source', mode === 'split', true) })
       Column() {
         ToolbarAction({ label: this.refreshing ? '刷新中' : '刷新', reservedLabel: '刷新中',
           icon: $r('app.media.refresh_cw'), iconSize: 15, busy: this.refreshing,
@@ -2107,7 +2130,7 @@ export struct LogsReaderPage {
         sourceMode: this.sourceMode, saving: this.documents.saving, dirty: this.editorReady && this.session.isDirty(),
         moreOpen: $moreOpen, moreActionsPanel: (): void => this.compactMoreActionsPanel(),
         onActionsDisappear: () => this.handleActionsDisappear(),
-        onMode: (mode: string) => this.switchMode(mode === 'source'),
+        onMode: (mode: string) => this.switchMode(mode === 'source', false, true),
         onSave: () => this.save() })
     }
   }

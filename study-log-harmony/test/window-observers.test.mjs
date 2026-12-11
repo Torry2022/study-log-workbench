@@ -23,6 +23,7 @@ function setup() {
   };
   const stage = { getMainWindowSync: () => mainWindow, loadContent(_path, callback) { contentCallback = callback; } };
   vm.runInNewContext(code, { diagnostics: { record() {}, flush() {}, initialize() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, console: { warn() {} },
+    editorDrafts: { flush() {}, initialize() {} },
     UIAbility: class { context = { config: { colorMode: 0 } }; },
     ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 1 } },
     deviceInfo: { deviceType: 'tablet' }, DesktopWindow: {},

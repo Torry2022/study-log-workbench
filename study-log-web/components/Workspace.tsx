@@ -14,6 +14,11 @@ import { useTheme } from "@/hooks/use-theme";
 import { useLogDraft } from "@/hooks/use-log-draft";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { DraftRecoveryDialog } from "./DraftRecoveryDialog";
+import { useDraftRecovery } from "@/hooks/use-draft-recovery";
+import { workspaceStorageKey } from "@/lib/client-workspace";
+import type { LocalDraft } from "@/lib/local-drafts";
+import type { StudyNotesPayload } from "@/lib/notes-types";
 import { BackupDialog } from "./BackupDialog";
 import { requestJson, requestLogJson } from "@/lib/client-http";
 import type { DayEntry } from "@/lib/types";
@@ -56,6 +61,19 @@ import { ServiceInformationDialog } from "./ServiceInformationDialog";
 
 export function Workspace() {
   const { active, hosted, onboardingPending, finishOnboarding, logout } = useSession();
+  const [draftScope, setDraftScope] = useState("");
+  const [draftStorageError, setDraftStorageError] = useState(false);
+  const scopeRef = useRef(draftScope);
+  scopeRef.current = active ? draftScope : "";
+  useEffect(() => {
+    if (!active) { setDraftScope(""); return; }
+    if (hosted) { setDraftScope(workspaceStorageKey("hosted")); return; }
+    const controller = new AbortController();
+    requestLogJson<{ instanceId: string }>("/api/capabilities", controller.signal).then(({ instanceId }) => {
+      if (!controller.signal.aborted && instanceId) setDraftScope("instance:" + instanceId);
+    }).catch(() => { if (!controller.signal.aborted) setDraftStorageError(true); });
+    return () => controller.abort();
+  }, [active, hosted]);
   const [guideOpen, setGuideOpen] = useState(false), [serviceInformationOpen, setServiceInformationOpen] = useState(false);
   const guidePresented = useRef(false);
   const beforeLeave = useRef<() => Promise<boolean>>(async () => true);
@@ -70,21 +88,42 @@ export function Workspace() {
   }, [active, hosted, onboardingPending, logs.loading, logs.navigationLoading, logs.monthsLoading, logs.day, logs.error, logs.months.length]);
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
-  const notes = useNotes({ active, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
+  const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
+  const notes = useNotes({ active, scope: draftScope, onOfferDraft: target => recovery.offer("note", target), visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
   const extraction = useNoteCandidates({ active, visible: logs.selection.view === "notes", tags: notes.tags, onConfirm: confirm, onSaved: async () => { notes.clearFilters(); notes.clearSearch(); await notes.reload(); } });
   const notesWithExtraction = { ...notes, openNew: async () => { if (!(await extraction.beforeLeave())) return false; return notes.openNew(); } };
   const stats = useStats({ active, visible: logs.selection.view === "stats", onConfirm: confirm, routeMonth: logs.selection.statsMonth, onRouteMonthChange: logs.selectStatsMonth, onDefaultMonth: logs.replaceDefaultStatsMonth });
   const favorites = useFavorites(active);
   const acceptSaved = useCallback((day: DayEntry) => { logs.acceptSaved(day); void favorites.reload(); }, [logs.acceptSaved, favorites.reload]);
-  const draft = useLogDraft(logs.day, active, acceptSaved);
+  const draft = useLogDraft(logs.day, active, acceptSaved, draftScope);
+
   const logView = logs.selection.view === "log";
   const exporting = useExport({ active: active && (logView || logs.selection.view === "notes"), contextKey: logs.selection.view, date: logs.selection.date, logDirty: draft.dirty, notesDirty: notes.dirty, onConfirm: confirm });
   const [mode, setMode] = useState<WorkspaceMode>(() => (typeof window !== "undefined" && window.__studyLogReload?.active
     ? window.__studyLogReload.snapshot.mode : "preview") as WorkspaceMode);
-  const changeMode = useCallback((next: WorkspaceMode) => {
+  useEffect(() => {
+    if (recovery.drafts.length && !draft.dirty) setMode("preview");
+  }, [recovery.drafts.length, draft.dirty]);
+  const changeMode = useCallback(async (next: WorkspaceMode) => {
     if (next === mode) return;
+    if (next !== "preview" && !draft.dirty && logs.day && await recovery.offer("log", logs.day.date)) return;
     runTransition("log-mode", () => setMode(next), { waitForReady: true });
-  }, [mode, runTransition]);
+  }, [mode, runTransition, draft.dirty, logs.day, recovery.offer]);
+  async function continueDraft(saved: LocalDraft) {
+    if (saved.scope !== scopeRef.current) return false;
+    if (saved.kind === "log") {
+      const { day } = await requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(saved.target)}`);
+      if (saved.scope !== scopeRef.current || !(await logs.selectDate(day.date)) || saved.scope !== scopeRef.current) return false;
+      await draft.recover(day, saved);
+      setMode("source"); setReading(false);
+    } else {
+      const data = saved.target ? await requestJson<StudyNotesPayload>("/api/notes") : undefined;
+      if (saved.scope !== scopeRef.current || !(await logs.selectNote("")) || saved.scope !== scopeRef.current) return false;
+      notes.recover(saved, data?.notes.find(note => note.id === saved.target));
+    }
+    recovery.dismiss();
+    return true;
+  }
   const [dayQuery, setDayQuery] = useState("");
   const [openAiRequest, setOpenAiRequest] = useState(0);
   const dayNeedle = dayQuery.trim().toLocaleLowerCase();
@@ -345,5 +384,7 @@ export function Workspace() {
     {guideOpen && active && <GettingStartedDialog onClose={closeGuide} onStart={() => { closeGuide(); void logs.selectDate(todayInShanghai()).then(accepted => { if (accepted) { setMode("source"); setReading(false); } }); }} onQuestion={() => { closeGuide(); void logs.selectView("qa"); }} />}
     {serviceInformationOpen && active && <ServiceInformationDialog onClose={() => setServiceInformationOpen(false)} />}
     <HighlightReviewDialog highlighting={highlighting} />
+    {draftStorageError && (draft.dirty || notes.dirty) && <InlineStatus show><p className="status-line warning" role="status">本机草稿暂存不可用，请及时保存</p></InlineStatus>}
+    {!confirmation && !guideOpen && !serviceInformationOpen && recovery.drafts.length > 0 && <DraftRecoveryDialog drafts={recovery.drafts} onKeep={recovery.dismiss} onDiscard={recovery.discard} onResume={continueDraft} />}
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

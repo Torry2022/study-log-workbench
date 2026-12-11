@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createDiagnosticStore } from './diagnostics.mjs';
+import { createEditorDraftStore } from './local-drafts.mjs';
 import { normalizeOrigin, checkCapabilities, connectServer, inspectServer } from './server-connection.mjs';
 import { checkForUpdate, parseVersion } from './updates.mjs';
 
@@ -41,6 +42,7 @@ if (process.env.STUDY_LOG_DESKTOP_PROFILE) {
 const payload = app.isPackaged ? path.join(process.resourcesPath, 'payload') : repository;
 const { DesktopManager, availablePort, probeAiDraft } = await import(pathToFileURL(path.join(payload, 'ops/desktop/manager.mjs')));
 const { privateDirectory, atomicPrivateFile } = await import(pathToFileURL(path.join(payload, 'ops/desktop/security.mjs')));
+const { assertNoLinks } = await import(pathToFileURL(path.join(payload, 'ops/instance.mjs')));
 const manager = new DesktopManager({ packageRoot: payload,
   ...(app.isPackaged ? { node: path.join(payload, 'runtime/node.exe') } : {
     webRoot: path.join(repository, 'study-log-web'), mcpRoot: path.join(repository, 'study-log-mcp'),
@@ -143,6 +145,34 @@ for (const action of ['record','read','clear']) ipcMain.handle('diagnostics:' + 
   if (!trusted(event)) throw Error('Unauthorized');
   return action === 'record' ? diagnostics.record(value) : action === 'read' ? diagnostics.read(value) : diagnostics.clear();
 });
+const editorDrafts = createEditorDraftStore(path.join(app.getPath('userData'), 'editor-drafts'), { atomicPrivateFile, privateDirectory, assertNoLinks });
+function draftOwner(event) {
+  if (!trusted(event)) throw Error('无效窗口');
+  return active.mode === 'remote' ? active.origin : 'local';
+}
+const lastVerifiedDraftScope = new WeakMap();
+async function verifyDraftScope(event, scope) {
+  const owner = draftOwner(event);
+  if (typeof scope !== 'string') throw Error('草稿归属无效');
+  const content = event.sender;
+  const response = await content.session.fetch(new URL('/study-log/api/capabilities', workspaceUrl()).href, {
+    credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000)
+  });
+  if (!response.ok || !trusted(event)) throw Error('无法确认草稿归属');
+  const value = await response.json();
+  const expected = (value.authentication?.accounts === true ? 'hosted:' : 'instance:') + value.instanceId;
+  if (scope !== expected || draftOwner(event) !== owner) throw Error('草稿归属已变化');
+  lastVerifiedDraftScope.set(content, { owner, scope });
+  return owner;
+}
+ipcMain.handle('drafts:list', async (event, scope) => editorDrafts.list(await verifyDraftScope(event, scope), scope));
+async function verifiedDraftOwner(event, scope) {
+  const owner = draftOwner(event);
+  const verified = lastVerifiedDraftScope.get(event.sender);
+  return verified?.owner === owner && verified.scope === scope ? owner : verifyDraftScope(event, scope);
+}
+ipcMain.handle('drafts:write', async (event, draft) => editorDrafts.write(await verifiedDraftOwner(event, draft?.scope), draft));
+ipcMain.handle('drafts:remove', async (event, scope, id, updatedAt) => editorDrafts.remove(await verifiedDraftOwner(event, scope), scope, id, updatedAt));
 ipcMain.on('workbench:close', event => { if (trusted(event)) win.close(); });
 ipcMain.on('workbench:settings-unavailable', event => {
   if (trusted(event)) void dialog.showMessageBox(win, { type: 'info', title: '模型设置', message: '当前服务器暂不支持查看模型设置', detail: '请联系服务器维护者。' });

@@ -4,6 +4,12 @@ contextBridge.exposeInMainWorld('studyLogDesktop', Object.freeze({ close: () => 
   context: () => ipcRenderer.invoke('workbench:context'), configuration: () => ipcRenderer.invoke('workbench:configuration'),
   configure: value => ipcRenderer.invoke('workbench:configure', value), probe: value => ipcRenderer.invoke('workbench:probe', value), deploymentPreview: () => ipcRenderer.invoke('workbench:deployment-preview'), deploymentRestore: value => ipcRenderer.invoke('workbench:deployment-restore', value), settingsAction: action => ipcRenderer.invoke('workbench:settings-action', action) }));
 
+contextBridge.exposeInMainWorld('studyLogDrafts', Object.freeze({
+  list: scope => ipcRenderer.invoke('drafts:list', scope),
+  write: draft => ipcRenderer.invoke('drafts:write', draft),
+  remove: (scope, id, updatedAt) => ipcRenderer.invoke('drafts:remove', scope, id, updatedAt)
+}));
+
 window.addEventListener('DOMContentLoaded', () => {
   const update = () => ipcRenderer.send('workbench:theme', document.documentElement.dataset.theme);
   new MutationObserver(update).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

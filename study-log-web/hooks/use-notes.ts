@@ -9,15 +9,17 @@ import { buildFacets, draftFingerprint, emptyDraft, filterNotes, mergeSavedNote,
 import type { StudyNote, StudyNotesPayload } from "@/lib/notes-types";
 import { compareNoteUpdates } from "@/lib/note-order";
 import { useNotesInsertion } from "./use-notes-insertion";
+import { useDraftCapture } from "./use-draft-recovery";
+import type { LocalDraft } from "@/lib/local-drafts";
 
 interface Options {
-  active: boolean; visible: boolean;
-  routeNoteId?: string; routeToken?: number;
+  active: boolean; visible: boolean; scope: string;
+  routeNoteId?: string; routeToken?: number; onOfferDraft?: (target: string) => Promise<boolean>;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
 }
 export type NotesController = ReturnType<typeof useNotes>;
 
-export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, onConfirm }: Options) {
+export function useNotes({ active, visible, scope, routeNoteId = "", routeToken = 0, onConfirm, onOfferDraft }: Options) {
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -49,6 +51,9 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
   const insertions = useNotesInsertion({ active: active && visible && editorOpen, revision,
     getDraft: () => current.current, getRevision: () => generation.current, updateDraft });
   const dirty = editorOpen && draftFingerprint(draft) !== baseline.current;
+  const capture = useDraftCapture(active ? scope : "", editorOpen ? draft.id || "new:" + revision : "", dirty ? {
+    kind: "note", target: draft.id, label: draft.title.trim() || "未命名随记", baseVersion: draft.baseVersion, body: JSON.stringify({ draft, baseline: baseline.current })
+  } : null, () => setError("本机暂存失败，请及时保存当前随记"));
   const busy = saving || insertions.busy;
   function isBusy() { return Boolean(writing.current) || confirming.current || insertions.isBusy(); }
   function updateDraft(patch: Partial<NoteDraft>) {
@@ -107,7 +112,9 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
     const token = generation.current;
     try {
       const result = await live.current.onConfirm({ title: "放弃未保存修改？", message: insertions.isBusy() ? `${message} 正在上传的图片将取消插入。` : message, confirmLabel: "放弃", tone: "danger" });
-      return result && live.current.active && token === generation.current;
+      if (!result || !live.current.active || token !== generation.current) return false;
+      capture.discard();
+      return true;
     } finally { confirming.current = false; }
   }
   async function beforeLeave() {
@@ -120,12 +127,14 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
     requestAnimationFrame(() => requestAnimationFrame(() => { if (live.current.active && live.current.visible && !editor.current) window.scrollTo({ top, behavior: "auto" }); }));
   }
   async function openNew() {
+    if (!editor.current && await onOfferDraft?.("")) return false;
     if (!(await confirmDiscard())) return false;
     listScroll.current = window.scrollY; setEditor(emptyDraft(), true); setMessage("");
     requestAnimationFrame(() => { if (live.current.active && live.current.visible) { window.scrollTo({ top: 0, behavior: "auto" }); insertions.bodyRef.current?.focus(); } });
     return true;
   }
   async function openEdit(note: StudyNote) {
+    if (!editor.current && await onOfferDraft?.(note.id)) return false;
     if (editor.current && current.current.id === note.id) return true;
     if (!(await confirmDiscard())) return false;
     listScroll.current = window.scrollY; setEditor(noteToDraft(note), true); setMessage("");
@@ -152,9 +161,11 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
       replaceNote(note);
       const merged = mergeSavedNote(submitted, current.current, note);
       if (merged.keepEditor) {
+        capture.saveAs({ kind: "note", target: merged.draft.id, label: merged.draft.title.trim() || "未命名随记",
+          baseVersion: merged.draft.baseVersion, body: JSON.stringify({ draft: merged.draft, baseline: merged.baseline }) });
         current.current = merged.draft; baseline.current = merged.baseline; setDraft(merged.draft);
         setMessage("已保存提交时的内容，后续修改仍在编辑器中。");
-      } else { setEditor(emptyDraft(), false); restoreListScroll(); setMessage(submitted.id ? "随记已更新" : "随记已保存"); }
+      } else { capture.discard(); setEditor(emptyDraft(), false); restoreListScroll(); setMessage(submitted.id ? "随记已更新" : "随记已保存"); }
       return true;
     } catch (failure) {
       if (!controller.signal.aborted && live.current.active) {
@@ -187,7 +198,7 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
       await requestJson("/api/notes", { method: "DELETE", body: JSON.stringify({ id: note.id, baseVersion: note.version }), signal: controller.signal });
       if (controller.signal.aborted || !live.current.active) return false;
       setNotes(items => items.filter(item => item.id !== note.id));
-      if (current.current.id === note.id) setEditor(emptyDraft(), false);
+      if (current.current.id === note.id) { capture.discard(); setEditor(emptyDraft(), false); }
       setMessage("随记已删除"); return true;
     } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "删除随记失败，请重试"); return false; }
     finally { if (writing.current === controller) { writing.current = null; setSaving(false); } }
@@ -212,6 +223,17 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, visible, loaded, loading, loadError, routeNoteId, routeToken]);
 
+  function recover(savedDraft: LocalDraft, original?: StudyNote) {
+    const data = JSON.parse(savedDraft.body) as { draft: NoteDraft; baseline: string };
+    if (data.draft.id !== savedDraft.target) throw Error("随记草稿无法读取");
+    capture.adopt(savedDraft);
+    setEditor(data.draft, true);
+    baseline.current = original ? draftFingerprint(noteToDraft(original)) : data.baseline;
+    if (data.draft.id && (!original || original.version !== savedDraft.baseVersion)) {
+      setConflict(true); setError("原随记已有变化，本机草稿已保留");
+    }
+  }
+
   const years = useMemo(() => buildFacets(notes, "year"), [notes]);
   const tags = useMemo(() => buildFacets(notes, "tags"), [notes]);
   const visibleNotes = useMemo(() => filterNotes(notes, yearFilter, tagFilter, submittedQuery), [notes, yearFilter, tagFilter, submittedQuery]);
@@ -220,5 +242,5 @@ export function useNotes({ active, visible, routeNoteId = "", routeToken = 0, on
     setYearFilter, setTagFilter, setQuery, submitSearch: () => setSubmittedQuery(query.trim()),
     clearSearch: () => { setQuery(""); setSubmittedQuery(""); }, clearFilters: () => { setYearFilter("all"); setTagFilter("all"); },
     expandedIds, focusedNoteId, focusRevision, toggleExpanded: (id: string) => setExpandedIds(items => { const next = new Set(items); if (next.has(id)) next.delete(id); else next.add(id); return next; }),
-    reload, reloadNotes: reload, beforeLeave, openNew, openEdit, closeEditor, updateDraft, saveDraft, deleteNote, reloadDraft };
+    reload, reloadNotes: reload, beforeLeave, openNew, openEdit, closeEditor, updateDraft, saveDraft, deleteNote, reloadDraft, recover };
 }

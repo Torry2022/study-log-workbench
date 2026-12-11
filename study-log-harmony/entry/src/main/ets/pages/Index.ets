@@ -1,3 +1,5 @@
+import { editorDrafts, EditorDraft, EditorDraftCapture } from '../common/storage/EditorDraftStore';
+import { EditorDraftRecovery } from '../common/ui/EditorDraftRecovery';
 import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { WorkspaceSurface } from '../app/components/WorkspaceSurface';
 import { LogSession } from '../features/logs/LogSession';
@@ -118,10 +120,12 @@ struct Index {
   private imagePreviewClosing: boolean = false;
   private desktopCommands: DesktopLogCommands = new DesktopLogCommands();
   private removeUnauthorizedHandler: () => void = () => {};
-  private drafts: Map<string, PreservedLogDraft> = new Map();
+  private recoveryCapture: EditorDraftCapture = new EditorDraftCapture();
+  @State private recoveryOffers: EditorDraft[] = [];
+  @State private recoveryLog: EditorDraft | undefined = undefined;
   private captureDraft: (strict?: boolean) => Promise<PreservedLogDraft | undefined> = async () => undefined;
   private expiring: boolean = false;
-  private draftStoreErrorShown: boolean = false;
+
   private preferencesReady: Promise<void> = Promise.resolve();
   private lastExitBackAt: number = 0;
 
@@ -824,20 +828,48 @@ struct Index {
     this.expiring = false;
   }
 
-  private recordDraft(namespace: string, draft: PreservedLogDraft | undefined): void {
+  private recordDraft(namespace: string, draft: PreservedLogDraft | undefined, date: string = ''): void {
     if (!namespace || namespace !== activeInstance.namespace) return;
-    if (draft) this.drafts.set(namespace, draft);
-    else this.drafts.delete(namespace);
+    if (draft) this.recoveryCapture.update(this.logRecoverySnapshot(draft));
+    else if (date) this.recoveryCapture.clear(namespace, date);
+  }
+
+  private logRecoverySnapshot(draft: PreservedLogDraft, updatedAt: number = Date.now()): EditorDraft {
+    return { scope: draft.namespace, kind: 'log', target: draft.date, label: '日志 ' + draft.date,
+      body: draft.text, baseVersion: draft.baseVersion, updatedAt: updatedAt };
+  }
+
+  private readEditorRecovery(scope: string, kind: string = '', target: string = ''): void {
     try {
-      if (draft) logDraftStore.save(draft);
-      else logDraftStore.clear(namespace);
-      this.draftStoreErrorShown = false;
-    } catch (_) {
-      if (!this.draftStoreErrorShown) {
-        this.draftStoreErrorShown = true;
-        appFeedback.show('本机草稿暂存失败，请及时复制或保存当前内容', 'error');
-      }
+      const drafts = editorDrafts.list(scope);
+      this.recoveryOffers = kind ? drafts.filter((draft: EditorDraft) =>
+        draft.kind === kind && (target ? draft.target === target : draft.baseVersion === '')) : drafts;
+    } catch (_) { appFeedback.show('本机草稿读取失败，请检查设备存储', 'error'); }
+  }
+
+  private continueEditorRecovery(draft: EditorDraft): void {
+    this.recoveryOffers = [];
+    if (draft.scope !== activeInstance.namespace) return;
+    if (draft.kind === 'log') {
+      this.requestModule(0, false, false, () => {
+        this.recoveryLog = { scope: draft.scope, kind: draft.kind, target: draft.target, label: draft.label,
+          body: draft.body, baseVersion: draft.baseVersion, updatedAt: Date.now() };
+      });
+    } else {
+      this.requestModule(1, false, false, () => {
+        AppStorage.setOrCreate<string>('editorNoteRecovery',
+          JSON.stringify({ scope: draft.scope, kind: draft.kind, target: draft.target, label: draft.label,
+          body: draft.body, baseVersion: draft.baseVersion, updatedAt: Date.now() } as EditorDraft));
+      });
     }
+  }
+
+  private discardEditorRecovery(draft: EditorDraft): void {
+    try {
+      editorDrafts.remove(draft.scope, draft.kind, draft.target);
+      this.recoveryOffers = this.recoveryOffers.filter((item: EditorDraft) =>
+        item.kind !== draft.kind || item.target !== draft.target || item.scope !== draft.scope);
+    } catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
   }
 
   private registerFonts(): void {
@@ -880,9 +912,23 @@ struct Index {
       if (revision !== activeInstance.revision) return;
       await taxonomyDraftStore.initialize(this.getUIContext().getHostContext() as common.Context);
       if (revision !== activeInstance.revision) return;
-      const draft = logDraftStore.load(namespace);
-      if (draft) this.drafts.set(namespace, draft);
-      else this.drafts.delete(namespace);
+      const existing = editorDrafts.list(namespace);
+      const log = logDraftStore.load(namespace);
+      if (log) {
+        if (!existing.some((item: EditorDraft) => item.kind === 'log' && item.target === log.date)) {
+          editorDrafts.write(this.logRecoverySnapshot(log, 0));
+        }
+        logDraftStore.clear(namespace);
+      }
+      const note = noteDraftStore.load(namespace);
+      if (note && (note.editingId || note.clientId)) {
+        const target = note.editingId || note.clientId;
+        if (!existing.some((item: EditorDraft) => item.kind === 'note' && item.target === target)) {
+          editorDrafts.write({ scope: namespace, kind: 'note', target: target, label: note.title.trim() || '随记',
+            body: JSON.stringify(note), baseVersion: note.baseVersion, updatedAt: 0 });
+        }
+        noteDraftStore.clear(namespace);
+      }
     } catch (_) {
       appFeedback.show('本机草稿读取失败，请检查设备存储', 'error');
     }
@@ -890,7 +936,15 @@ struct Index {
     this.resetModules();
     this.settingsInitialSection = 'menu';
     this.workspaceAiCapabilities = activeInstance.capabilities;
+    this.recoveryLog = undefined;
+    AppStorage.setOrCreate<string>('editorNoteRecovery', '');
+    editorDrafts.onOffer = (scope: string, kind: string, target: string): boolean => {
+      if (!this.connected || scope !== activeInstance.namespace) return false;
+      this.readEditorRecovery(scope, kind, target);
+      return this.recoveryOffers.length > 0;
+    };
     this.connected = true;
+    this.readEditorRecovery(namespace);
     this.search.restoreSearchHistory();
     this.favoritesData.load();
   }
@@ -980,15 +1034,14 @@ struct Index {
   }
 
   private async preserveConnectionDraft(current: () => boolean): Promise<void> {
-    const namespace = activeInstance.namespace;
     this.connectionCanLeave();
     const draft = await this.captureDraft(true);
     if (!current()) throw new Error('工作台已变化，请重试');
     this.connectionCanLeave();
     if (this.modules.notesDirty && !this.modules.prepareNotesConnection) throw new Error('随记尚未就绪，请重试');
     this.modules.prepareNotesConnection?.();
-    if (draft) logDraftStore.save(draft);
-    else logDraftStore.clear(namespace);
+    editorDrafts.flush();
+    if (draft) editorDrafts.write(this.logRecoverySnapshot(draft));
   }
 
   private async disconnectConnection(): Promise<void> {
@@ -1174,6 +1227,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.connected && this.recoveryOffers.length > 0) {
+      this.recoveryOffers = [];
+      return true;
+    }
     if (this.dismissTopLayer()) { this.lastExitBackAt = 0; return true; }
     const now = Date.now();
     if (now - this.lastExitBackAt <= 2000) {
@@ -1189,6 +1246,13 @@ struct Index {
   }
 
   private handleWorkspaceKey(event: KeyEvent): boolean {
+    if (this.recoveryOffers.length > 0 && !this.launchCoverVisible && event.type === KeyType.Down) {
+      if (event.keyCode === KeyCode.KEYCODE_ESCAPE) {
+        this.recoveryOffers = [];
+        return true;
+      }
+      return false;
+    }
     if (this.connectionOpen || this.settingsOpen || this.aboutOpen || this.helpOpen || this.previewImageSource) {
       if (workspaceKey(event, KeyCode.KEYCODE_ESCAPE)) this.dismissTopLayer();
       return true;
@@ -1338,9 +1402,9 @@ struct Index {
           search: this.search, searchOpen: $searchOpen, logNavigation: this.logNavigation,
           favoritesData: this.favoritesData, qaNavigation: this.qaNavigation,
           onRegisterDesktopCommands: (commands: DesktopLogCommands) => this.desktopCommands = commands,
-          initialDraft: this.drafts.get(activeInstance.namespace),
-          onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined) =>
-            this.recordDraft(namespace, draft),
+          recoveryDraft: this.recoveryLog,
+          onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined, date: string) =>
+            this.recordDraft(namespace, draft, date),
           onCaptureDraft: (capture: (strict?: boolean) => Promise<PreservedLogDraft | undefined>) => this.captureDraft = capture })
           .visibility(this.selectedModule === 0 || this.modules.outgoingTab === 0 ? Visibility.Visible : Visibility.None)
           .opacity(this.selectedModule === 0 ? this.modules.moduleReveal : 1)
@@ -1402,6 +1466,12 @@ struct Index {
           onBackHandler: (back: () => boolean) => this.firstConnectionBack = back,
           onInitialReady: () => this.launchReady = true,
           onConnected: (origin: string, capabilities: InstanceCapabilities) => this.connectedTo(origin, capabilities) })
+      }
+      if (this.connected && !this.launchCoverVisible && this.recoveryOffers.length > 0) {
+        EditorDraftRecovery({ drafts: this.recoveryOffers,
+          onContinue: (draft: EditorDraft) => this.continueEditorRecovery(draft),
+          onKeep: () => this.recoveryOffers = [],
+          onDiscard: (draft: EditorDraft) => this.discardEditorRecovery(draft) }).zIndex(90)
       }
       if (this.launchCoverVisible) {
         Stack() {

@@ -21,7 +21,7 @@ function workspace() {
     appFeedback: { show: () => {} },
     workspaceKey: (event, code, ctrl = false, shift = false, alt = false) => event.type === 0 && event.keyCode === code && !!event.ctrl === ctrl && !!event.shift === shift && !!event.alt === alt });
   const page = new module.exports.Workspace();
-  Object.assign(page, { connected: true, desktopCommands: { blocked: () => false, handleKey: () => { throw new Error('Application key delegated to log page'); }, closeMenu: () => false, closeOutline: () => false }, sidebar: {navigationOpen:false}, reading: {logsReadingMode:false}, modules: { topRequests: [0,0,0,0,0], noteSaveRevision: 0 }, qaNavigation: {},
+  Object.assign(page, { connected: true, recoveryOffers: [], desktopCommands: { blocked: () => false, handleKey: () => { throw new Error('Application key delegated to log page'); }, closeMenu: () => false, closeOutline: () => false }, sidebar: {navigationOpen:false}, reading: {logsReadingMode:false}, modules: { topRequests: [0,0,0,0,0], noteSaveRevision: 0 }, qaNavigation: {},
     getUIContext: () => ({ getFocusController: () => ({ clearFocus() {} }) }),
     desktopThemeOpen: true, topMoreOpen: false, searchOpen: false,
     isWide: () => true, focusWorkspaceRegion: () => { throw new Error('Focus escaped open theme panel'); } });

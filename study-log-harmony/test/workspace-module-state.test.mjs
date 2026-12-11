@@ -8,7 +8,7 @@ const base = '../entry/src/main/ets/';
 const sources = await Promise.all(['app/WorkspaceModuleState.ets', 'features/qa/QaNavigationController.ets',
   'features/favorites/FavoritesController.ets', 'pages/Index.ets', 'app/WorkspaceSearchController.ets',
   'features/logs/LogSearchRepository.ets', 'features/logs/SearchHistoryStore.ets', 'features/logs/LogNavigationController.ets', 'features/logs/LogSession.ets'].map(path => readFile(new URL(base + path, import.meta.url), 'utf8')));
-const rootMethods = ['cancelNavigationPan', 'resetNavigationDrawer', 'resetSidebarMotion', 'resetReadingMode', 'clearModuleNavigation', 'createQaNavigation', 'createWorkspaceSearch', 'invalidateModules', 'resetModules', 'connectedTo'].map(name => {
+const rootMethods = ['cancelNavigationPan', 'resetNavigationDrawer', 'resetSidebarMotion', 'resetReadingMode', 'clearModuleNavigation', 'createQaNavigation', 'createWorkspaceSearch', 'invalidateModules', 'resetModules', 'readEditorRecovery', 'connectedTo'].map(name => {
   const start = sources[3].search(new RegExp(`^  private (?:async )?${name}\\(`, 'm'));
   assert.ok(start >= 0, name);
   const end = sources[3].slice(start + 1).search(/^  (?:private |aboutTo|build\()/m);
@@ -29,12 +29,16 @@ function subject(api = {}, history = {}) {
   runInNewContext(code, { diagnostics: { record() {}, newFlow() {}, currentFlow: () => '20000000-0000-4000-8000-000000000001' }, module, exports: module.exports, apiClient: transport, activeInstance: instance,
     LoadingHintPlacement: class {}, util: { generateRandomUUID: () => 'synthetic-mutation' },
     logDraftStore: { initialize: async () => {}, load: () => undefined },
+    noteDraftStore: { initialize: async () => {}, load: () => undefined },
+    taxonomyDraftStore: { initialize: async () => {} },
+    editorDrafts: { list: () => [] },
+    AppStorage: { setOrCreate() {} },
     appFeedback: { show() {} }, preferences: { getPreferences: async (_context, options) => ({ get: async () => history[options.name] || [] }) } });
   const root = new module.exports.Root();
   Object.assign(root, { connected: true, selectedModule: 3, moduleSwitchRevision: 0, sidebar: {sidebarMotionRevision:0}, reading: {}, readingTransition: {clear() {}}, workspaceTransition: {clear() {}},
     logSession: new module.exports.LogSession(), modules: new module.exports.WorkspaceModuleState(),
     favoritesData: new module.exports.FavoritesController(transport),
-    preferencesReady: Promise.resolve(), drafts: new Map(), rememberSearch: false, searchOpen: false,
+    preferencesReady: Promise.resolve(), recoveryOffers: [], rememberSearch: false, searchOpen: false,
     getUIContext: () => ({ getHostContext: () => ({ getApplicationContext: () => ({}) }) }) });
   root.qaNavigation = root.createQaNavigation();
   root.search = root.createWorkspaceSearch();

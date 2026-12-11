@@ -3,7 +3,6 @@ import { LogReadRepository } from './LogReadRepository';
 
 export interface LogNavigationView {
   lifecycle: () => number;
-  restoreDate: () => string;
   beforeRead: () => void;
   readingStarted: (months: boolean) => void;
   beforeChange: () => Promise<void>;
@@ -57,9 +56,8 @@ export class LogNavigationController {
       if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.monthsRevision) return;
       if (!Array.isArray(response.months)) throw new Error('月份响应格式异常');
       this.months = response.months;
-      const restoreDate = view.restoreDate();
-      if (restoreDate || response.months.length > 0) {
-        await this.loadDays(restoreDate ? restoreDate.slice(0, 7) : response.months[0].id, restoreDate);
+      if (response.months.length > 0) {
+        await this.loadDays(response.months[0].id);
       } else { this.month = ''; this.days = []; view.clearDocument(); }
     } catch (error) {
       if (this.view === view && lifecycle === view.lifecycle() && revision === this.monthsRevision) {

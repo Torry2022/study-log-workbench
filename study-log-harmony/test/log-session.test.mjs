@@ -167,7 +167,7 @@ test('late editor replacement from a backup cannot install over a newly selected
 
 test('document loading preserves the local draft version separately from the server baseline', async () => {
   const { session, page } = subject();
-  page.initialDraft = { namespace: 'synthetic', date: session.selectedDate, text: 'local draft', baseVersion: 'v1' };
+  page.pendingEditorRecovery = { namespace: 'synthetic', date: session.selectedDate, text: 'local draft', baseVersion: 'v1' };
   page.reads.day = async () => ({ day: day('v2', 'server changed') });
   await page.loadDay(session.selectedDate);
   assert.equal(session.day.version, 'v2');
@@ -177,6 +177,7 @@ test('document loading preserves the local draft version separately from the ser
   assert.equal(session.editorInitialText, 'local draft');
   assert.equal(session.isDirty(), true);
   assert.match(page.saveError, /服务器版本已变化/);
+  assert.equal(page.pendingEditorRecovery, undefined);
 });
 
 test('late day loading cannot replace the latest requested document', async () => {

@@ -23,16 +23,20 @@ function subject(reads = {}) {
   nav.month = '2026-02'; nav.days = [{ date: '2026-02-05' }]; nav.monthsLoading = false;
   page.bindNavigation(); return { page, nav, opened, notices };
 }
-test('month initialization restores only the matching instance draft date through the real view binding', async () => {
-  const { page, nav, opened } = subject({ months: async () => ({ months: [{ id:'2026-02' }] }), days: async () => ({ days: [{ date:'2026-01-15' }] }) });
-  page.initialDraft = { namespace:'synthetic', date:'2026-01-15' }; await nav.loadMonths();
-  assert.equal(nav.month,'2026-01'); assert.deepEqual(opened,['2026-01-15']); assert.equal(nav.monthsLoading,false);
+test('month initialization opens the latest server month before any draft is chosen', async () => {
+  const { nav, opened } = subject({ months: async () => ({ months: [{ id:'2026-02' }] }),
+    days: async month => ({ days: [{ date: month + '-05' }] }) });
+  await nav.loadMonths();
+  assert.equal(nav.month, '2026-02'); assert.deepEqual(opened, ['2026-02-05']); assert.equal(nav.monthsLoading, false);
 });
 
-test('consumed restored draft is not selected again on later month refreshes', async () => {
-  const { page, nav, opened } = subject({ months: async () => ({ months: [{ id:'2026-02' }] }), days: async () => ({ days: [{ date:'2026-02-01' }] }) });
-  page.initialDraft = { namespace:'synthetic', date:'2026-01-15' }; page.restoredDraftApplied = true;
-  await nav.loadMonths(); assert.deepEqual(opened, ['2026-02-01']);
+test('the selected recovery date can navigate across months explicitly', async () => {
+  const { nav, opened } = subject({ months: async () => ({ months: [{ id:'2026-02' }] }),
+    days: async month => ({ days: [{ date: month + '-05' }, { date: month + '-15' }] }) });
+  await nav.loadMonths();
+  await nav.loadDays('2026-01', '2026-01-15');
+  assert.equal(nav.month, '2026-01');
+  assert.deepEqual(opened, ['2026-02-05', '2026-01-15']);
 });
 test('failed cross-month list keeps previous selection and its retry targets the original requested day', async () => {
   let fail=true; const { page, nav, opened, notices } = subject({ days: async () => { if(fail)throw new Error('offline'); return { days:[{date:'2026-01-15'}] }; } });

@@ -1,3 +1,4 @@
+import { editorDrafts, EditorDraft, EditorDraftCapture } from '../../common/storage/EditorDraftStore';
 import { AppModalFrame } from '../../common/ui/AppModalFrame';
 import { ContentRefresh } from '../../common/ui/ContentRefresh';
 import { appFeedback, FeedbackTone } from '../../common/ui/AppFeedback';
@@ -25,7 +26,7 @@ import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../../common/AppConfig';
 import { workspaceSerifFamily } from '../../common/ui/Typography';
 import { StudyNote, StudyNoteFacet } from './NoteModels';
 import { NoteEditorSession } from './NoteEditorSession';
-import { noteDraftStore } from './NoteDraftStore';
+import { PreservedNoteDraft } from './NoteDraftStore';
 import { NotesController } from './NotesController';
 import { beijingNoteTimestamp } from './NoteTime';
 
@@ -117,8 +118,7 @@ export struct NotesPage {
   aboutToAppear(): void {
     this.draftNamespace = activeInstance.namespace;
     this.onPrepareConnection(() => this.preserveConnectionDraft());
-    const draft = noteDraftStore.load(activeInstance.namespace);
-    if (draft) this.noteEditor.restore(draft);
+    this.recoverEditorDraft();
     this.load();
   }
 
@@ -171,10 +171,7 @@ export struct NotesPage {
   }
 
   aboutToDisappear(): void {
-    if (this.noteEditor.editing && this.editorValue() !== this.noteEditor.baseline && this.draftNamespace) {
-      try { noteDraftStore.save(this.noteEditor.draft(this.draftNamespace)); }
-      catch (_) { this.showToast('随记草稿暂存失败，请及时复制当前内容', 'error'); }
-    }
+    editorDrafts.flush();
     this.data.dispose();
     this.noteEditor.revision += 1;
     this.resultChanges.reset('');
@@ -192,11 +189,13 @@ export struct NotesPage {
     if (activeInstance.namespace !== this.draftNamespace) throw new Error('工作台已变化，请重试');
     if (this.data.saving || this.imageUploading || this.extracting) throw new Error('随记操作正在进行，请稍候');
     if (this.noteEditor.editing && this.editorValue() !== this.noteEditor.baseline) {
-      noteDraftStore.save(this.noteEditor.draft(this.draftNamespace));
+      editorDrafts.write(this.recoverySnapshot());
+      editorDrafts.flush();
     }
   }
 
   private startNew(): void {
+    if (!this.noteEditor.editing && editorDrafts.onOffer(this.draftNamespace, 'note', '')) return;
     this.noteEditor.startNew(this.localTimestamp());
     this.reportDirty();
     this.data.errorMessage = '';
@@ -208,6 +207,7 @@ export struct NotesPage {
   }
 
   private startEdit(note: StudyNote): void {
+    if (!this.noteEditor.editing && editorDrafts.onOffer(this.draftNamespace, 'note', note.id)) return;
     this.noteEditor.startEdit(note);
     this.reportDirty();
     this.data.errorMessage = '';
@@ -285,12 +285,37 @@ export struct NotesPage {
     this.reportDirty();
   }
 
+  @StorageProp('editorNoteRecovery') @Watch('recoverEditorDraft') private recoveryValue: string = '';
+  private recoveryCapture: EditorDraftCapture = new EditorDraftCapture();
+
+  private recoverySnapshot(): EditorDraft {
+    const draft = this.noteEditor.draft(this.draftNamespace);
+    return { scope: this.draftNamespace, kind: 'note', target: draft.editingId || draft.clientId,
+      label: draft.title.trim() || (draft.editingId ? '随记' : '新随记'), body: JSON.stringify(draft),
+      baseVersion: draft.baseVersion, updatedAt: Date.now() };
+  }
+
+  private recoverEditorDraft(): void {
+    if (!this.recoveryValue || !this.draftNamespace) return;
+    try {
+      const offered = JSON.parse(this.recoveryValue) as EditorDraft;
+      const draft = JSON.parse(offered.body) as PreservedNoteDraft;
+      if (offered.scope !== this.draftNamespace || draft.namespace !== this.draftNamespace ||
+        (draft.editingId || draft.clientId) !== offered.target) return;
+      AppStorage.setOrCreate<string>('editorNoteRecovery', '');
+      this.noteEditor.restore(draft);
+      this.editorScrollOffset = 0;
+      const note = this.data.notes.find((item: StudyNote) => item.id === draft.editingId);
+      this.data.errorMessage = note && note.version !== draft.baseVersion ?
+        '服务器上的随记已变化，请核对后再处理草稿' : '';
+      this.reportDirty();
+    } catch (_) { this.showToast('无法读取这份随记草稿', 'error'); }
+  }
+
   private reportDirty(): void {
     const dirty = this.noteEditor.editing && this.editorValue() !== this.noteEditor.baseline;
-    if (!dirty && activeInstance.namespace) {
-      try { noteDraftStore.clear(activeInstance.namespace); }
-      catch (_) { this.showToast('随记草稿清理失败', 'error'); }
-    }
+    if (!dirty) this.recoveryCapture.abandon();
+    else this.recoveryCapture.update(this.recoverySnapshot());
     this.onDirtyChange(dirty);
   }
 

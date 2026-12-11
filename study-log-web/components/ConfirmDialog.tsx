@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
 
@@ -16,6 +16,9 @@ type ConfirmDialogProps = ConfirmationOptions & {
   open: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onDiscard?: () => void;
+  busy?: boolean;
+  children?: ReactNode;
 };
 
 export function ConfirmDialog({
@@ -26,20 +29,27 @@ export function ConfirmDialog({
   cancelLabel = "取消",
   tone = "default",
   onConfirm,
-  onCancel
+  onCancel,
+  onDiscard,
+  busy = false,
+  children
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const { backdropRef, requestExit } = useDialogExit<HTMLDivElement>(cancelDialog);
 
   function cancelDialog() {
-    requestExit(onCancel);
+    if (!busyRef.current) requestExit(onCancel);
   }
 
   function confirmDialog() {
-    requestExit(onConfirm);
+    if (busyRef.current) return;
+    if (onDiscard) onConfirm();
+    else requestExit(onConfirm);
   }
 
   useEffect(() => {
@@ -55,7 +65,7 @@ export function ConfirmDialog({
     function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        requestExit(() => onCancelRef.current());
+        if (!busyRef.current) requestExit(() => onCancelRef.current());
         return;
       }
       if (event.key !== "Tab") return;
@@ -88,7 +98,7 @@ export function ConfirmDialog({
     <div ref={backdropRef} className="confirmation-backdrop" role="presentation" onMouseDown={cancelDialog}>
       <div
         ref={dialogRef}
-        className="confirmation-dialog"
+        className={`confirmation-dialog${onDiscard ? " confirmation-with-discard" : ""}`}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirmation-title"
@@ -97,12 +107,14 @@ export function ConfirmDialog({
       >
         <div className="confirmation-header">
           <h2 id="confirmation-title">{title}</h2>
-          <button type="button" onClick={cancelDialog} aria-label="关闭确认框"><X size={17} /></button>
+          <button type="button" onClick={cancelDialog} disabled={busy} aria-label="关闭确认框"><X size={17} /></button>
         </div>
         <p id="confirmation-message">{message}</p>
+        {children}
         <div className="confirmation-actions">
-          <button ref={cancelRef} type="button" className="button secondary" onClick={cancelDialog}>{cancelLabel}</button>
-          <button type="button" className={`button ${tone === "danger" ? "danger" : "primary"}`} onClick={confirmDialog}>{confirmLabel}</button>
+          {onDiscard && <button type="button" className="button secondary confirmation-discard" disabled={busy} onClick={onDiscard}>丢弃修改</button>}
+          <button ref={cancelRef} type="button" className="button secondary" onClick={cancelDialog} disabled={busy}>{cancelLabel}</button>
+          <button type="button" className={`button ${tone === "danger" ? "danger" : "primary"}`} onClick={confirmDialog} disabled={busy}>{confirmLabel}</button>
         </div>
       </div>
     </div>

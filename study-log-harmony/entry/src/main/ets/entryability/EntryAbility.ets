@@ -1,3 +1,4 @@
+import { editorDrafts } from '../common/storage/EditorDraftStore';
 import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { ColorMetrics, window } from '@kit.ArkUI';
@@ -59,6 +60,8 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(): void {
     diagnostics.initialize(this.context.filesDir);
+    try { editorDrafts.initialize(this.context); }
+    catch (_) { /* Writes will report the storage error in the workspace. */ }
     this.publishSystemTheme(this.context.config.colorMode);
     this.initialThemeReady = this.initializeTheme();
   }
@@ -141,9 +144,11 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    editorDrafts.flush();
     diagnostics.record('app.background'); diagnostics.flush(); AppStorage.setOrCreate<boolean>('workspaceForeground', false); }
 
   onWindowStageDestroy(): void {
+    editorDrafts.flush();
     diagnostics.record('app.stop'); diagnostics.flush();
     const closingWindow = this.mainWindow;
     this.mainWindow = undefined;

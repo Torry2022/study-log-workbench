@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import { assertEditableDayBody, toEditableDayBody } from "@/lib/day-content";
 import type { DayEntry } from "@/lib/types";
+import { useDraftCapture } from "./use-draft-recovery";
+import { removeDraft, type LocalDraft } from "@/lib/local-drafts";
 
 interface Draft { date: string; body: string; savedBody: string; version: string | null }
 const fromDay = (day: DayEntry): Draft => {
@@ -11,7 +13,7 @@ const fromDay = (day: DayEntry): Draft => {
   return { date: day.date, body, savedBody: body, version: day.version };
 };
 
-export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day: DayEntry) => void) {
+export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day: DayEntry) => void, scope: string) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const current = useRef(draft);
   current.current = draft;
@@ -22,6 +24,10 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
   const [saved, setSaved] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
   const dirty = Boolean(draft && draft.body !== draft.savedBody);
+  const recoveredConflict = dirty && day?.date === draft?.date && day?.version !== draft?.version;
+  const capture = useDraftCapture(active ? scope : "", draft?.date ?? "", dirty && draft ? {
+    kind: "log", target: draft.date, label: `${draft.date} 的日志`, baseVersion: draft.version, body: draft.body
+  } : null, () => setError("本机暂存失败，请及时保存当前日志"));
 
   useEffect(() => {
     if (!day) return;
@@ -45,8 +51,9 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
     const next = { ...current.current, body };
     current.current = next; setDraft(next); setSaved(false);
   }
-  function reset() { if (day) { const next = fromDay(day); current.current = next; setDraft(next); setError(""); setConflict(false); setSaved(false); setResetRevision(value => value + 1); } }
+  function reset() { if (day) { capture.discard(); const next = fromDay(day); current.current = next; setDraft(next); setError(""); setConflict(false); setSaved(false); setResetRevision(value => value + 1); } }
   function acceptExternal(day: DayEntry) {
+    capture.discard();
     const next = fromDay(day); current.current = next; setDraft(next);
     setError(""); setConflict(false); setSaved(false); setResetRevision(value => value + 1);
   }
@@ -72,6 +79,16 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
       setError(error instanceof Error ? error.message : "保存失败，请重试");
     } finally { saving.current = false; setBusy(false); }
   }
+  async function recover(day: DayEntry, savedDraft: LocalDraft) {
+    const next = { ...fromDay(day), body: savedDraft.body, version: savedDraft.baseVersion };
+    if (next.body === next.savedBody) {
+      await removeDraft(savedDraft.scope, savedDraft.id, savedDraft.updatedAt);
+      return;
+    }
+    capture.adopt(savedDraft);
+    current.current = next; setDraft(next); setResetRevision(value => value + 1);
+    if (day.version !== savedDraft.baseVersion) { setConflict(true); setError("原日志已有变化，本机草稿已保留"); }
+  }
   function replaceBody(body: string) { change(body); setResetRevision(value => value + 1); }
-  return { draft, dirty, busy, error, conflict, saved, resetRevision, change, replaceBody, reset, acceptExternal, save, dismissError: () => setError("") };
+  return { draft, dirty, busy, error: error || (recoveredConflict ? "原日志已有变化，本机草稿已保留" : ""), conflict: conflict || recoveredConflict, saved, resetRevision, change, replaceBody, reset, acceptExternal, recover, save, dismissError: () => setError("") };
 }

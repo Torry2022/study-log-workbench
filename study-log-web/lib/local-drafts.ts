@@ -1,0 +1,73 @@
+export type DraftKind = "log" | "note";
+export type LocalDraft = {
+  scope: string;
+  id: string;
+  kind: DraftKind;
+  target: string;
+  label: string;
+  baseVersion: string | null;
+  body: string;
+  updatedAt: number;
+};
+export type DraftInput = Omit<LocalDraft, "scope" | "id" | "updatedAt">;
+
+declare global {
+  interface Window {
+    studyLogDrafts?: {
+      list(scope: string): Promise<LocalDraft[]>;
+      write(draft: LocalDraft): Promise<void>;
+      remove(scope: string, id: string, updatedAt?: number): Promise<void>;
+    };
+  }
+}
+
+let opened: Promise<IDBDatabase> | undefined;
+function database() {
+  return opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("study-log-editor-drafts", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("drafts", { keyPath: ["scope", "id"] }).createIndex("scope", "scope");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch(error => { opened = undefined; throw error; });
+}
+
+async function transaction<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("drafts", mode);
+    const request = operation(tx.objectStore("drafts"));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error ?? request.error);
+    tx.onerror = () => reject(tx.error ?? request.error);
+  });
+}
+
+export function readDrafts(scope: string): Promise<LocalDraft[]> {
+  return window.studyLogDrafts?.list(scope) ??
+    transaction("readonly", store => store.index("scope").getAll(scope));
+}
+
+export async function putDraft(draft: LocalDraft): Promise<void> {
+  if (window.studyLogDrafts) return window.studyLogDrafts.write(draft);
+  await transaction("readwrite", store => store.put(draft));
+}
+
+export async function removeDraft(scope: string, id: string, updatedAt?: number): Promise<void> {
+  if (window.studyLogDrafts) return window.studyLogDrafts.remove(scope, id, updatedAt);
+  const db = await database();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("drafts", "readwrite");
+    const store = tx.objectStore("drafts");
+    const key = [scope, id];
+    if (updatedAt === undefined) store.delete(key);
+    else {
+      const request = store.get(key);
+      request.onsuccess = () => { if (request.result?.updatedAt === updatedAt) store.delete(key); };
+    }
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error);
+  });
+}

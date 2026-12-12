@@ -22,8 +22,15 @@ async function check(page,entry){
   await page.goto(`${origin}/study-log?date=${first}`);
   await expect(page.locator('.reader-toolbar-log h2').filter({visible:true})).toHaveText(first);
   await expect(page.locator('.compact-day-navigator')).toHaveCount(0); await expect(page.locator('.markdown-preview')).toContainText('第90段');
-  await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));
-  const nav=page.getByLabel('紧凑日期导航',{exact:true});await expect(nav).toBeVisible();
+  const nav=page.getByLabel('紧凑日期导航',{exact:true});
+  const revealNav=async()=>{
+   await expect(page.locator('.workspace-transition-snapshot, .workspace-content-waiting, .workspace-content-revealing')).toHaveCount(0);
+   await expect.poll(async()=>{
+    await page.evaluate(async()=>{scrollTo({top:900,behavior:'instant'});await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));});
+    return nav.isVisible();
+   }).toBe(true);
+  };
+  await revealNav();
   assert.ok(await nav.locator('.compact-day-current span').evaluate(e=>e.scrollWidth<=e.clientWidth),'full date fits sidebar');
   assert.ok(await nav.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('.sidebar').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right+1&&a.top>=0;}));
   await nav.getByRole('button',{name:'选择日期',exact:true}).click();
@@ -36,10 +43,10 @@ async function check(page,entry){
   await page.keyboard.press('Escape');await expect(nav.locator('.compact-day-menu')).toHaveCount(0);await expect(nav.getByRole('button',{name:'选择日期',exact:true})).toBeFocused();
   await nav.getByRole('button',{name:'选择日期',exact:true}).click();await page.locator('.reader-toolbar-log h2').filter({visible:true}).click();await expect(nav.locator('.compact-day-menu')).toHaveCount(0);
   await nav.getByRole('button',{name:'下一篇',exact:true}).click();await expect(page.locator('.reader-toolbar-log h2').filter({visible:true})).toHaveText(second);
-  await expect.poll(async()=>{await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));return nav.isVisible();}).toBe(true);await nav.getByRole('button',{name:'上一篇',exact:true}).click();await expect(page.locator('.reader-toolbar-log h2').filter({visible:true})).toHaveText(first);
-  await expect.poll(async()=>{await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));return nav.isVisible();}).toBe(true);await page.evaluate(()=>scrollTo(0,0));await expect(nav).toHaveCount(0);
-  await page.locator('.sidebar').getByRole('button',{name:'折叠左侧栏',exact:true}).click();await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));await expect(nav).toHaveCount(0);
-  await page.locator('.sidebar').getByRole('button',{name:'展开左侧栏',exact:true}).click();await expect.poll(async()=>{await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));return nav.isVisible();}).toBe(true);
+  await revealNav();await nav.getByRole('button',{name:'上一篇',exact:true}).click();await expect(page.locator('.reader-toolbar-log h2').filter({visible:true})).toHaveText(first);
+  await revealNav();await page.evaluate(()=>scrollTo(0,0));await expect(nav).toHaveCount(0);
+  await page.locator('.sidebar').getByRole('button',{name:'折叠日志导航',exact:true}).click();await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));await expect(nav).toHaveCount(0);
+  await page.locator('.sidebar').getByRole('button',{name:'展开日志导航',exact:true}).click();await revealNav();
   rows.push({entry,width,theme,threshold:true,search:true,hitTesting:true,adjacent:true,collapsed:true});
  }
  await page.setViewportSize({width:1440,height:900});await page.goto(`${origin}/study-log?date=${first}`);await expect(page.locator('.reader-toolbar-log h2').filter({visible:true})).toHaveText(first);

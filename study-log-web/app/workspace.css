@@ -1048,6 +1048,7 @@
 }
 
 .compact-day-navigator-bar {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) 28px;
   align-items: center;
@@ -1104,6 +1105,10 @@
 
 .compact-day-current > svg:first-child {
   color: var(--primary);
+}
+
+@container (width < 204px) {
+  .compact-day-current > svg:first-child { display: none; }
 }
 
 .compact-day-chevron {

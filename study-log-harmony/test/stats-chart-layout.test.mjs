@@ -83,3 +83,24 @@ test('actual domain selection toggles off and drawing restores opacity when clea
   chart.selectedDomain = ''; opacity.length = 0; chart.redraw();
   assert.deepEqual(opacity, [1, 1, 1]);
 });
+
+test('the calendar opens plain logs, lists headings and ignores empty or stale days', async () => {
+  const page = await actualMethods('features/stats/StatsPage.ets', ['dayDate', 'dayActivity', 'openCalendarDay', 'openDrilldown']);
+  page.isLargeWorkspace = () => false;
+  const opened = [];
+  page.onOpenEntry = entry => opened.push(entry);
+  page.data = { selectedMonth: '2026-01', stats: { stats: { days: [
+    { date: '2026-01-17', topicCount: 0 }, { date: '2026-01-18', topicCount: 2 }
+  ] } } };
+  page.openCalendarDay(16);
+  assert.equal(opened.length, 0);
+  page.openCalendarDay(17);
+  assert.equal(opened[0].date, '2026-01-17');
+  assert.equal(opened[0].headingIndex, -1);
+  page.openCalendarDay(18);
+  assert.equal(page.calendarDetailsOpen, true);
+  assert.equal(page.drilldownValue, '2026-01-18');
+  page.data.selectedMonth = '2026-02';
+  page.openCalendarDay(17);
+  assert.equal(opened.length, 1);
+});

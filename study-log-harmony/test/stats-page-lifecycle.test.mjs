@@ -84,20 +84,20 @@ test('failed month selection keeps the displayed label and day count while retry
     { id: '2026-01', label: '2026-01', dayCount: 2 }, { id: '2026-02', label: '2026-02', dayCount: 1 }
   ] }); await tick();
   f.requests.at(-1).resolve({ month: '2026-01', stats: { dayCount: 2, topicCount: 4 } }); await tick(); f.finish();
-  assert.equal(p.selectedMonthValue(), '2026-01 · 2 天');
+  assert.equal(p.selectedMonthValue(), '2026-01（2 天）');
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 0) f.choose('2026-02'); else p.refreshRevisionChanged();
     assert.match(f.requests.at(-1).path, /2026-02/);
-    assert.equal(p.selectedMonthValue(), '2026-02 · 1 天', 'pending selection keeps its existing loading presentation');
+    assert.equal(p.selectedMonthValue(), '2026-02（1 天）', 'pending selection keeps its existing loading presentation');
     f.requests.at(-1).reject(Error('synthetic 503')); await tick();
-    assert.equal(p.selectedMonthValue(), '2026-01 · 2 天', 'failed target must not label the retained old result');
+    assert.equal(p.selectedMonthValue(), '2026-01（2 天）', 'failed target must not label the retained old result');
     assert.equal(p.selectedMonthIndex(), 0);
     assert.equal(p.data.stats.month, '2026-01'); assert.equal(p.data.stats.stats.dayCount, 2); assert.equal(p.data.stats.stats.topicCount, 4);
     assert.equal(p.data.refreshMonth(), '2026-02');
   }
   p.refreshRevisionChanged(); assert.match(f.requests.at(-1).path, /2026-02/);
   f.requests.at(-1).resolve({ month: '2026-02', stats: { dayCount: 1, topicCount: 1 } }); await tick(); f.finish();
-  assert.equal(p.selectedMonthValue(), '2026-02 · 1 天'); assert.equal(p.selectedMonthIndex(), 1);
+  assert.equal(p.selectedMonthValue(), '2026-02（1 天）'); assert.equal(p.selectedMonthIndex(), 1);
   assert.equal(p.data.stats.month, '2026-02'); assert.equal(p.data.stats.stats.dayCount, 1);
   p.aboutToDisappear();
 });

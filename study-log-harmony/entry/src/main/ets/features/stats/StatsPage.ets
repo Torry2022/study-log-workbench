@@ -20,7 +20,7 @@ import {
 } from '../../common/ui/Typography';
 import { DomainCount, TagCount } from './StatsModels';
 import { MonthSummary } from '../logs/LogModels';
-import { StatsEntry, StatsResponse } from './StatsModels';
+import { StatsDayActivity, StatsEntry, StatsResponse, StatsTarget } from './StatsModels';
 import { StatsController } from './StatsController';
 
 @Component
@@ -35,7 +35,7 @@ export struct StatsPage {
   @Prop @Watch('visitRevisionChanged') visitRevision: number = 0;
   @Prop requestedMonth: string = '';
   @Prop @Watch('requestedMonthChanged') requestedMonthRevision: number = 0;
-  onOpenEntry: (entry: StatsEntry) => void = () => {};
+  onOpenEntry: (entry: StatsTarget) => void = () => {};
   onScrollStateChange: (scrolled: boolean) => void = () => {};
   onMonthsChange: (months: MonthSummary[]) => void = () => {};
   onMonthsLoadingChange: (loading: boolean) => void = () => {};
@@ -157,15 +157,27 @@ export struct StatsPage {
     return cells;
   }
 
+  private dayActivity(day: number): StatsDayActivity | undefined {
+    const date = this.dayDate(day);
+    return this.data.stats?.stats.days.find((item: StatsDayActivity) => item.date === date);
+  }
+
   private topicCount(day: number): number {
-    if (!this.data.stats || day === 0) return 0;
-    const suffix = `-${day.toString().padStart(2, '0')}`;
-    const activity = this.data.stats.stats.days.find((item) => item.date.endsWith(suffix));
-    return activity ? activity.topicCount : 0;
+    return this.dayActivity(day)?.topicCount || 0;
+  }
+
+  private openCalendarDay(day: number): void {
+    const activity = this.dayActivity(day);
+    if (!activity) return;
+    if (activity.topicCount > 0) {
+      this.openDrilldown('day', activity.date);
+    } else {
+      this.onOpenEntry({ date: activity.date, rawHeading: '', headingText: '', headingIndex: -1 });
+    }
   }
 
   private monthOptions(): string[] {
-    return this.data.months.map((month: MonthSummary) => `${month.label} · ${month.dayCount} 天`);
+    return this.data.months.map((month: MonthSummary) => `${month.label}（${month.dayCount} 天）`);
   }
 
   private selectedMonthIndex(): number {
@@ -175,7 +187,7 @@ export struct StatsPage {
 
   private selectedMonthValue(): string {
     const month = this.data.months.find((item: MonthSummary) => item.id === (this.data.pendingMonth || this.data.selectedMonth));
-    return month ? `${month.label} · ${month.dayCount} 天` :
+    return month ? `${month.label}（${month.dayCount} 天）` :
       (this.data.loading ? '正在读取月份' : (this.data.errorMessage ? '月份读取失败' : '暂无月份'));
   }
 
@@ -285,12 +297,12 @@ export struct StatsPage {
   @Builder
   private calendarCell(day: number) {
     if (day === 0) {
-      Row().height(40)
+      Row().height(44)
     } else {
       Stack({ alignContent: Alignment.Center }) {
         Text(day.toString())
           .fontSize(12)
-          .fontColor(this.topicCount(day) > 0 ? $r('app.color.ink') : $r('app.color.muted_soft'))
+          .fontColor(this.dayActivity(day) ? $r('app.color.ink') : $r('app.color.muted_soft'))
         if (this.topicCount(day) > 0) {
           Text(this.topicCount(day).toString())
             .fontSize(8)
@@ -298,7 +310,7 @@ export struct StatsPage {
             .position({ top: 4, right: 4 })
         }
       }
-      .height(40)
+      .height(44)
       .width('100%')
       .backgroundColor(this.drilldownKind === 'day' && this.drilldownValue === this.dayDate(day) ?
         $r('app.color.primary_tint_strong') : (this.topicCount(day) > 2 ? $r('app.color.primary_tint_strong') :
@@ -307,12 +319,13 @@ export struct StatsPage {
         width: 1,
         color: this.drilldownKind === 'day' && this.drilldownValue === this.dayDate(day) ?
           $r('app.color.primary_active') :
-          (this.topicCount(day) > 0 ? $r('app.color.primary') : $r('app.color.hairline_soft'))
+          (this.dayActivity(day) ? $r('app.color.primary') : $r('app.color.hairline_soft'))
       })
       .borderRadius(6).clip(true)
-      .onClick(() => {
-        if (this.topicCount(day) > 0) this.openDrilldown('day', this.dayDate(day));
-      })
+      .enabled(this.dayActivity(day) !== undefined)
+      .accessibilityText(this.dayDate(day) + (this.topicCount(day) > 0 ? '，' + this.topicCount(day) + ' 个日志小节' :
+        (this.dayActivity(day) ? '，查看日志' : '，无日志')))
+      .onClick(() => this.openCalendarDay(day))
       .bindPopup(this.calendarPopoverDate === this.dayDate(day) && this.isLargeWorkspace(), {
         builder: this.calendarDetailsPopover(),
         placement: Placement.Bottom,
@@ -400,7 +413,7 @@ export struct StatsPage {
             Column({ space: 4 }) {
               Text(tag.tag).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
                 .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(`${tag.domain} · ${tag.activeDays} 天`).fontSize(11).fontColor($r('app.color.muted'))
+              Text(`${tag.domain}，记录了 ${tag.activeDays} 天`).fontSize(11).fontColor($r('app.color.muted'))
               Stack({ alignContent: Alignment.Start }) {
                 Row().width('100%').height(4).backgroundColor($r('app.color.surface_card'))
                 Row().width(`${Math.max(4, tag.count / Math.max(1, ...this.data.stats!.stats.topTags.map((item: TagCount) => item.count)) * 100)}%`)
@@ -584,9 +597,9 @@ export struct StatsPage {
                 Column({ space: 2 }) {
                   Text('学习日历').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(17)
                     .fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
-                  Text('颜色深浅表示当日日志小节数量；点击日期查看小节。').fontSize(11).fontColor($r('app.color.muted'))
+                  Text('颜色越深，当天的小节越多。').fontSize(11).fontColor($r('app.color.muted'))
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                Text(`含小节 ${this.data.stats!.stats.technicalDayCount} 天`).fontSize(11).fontColor($r('app.color.muted')).maxLines(2)
+                Text(`${this.data.stats!.stats.technicalDayCount} 天有小节`).fontSize(11).fontColor($r('app.color.muted')).maxLines(2)
               }.width('100%')
               Grid() {
                 ForEach(['一', '二', '三', '四', '五', '六', '日'], (label: string) => {

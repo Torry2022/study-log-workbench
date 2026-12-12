@@ -25,7 +25,7 @@ import { WorkspaceTransitionCoordinator } from '../WorkspaceTransitionCoordinato
 import { FavoritesController } from '../../features/favorites/FavoritesController';
 import { FavoriteHeading } from '../../features/favorites/FavoriteModels';
 import { QaNavigationController } from '../../features/qa/QaNavigationController';
-import { StatsEntry } from '../../features/stats/StatsModels';
+import { StatsTarget } from '../../features/stats/StatsModels';
 import { LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
 import { DelayedLoadingHint } from '../../common/ui/DelayedLoadingHint';
 import { floatingSurfaceTransition, secondaryPageTransition } from '../../common/ui/WorkspaceMotion';
@@ -313,7 +313,7 @@ export struct WorkspaceSurface {
       onCitation: (date: string, heading: string, index: number) => this.navigationCommands.citation(date, heading, index),
       onNoteLink: (date: string, heading: string) => this.navigationCommands.noteLink(date, heading),
       onFavorite: (favorite: FavoriteHeading) => this.navigationCommands.favorite(favorite),
-      onStatsEntry: (entry: StatsEntry) => this.navigationCommands.statsEntry(entry),
+      onStatsEntry: (entry: StatsTarget) => this.navigationCommands.statsEntry(entry),
       onCloseTaxonomy: () => this.onCloseTaxonomy(),
       onOpenAiSettings: this.onOpenAiSettings,
       logContent: (): void => this.logContent() })

@@ -1,7 +1,7 @@
 import { LogSearchResult } from '../features/logs/LogSearchPanel';
 import { DaySummary, LogSourceTarget } from '../features/logs/LogModels';
 import { FavoriteHeading } from '../features/favorites/FavoriteModels';
-import { StatsEntry } from '../features/stats/StatsModels';
+import { StatsTarget } from '../features/stats/StatsModels';
 import { RagSessionSummary } from '../features/qa/QaModels';
 
 export interface WorkspaceNavigationView {
@@ -47,7 +47,7 @@ export class WorkspaceNavigationCommands {
   citation: (date: string, heading: string, index: number) => void = () => {};
   noteLink: (date: string, heading: string) => void = () => {};
   favorite: (favorite: FavoriteHeading) => void = () => {};
-  statsEntry: (entry: StatsEntry) => void = () => {};
+  statsEntry: (entry: StatsTarget) => void = () => {};
   request: (index: number, discardNotes: boolean, discardQa: boolean, afterSwitch: () => void,
     targetDate: string) => void = () => {};
   notesLeave: (action: () => void) => void = () => {};

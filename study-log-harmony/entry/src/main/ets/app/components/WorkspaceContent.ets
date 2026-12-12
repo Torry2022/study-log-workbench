@@ -9,7 +9,7 @@ import { FavoritesPage } from '../../features/favorites/FavoritesPage';
 import { FavoritesController } from '../../features/favorites/FavoritesController';
 import { FavoriteHeading } from '../../features/favorites/FavoriteModels';
 import { StatsPage } from '../../features/stats/StatsPage';
-import { StatsEntry } from '../../features/stats/StatsModels';
+import { StatsTarget } from '../../features/stats/StatsModels';
 import { TaxonomyManagerPage } from '../../features/stats/TaxonomyManagerPage';
 import { MonthSummary } from '../../features/logs/LogModels';
 import { LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
@@ -35,7 +35,7 @@ export struct WorkspaceContent {
   onCitation: (date: string, heading: string, index: number) => void = () => {};
   onNoteLink: (date: string, heading: string) => void = () => {};
   onFavorite: (favorite: FavoriteHeading) => void = () => {};
-  onStatsEntry: (entry: StatsEntry) => void = () => {};
+  onStatsEntry: (entry: StatsTarget) => void = () => {};
   onCloseTaxonomy: () => void = () => {};
   onOpenAiSettings: () => void = () => {};
   onWorkspaceKey: (event: KeyEvent) => boolean = () => false;
@@ -129,7 +129,7 @@ export struct WorkspaceContent {
               onMonthsErrorChange: (error: string) => this.modules.statsMonthsError = error,
               onSelectedMonthChange: (month: string) => this.modules.statsMonth = month,
               onOpenLog: () => this.onSelect(0),
-              onOpenEntry: (entry: StatsEntry) => this.onStatsEntry(entry) })
+              onOpenEntry: (entry: StatsTarget) => this.onStatsEntry(entry) })
               .width('100%').height('100%')
             if (this.wide && this.modules.taxonomyOpen) {
               WorkspaceTaxonomyPage({ modules: this.modules, onBack: () => this.onCloseTaxonomy(), onOpenAiSettings: this.onOpenAiSettings })

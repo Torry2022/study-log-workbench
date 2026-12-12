@@ -28,11 +28,14 @@ export interface TagCount {
 }
 
 export interface StatsDayActivity { date: string; topicCount: number; tags: string[]; domains: string[]; }
-export interface StatsEntry {
+export interface StatsTarget {
   date: string;
   rawHeading: string;
   headingText: string;
   headingIndex: number;
+}
+
+export interface StatsEntry extends StatsTarget {
   tag: string;
   domain: string;
 }

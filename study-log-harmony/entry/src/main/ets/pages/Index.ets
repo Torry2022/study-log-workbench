@@ -8,7 +8,7 @@ import { NavigationRefreshController, NavigationSnapshot } from '../app/Navigati
 import { LogSearchResult } from '../features/logs/LogSearchPanel';
 import { DaySummary, LogSourceTarget } from '../features/logs/LogModels';
 import { FavoriteHeading } from '../features/favorites/FavoriteModels';
-import { StatsEntry } from '../features/stats/StatsModels';
+import { StatsTarget } from '../features/stats/StatsModels';
 import { WorkspaceSidebarState } from '../app/WorkspaceSidebarState';
 import { WorkspaceReadingState } from '../app/WorkspaceReadingState';
 import { ReadingTransitionCoordinator } from '../app/ReadingTransitionCoordinator';
@@ -396,7 +396,7 @@ struct Index {
     commands.citation = (date: string, heading: string, index: number): void => { if (active()) this.openQaCitation(date, heading, index); };
     commands.noteLink = (date: string, heading: string): void => { if (active()) this.openNoteLink(date, heading); };
     commands.favorite = (favorite: FavoriteHeading): void => { if (active()) this.openFavorite(favorite); };
-    commands.statsEntry = (entry: StatsEntry): void => { if (active()) this.openStatsEntry(entry); };
+    commands.statsEntry = (entry: StatsTarget): void => { if (active()) this.openStatsEntry(entry); };
     commands.notesLeave = (action: () => void): void => { if (active()) this.confirmNotesLeave(action); };
     commands.qaLeave = (action: () => void): void => { if (active()) this.confirmQaLeave(action); };
     commands.taxonomyLeave = (action: () => void): void => { if (active()) this.confirmTaxonomyLeave(action); };
@@ -535,14 +535,14 @@ struct Index {
     }, target.date);
   }
 
-  private openStatsEntry(entry: StatsEntry): void {
+  private openStatsEntry(entry: StatsTarget): void {
     const view = this.workspaceNavigationView;
     if (!view) return;
     this.requestModule(0, false, false, () => {
       if (this.workspaceNavigationView !== view) return;
       this.modules.statsReturnAvailable = true;
       view.openLogSource({ date: entry.date, heading: entry.rawHeading, headingIndex: entry.headingIndex,
-        headingId: '', kind: 'stats' });
+        headingId: '', kind: entry.headingIndex >= 0 ? 'stats' : '' });
     }, entry.date);
   }
 

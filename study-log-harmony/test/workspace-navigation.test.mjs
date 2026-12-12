@@ -464,6 +464,11 @@ test('favorites retain resolved and missing heading identity while statistics re
     assert.equal(page.targetHeadingIndex, -1);
     assert.equal(page.targetKind, 'favorite');
   }
+  const plain = workspace(4).page;
+  plain.navigationCommands.statsEntry({ date:'2026-01-17', rawHeading:'', headingIndex:-1 });
+  assert.equal(plain.targetHeading, '');
+  assert.equal(plain.targetHeadingIndex, -1);
+  assert.equal(plain.targetKind, '');
   const { page } = workspace(4);
   page.navigationCommands.statsEntry({ date:'2026-01-15', rawHeading:'1. **Raw title**', headingIndex:2 });
   assert.equal(page.targetHeading, '1. **Raw title**');

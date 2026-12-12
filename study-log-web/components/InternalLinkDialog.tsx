@@ -168,7 +168,7 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
   return <div ref={backdropRef} className="internal-link-dialog-backdrop" role="presentation" onMouseDown={closeDialog}>
     <section className="internal-link-dialog" role="dialog" aria-modal="true" aria-labelledby="internal-link-dialog-title" onMouseDown={event => event.stopPropagation()}>
       <header className="internal-link-dialog-header">
-        <div><span aria-hidden="true"><Link2 size={19} /></span><div><h2 id="internal-link-dialog-title">插入内部链接</h2><p>选择日志或小节，自动生成跳转语法。</p></div></div>
+        <div><span aria-hidden="true"><Link2 size={19} /></span><div><h2 id="internal-link-dialog-title">插入内部链接</h2><p>选择要链接的日志或小节</p></div></div>
         <button type="button" onClick={closeDialog} aria-label="关闭内部链接选择器"><X size={18} /></button>
       </header>
       <div className="internal-link-dialog-controls">
@@ -177,7 +177,7 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
             <Search size={16} aria-hidden="true" />
             <input ref={searchInputRef} value={query} aria-label="搜索链接目标" role="combobox" aria-autocomplete="list" aria-expanded="true"
               aria-controls="internal-link-results" aria-activedescendant={activeIndex !== null && results[activeIndex] ? `internal-link-result-${activeIndex}` : undefined}
-              placeholder={headingsOnly ? "搜索小节标题" : "搜索日期、标题或正文"} onChange={event => setQuery(event.target.value)}
+              placeholder={headingsOnly ? "搜索小节标题" : date ? "标题或正文" : "搜索日期、标题或正文"} onChange={event => setQuery(event.target.value)}
               onFocus={() => { setActiveIndex(null); setActiveSource(null); }} onKeyDown={event => {
                 if (event.nativeEvent.isComposing) return;
                 if ((event.key === "ArrowDown" || event.key === "ArrowUp") && canChoose && results.length) {
@@ -204,7 +204,7 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
           </div>
         </div>
         {!initialAlias && <label className="internal-link-alias-row"><span className="internal-link-alias"><TextCursorInput size={16} aria-hidden="true" />
-          <input value={customAlias} onChange={event => setCustomAlias(event.target.value)} placeholder="自定义链接文字（留空使用所选日志或小节的标题）" aria-label="自定义显示文字" />
+          <input value={customAlias} onChange={event => setCustomAlias(event.target.value)} placeholder="链接文字（留空用标题）" aria-label="自定义显示文字" />
           {customAlias && <button type="button" onClick={() => setCustomAlias("")} aria-label="清空显示文字"><X size={15} /></button>}
         </span></label>}
       </div>
@@ -223,12 +223,11 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
               </button>)}
         <div ref={sentinelRef} className="internal-link-load-sentinel" aria-hidden="true" />
       </div>
-      <div className="internal-link-results-status" role={error || moreError ? "alert" : "status"}>
-        {error ? <><span>{error}{results.length > 0 ? "；已保留上次结果，请重试后选择。" : ""}</span><button type="button" onClick={searchNow}>重试</button></>
+      {results.length > 0 && <div className="internal-link-results-status" role={error || moreError ? "alert" : "status"}>
+        {error ? <><span>{error} 已保留上次结果，请重试后选择。</span><button type="button" onClick={searchNow}>重试</button></>
           : moreError ? <><span>未能加载更多，已保留现有结果。</span><button type="button" onClick={() => void loadMore()}>重试</button></>
-            : loading ? "正在更新结果…" : loadingMore ? "正在加载更多…" : results.length === 0 ? null
-              : <span>{query.trim() || date ? (hasMore ? `已显示 ${results.length} 个匹配项，向下滚动查看更多` : `找到 ${results.length} 个匹配项`) : "最近的日志与小节"}</span>}
-      </div>
+            : loading ? "正在更新结果…" : loadingMore ? "正在加载更多…" : <span>{query.trim() || date ? (hasMore ? `已显示 ${results.length} 个匹配项，向下滚动查看更多` : `找到 ${results.length} 个匹配项`) : "最近的日志与小节"}</span>}
+      </div>}
     </section>
   </div>;
 }

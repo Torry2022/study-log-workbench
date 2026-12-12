@@ -39,9 +39,10 @@ try {
       await page.getByLabel('访问密码').fill('synthetic-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
       await page.getByRole('button', { name: '源码', exact: true }).click();
-      const editor = page.locator('.source-workspace:not(.source-workspace-hidden) .cm-content');
+      const editor = page.locator('main .source-workspace:not(.source-workspace-hidden) .cm-content');
       await expect(editor).toContainText('Alpha');
       await expect.poll(() => page.locator('html').getAttribute('data-workspace-transition')).toBeNull();
+      await page.route('**/api/links?**', route => route.fulfill({ status: 500, json: { error: '暂时无法读取链接目标' } }), { times: 1 });
       await editor.click(); await page.keyboard.press('Control+Home');
       await page.keyboard.press('Control+Shift+K');
       const dialog = page.getByRole('dialog', { name: '插入内部链接' });
@@ -50,20 +51,24 @@ try {
       const rows = list.getByRole('option');
       const status = dialog.locator('.internal-link-results-status');
       const settled = async () => expect(list).toHaveAttribute('aria-busy', 'false');
+      await expect(dialog.getByRole('alert')).toHaveCount(1);
+      await expect(dialog.getByRole('alert')).toContainText('暂时无法读取链接目标');
+      await dialog.getByRole('button', { name: '重试', exact: true }).click();
       await expect(rows.first().locator('strong')).toHaveText('2024-04-03 的日志'); await settled();
       await expect(rows.first().locator('small')).toHaveCount(0);
       await expect(status).toHaveText('最近的日志与小节');
       // Later pages append without moving the list; failures retry the same page.
-      let failedMore = false;
+      let failedMore = 0;
       await page.route('**/api/links?**', async route => {
-        if (new URL(route.request().url()).searchParams.get('offset') === '40' && !failedMore) {
-          failedMore = true;
+        if (new URL(route.request().url()).searchParams.get('offset') === '40' && failedMore < 2) {
+          failedMore++;
           await route.fulfill({ status: 503, json: { error: '合成分页失败' } });
         } else await route.continue();
       });
       const bottom = async () => list.evaluate(element => { element.scrollTop = element.scrollHeight; });
       await bottom();
       await expect(status).toContainText('未能加载更多');
+      assert.equal(failedMore, 2);
       await expect(rows).toHaveCount(40); await expect(rows.first()).toBeEnabled();
       await status.getByRole('button', { name: '重试' }).click();
       await expect(rows).toHaveCount(80);
@@ -102,7 +107,7 @@ try {
       await dialog.getByRole('button', { name: '清除日期筛选' }).click(); await settled();
       await expect(input).toHaveValue('短标题');
       await expect(dialog.locator('.internal-link-date-filter')).toHaveCount(0);
-      await expect(dialog.getByLabel('自定义显示文字')).toHaveAttribute('placeholder', '自定义链接文字（留空使用所选日志或小节的标题）');
+      await expect(dialog.getByLabel('自定义显示文字')).toHaveAttribute('placeholder', '链接文字（留空用标题）');
       await query('');
       await dialog.getByLabel('筛选日志日期').fill('2024-04-02'); await settled();
       await dialog.getByRole('button', { name: '清除日期筛选' }).click(); await settled();
@@ -118,7 +123,7 @@ try {
       await expect(rows.nth(1).locator('small')).toHaveText('2024-04-02');
       await expect(rows.nth(1)).toContainText('短标题');
       await query('bodyOnly'); await expect(rows).toHaveCount(0);
-      await expect(status).toBeEmpty();
+      await expect(status).toHaveCount(0);
       await query('');
       await dialog.getByRole('button', { name: '清除日期筛选' }).click(); await settled(); await expect(rows).toHaveCount(40);
       // Keep the last stable results visible and non-selectable while updating or after failure.
@@ -188,6 +193,24 @@ chip: root.querySelector('.internal-link-date-filter').getBoundingClientRect().t
           await page.screenshot({ path: path.join(evidenceRoot, `${name}-${theme}-${width}.png`) });
           results.push({ browser: name, theme, width, geometry });
         }
+      }
+      for (const [width, height] of [[320, 360], [375, 320], [390, 400], [844, 320]]) {
+        await page.setViewportSize({ width, height });
+        const compact = await dialog.evaluate(root => {
+          const box = selector => root.querySelector(selector).getBoundingClientRect();
+          return {
+            searchBottom: box('.internal-link-search').bottom,
+            toolsBottom: box('.internal-link-search-tools').bottom,
+            aliasTop: box('.internal-link-alias').top,
+            aliasBottom: box('.internal-link-alias').bottom,
+            controlsBottom: box('.internal-link-dialog-controls').bottom,
+            listHeight: box('.internal-link-results').height,
+            bottom: root.getBoundingClientRect().bottom,
+          };
+        });
+        assert.ok(compact.toolsBottom <= compact.searchBottom && compact.searchBottom <= compact.aliasTop, JSON.stringify(compact));
+        assert.ok(compact.aliasBottom <= compact.controlsBottom, JSON.stringify(compact));
+        assert.ok(compact.listHeight >= 60 && compact.bottom <= height, JSON.stringify(compact));
       }
       // Keyboard insertion uses the explicit alias; selected text remains authoritative after changing the search.
       await page.setViewportSize({ width: 1920, height: 1000 });

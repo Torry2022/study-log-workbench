@@ -122,13 +122,18 @@ export function useRag(options: Options) {
     if (!Array.isArray(result.sessions)) throw new Error("历史列表响应不完整，请重试");
     if (!signal?.aborted && live.current.active && search === currentQuery.current) setSessions(result.sessions);
   }, []);
+  const configurationRequest = useRef<AbortController | null>(null);
   const configurationRead = useRef<Promise<boolean | undefined> | null>(null);
   const readConfiguration = useCallback(async () => {
     if (!live.current.active) return;
     const epoch = activationEpoch.current;
+    configurationRequest.current?.abort();
+    const controller = new AbortController();
+    configurationRequest.current = controller;
+    const current = () => !controller.signal.aborted && live.current.active && epoch === activationEpoch.current;
     try {
-      const result = await requestJson<{ instanceId: string; features: { ragTasks?: { supported: boolean; configured: boolean; protocolVersion: number; questionEditing?: boolean }; rag?: { supported: boolean; configured: boolean; issues?: Array<{ message: string }> } } }>("/api/capabilities");
-      if (!live.current.active || epoch !== activationEpoch.current) return;
+      const result = await requestJson<{ instanceId: string; features: { ragTasks?: { supported: boolean; configured: boolean; protocolVersion: number; questionEditing?: boolean }; rag?: { supported: boolean; configured: boolean; issues?: Array<{ message: string }> } } }>("/api/capabilities", { signal: controller.signal });
+      if (!current()) return;
       const tasks = result.features?.ragTasks;
       // Only an absent capability is the legacy path. An advertised but unavailable runtime must not silently lose durability.
       setTaskCapability({ instanceId: result.instanceId, supported: Boolean(tasks?.supported), ready: Boolean(tasks?.configured && tasks.protocolVersion === 1), questionEditing: tasks?.questionEditing === true });
@@ -137,7 +142,11 @@ export function useRag(options: Options) {
       const taskReady = !tasks?.supported || tasks.configured && tasks.protocolVersion === 1;
       setConfigured(enabled && taskReady); setConfigurationError(!taskReady ? "问答任务执行器尚未就绪，请稍后重试检查。" : enabled ? "" : issues || "问答尚未配置，请配置模型和日志检索服务；已有历史仍可查看。");
       return Boolean(tasks?.supported && tasks.configured && tasks.protocolVersion === 1);
-    } catch (failure) { if (live.current.active && epoch === activationEpoch.current) { setConfigured(false); setConfigurationError(failure instanceof Error ? failure.message : "读取配置失败"); } }
+    } catch (failure) {
+      if (!current()) return;
+      setConfigured(false);
+      setConfigurationError(failure instanceof Error ? failure.message : "读取配置失败");
+    }
   }, []);
   const refreshConfiguration = useCallback(() => {
     const request = readConfiguration(); configurationRead.current = request;
@@ -378,6 +387,7 @@ export function useRag(options: Options) {
     mounted.current = true;
     return () => {
     mounted.current = false; activationEpoch.current++;
+    configurationRequest.current?.abort();
     for (const item of states.current.values()) {
       if ((item.task || item.pendingTask) && !item.selectionSave) continue; // Disconnecting a view never cancels a server-owned task.
       if (item.pendingSave) item.saveError = "保存结果尚未确认，请重试保存或重新读取该会话。";

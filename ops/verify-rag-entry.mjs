@@ -256,6 +256,28 @@ try {
       await expect(page.locator('.rag-workspace').filter({ visible: true })).toContainText('Alpha条件成立才适用');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(root, `${engine}-${theme}${suffix}-configuration-error.png`) });
+      if (width === 1440 && theme === 'light') {
+        const retry = availability.getByRole('button', { name: '重新检查', exact: true });
+        let release, start;
+        const held = new Promise(resolve => { release = resolve; });
+        const started = new Promise(resolve => { start = resolve; });
+        await page.route('**/api/capabilities', async route => {
+          const response = await route.fetch();
+          start(route.request()); await held;
+          await route.fulfill({ response }).catch(() => {});
+        }, { times: 1 });
+        await retry.click();
+        const earlier = await started;
+        const cancelled = page.waitForEvent('requestfailed', request => request === earlier);
+        const latest = '该模型已停用';
+        await page.route('**/api/capabilities', route => route.fulfill({ status: 403, json: { error: latest } }), { times: 1 });
+        await retry.click();
+        release();
+        await cancelled;
+        await expect(availability).toContainText(latest);
+        await expect(page.getByRole('button', { name: '发送问题', exact: true })).toBeDisabled();
+        await expect(page.getByRole('textbox', { name: '输入知识库问题', exact: true })).toHaveValue('合成配置错误不得提交');
+      }
       checks.push({engine,theme,width,answer:true,savePendingLayout:true,saveErrorLayout:true,retry:true,scopeClarification:true,configurationIssue:true,historyPreserved:true}); await page.close();
     }} finally {await browser.close();}
   }

@@ -30,12 +30,13 @@ let browser;
 try {
   await expect.poll(async () => (await fetch(url).catch(() => null))?.status, { timeout: 20000 }).toBe(200);
   browser = await chromium.launch();
-  for (const verify of [verifyNoteWrites, verifyNoteImages, verifyLogWrites, verifyLoginExpiry]) {
-    const page = await browser.newPage();
+  for (const verify of [verifyNoteWrites, verifyNoteImages, verifyLogWrites, verifyLoginExpiry, verifyPeerLogout]) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
     const login = await page.request.post(url + "/api/auth/login", { data: { password } });
     assert.ok(login.ok());
     await verify(page);
-    await page.close();
+    await context.close();
   }
   await browser.close();
   browser = await webkit.launch();
@@ -259,4 +260,24 @@ async function verifyLoginExpiry(page) {
     await expect(page.getByText(text, { exact: false }).filter({ visible: true }).first()).toBeVisible();
     await expect(button("保留草稿")).toBeHidden();
   }
+}
+
+async function verifyPeerLogout(page) {
+  const peer = await page.context().newPage();
+  await Promise.all([page, peer].map(tab => tab.goto(url + "?view=log&date=2026-01-16")));
+  await page.getByRole("button", { name: "源码", exact: true }).click();
+  const editor = page.locator("main .cm-content").first();
+  const text = "另一标签页退出前的编辑";
+  await editor.press("Control+End");
+  await page.keyboard.insertText(text);
+  await expect(editor).toContainText(text);
+  await peer.getByRole("button", { name: /^退出(登录)?$/ }).click();
+  await expect(peer.getByLabel("访问密码", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("访问密码", { exact: true })).toBeVisible();
+  await expect(editor).toBeHidden();
+  await page.getByLabel("访问密码", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(editor).toContainText(text);
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
 }

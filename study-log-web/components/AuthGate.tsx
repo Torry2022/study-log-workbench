@@ -1,7 +1,7 @@
 "use client";
 
 import { diagnosticFetch, recordDiagnostic } from "@/lib/diagnostics";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
 import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
@@ -60,11 +60,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => { controller.abort(); window.removeEventListener(AUTH_EXPIRED_EVENT, expire); };
   }, [attempt]);
 
+  const sessionEvents = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (!hasWorkspace || typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("study-log:session");
+    sessionEvents.current = channel;
+    channel.onmessage = event => {
+      if (event.data === "logout") signedOut("已在其他标签页退出登录");
+    };
+    return () => { channel.close(); sessionEvents.current = null; };
+  }, [hasWorkspace]);
+
+  function signedOut(message: string) {
+    cancelWorkspaceRequests();
+    recordDiagnostic("auth.logout");
+    setAuthenticated(false);
+    setHasWorkspace(false);
+    setNotice(message);
+  }
+
   async function logout() {
     const response = await diagnosticFetch(withBasePath("/api/auth/logout"), { method: "POST" });
     if (!response.ok) throw new Error("退出失败，请重试");
-    cancelWorkspaceRequests();
-    recordDiagnostic("auth.logout"); setAuthenticated(false); setHasWorkspace(false); setNotice("");
+    sessionEvents.current?.postMessage("logout");
+    signedOut("");
   }
 
   async function finishOnboarding() {

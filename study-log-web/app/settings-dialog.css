@@ -1,9 +1,21 @@
 .settings-dialog-backdrop { z-index: 115; }
 body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
-.settings-dialog { width: min(840px, calc(100vw - 64px)); height: min(500px, calc(100dvh - 80px)); container-type: inline-size; }
+.settings-dialog {
+  --settings-navigation-width: 184px;
+  --settings-content-width: 600px;
+  --settings-content-padding: 24px;
+  width: min(calc(var(--settings-navigation-width) + var(--settings-content-width) + 2 * var(--settings-content-padding) + 2px), calc(100vw - 64px));
+  max-height: calc(100dvh - 80px);
+  container-type: inline-size;
+}
 .settings-dialog .help-dialog-header { padding-block: 14px; }
-.settings-dialog-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 0; }
-.settings-nav { padding: 16px 12px; border-right: 1px solid var(--hairline); }
+.settings-dialog-layout {
+  display: grid;
+  grid-template-columns: var(--settings-navigation-width) minmax(0, 1fr);
+  min-height: 0;
+}
+.settings-dialog:not([data-quick]) .settings-dialog-layout { block-size: min(340px, max(0px, calc(100dvh - 148px))); }
+.settings-nav { padding: 16px 12px; overflow-y: auto; border-right: 1px solid var(--hairline); }
 .settings-nav button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: var(--radius-md); color: var(--ink); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .settings-nav button[aria-current="page"] { background: var(--surface-soft); color: var(--primary); }
 .settings-nav button span { display: none; margin-left: auto; }
@@ -25,8 +37,8 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-dialog[data-quick] .settings-nav { display: none; }
 .settings-diagnostic-content .diagnostics-body { padding: 16px 0; }
 .settings-diagnostic-content .diagnostics-footer { padding-inline: 0; }
-.settings-dialog-content { display: block; padding: 24px; }
-.settings-dialog-content > section { max-width: 600px; margin: 0 auto; }
+.settings-dialog-content { display: block; padding: var(--settings-content-padding); }
+.settings-dialog-content > section { max-width: var(--settings-content-width); margin: 0 auto; }
 .settings-dialog-content h3 { color: var(--ink); font-size: 15px; }
 .settings-intro, .settings-maintenance, .settings-legacy p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .settings-summary { margin: 20px 0 0; }
@@ -74,6 +86,7 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-password .settings-actions { margin-top: 20px; }
 @container (max-width: 719px) {
   .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-dialog:not([data-quick]) .settings-dialog-layout { block-size: auto; }
   .settings-nav { border-right: 0; }
   .settings-nav button span { display: inline; }
   .settings-nav button[aria-current="page"] { background: transparent; color: var(--ink); }

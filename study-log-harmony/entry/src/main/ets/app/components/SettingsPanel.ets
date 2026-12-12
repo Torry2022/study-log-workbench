@@ -44,7 +44,8 @@ export struct SettingsPanel {
   @State private panelWidth: number = 0;
   @State private availableWidth: number = 0;
   @State private version: string = '';
-  @State private aboutBodyHeight: number = 0;
+  @State private measuredSection: string = '';
+  @State private sectionHeight: number = 0;
   @State private availableHeight: number = 640;
   @State private ai: AiSettingsController = new AiSettingsController(apiClient, () => activeInstance.capabilities,
     (summary: AiSettingsSummary) => { void this.restoreAiPending(summary); });
@@ -208,8 +209,10 @@ export struct SettingsPanel {
 
   private dialogHeight(): number {
     const maxHeight = Math.min(640, this.availableHeight * 0.9);
-    if (this.wide() || this.currentSection() !== 'about') return maxHeight;
-    return Math.min(maxHeight, this.aboutBodyHeight > 0 ? this.aboutBodyHeight + 58 : 270);
+    const section = this.currentSection();
+    if (this.wide() || this.changingConnection || (section === 'ai' && this.aiEditor.editing)) return maxHeight;
+    if (this.measuredSection === section && this.sectionHeight > 0) return Math.min(maxHeight, this.sectionHeight + 58);
+    return section === 'about' ? Math.min(maxHeight, 270) : maxHeight;
   }
 
   private selectArrow(): SymbolGlyphModifier {
@@ -505,8 +508,9 @@ export struct SettingsPanel {
                 .padding({ left: this.wide() ? 32 : 16, right: this.wide() ? 32 : 16, top: 20, bottom: 24 })
                 .alignItems(HorizontalAlign.Start).enabled(!this.busy && !this.disconnecting)
                 .onAreaChange((_old: Area, area: Area) => {
-                  if (!this.wide() && this.currentSection() === 'about' && !this.changingConnection) {
-                    this.aboutBodyHeight = Math.ceil(Number(area.height));
+                  if (!this.wide() && !this.changingConnection) {
+                    this.measuredSection = this.currentSection();
+                    this.sectionHeight = Math.ceil(Number(area.height));
                   }
                 })
             }.id('settings_scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)

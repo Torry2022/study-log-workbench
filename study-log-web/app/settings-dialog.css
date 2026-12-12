@@ -12,6 +12,7 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-dialog-layout {
   display: grid;
   grid-template-columns: var(--settings-navigation-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 .settings-dialog:not([data-quick]) { aspect-ratio: 8 / 5; }
@@ -32,7 +33,7 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   cursor: pointer;
 }
 .settings-back:hover { color: var(--ink); }
-.settings-dialog[data-quick] { width: min(540px, 100%); }
+.settings-dialog[data-quick] { width: min(540px, 100%); max-height: var(--quick-dialog-max-height); }
 .settings-dialog[data-quick] .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
 .settings-dialog[data-quick] .settings-nav { display: none; }
 .settings-diagnostic-content .diagnostics-body { padding: 16px 0; }
@@ -105,13 +106,7 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   .settings-back + .help-dialog-icon { display: none; }
 }
 @media (max-width: 720px) {
-  .settings-dialog:not([data-quick]) { aspect-ratio: auto; }
-}
-@media (max-width: 700px) {
-  .settings-dialog-backdrop { padding: max(16px, var(--safe-area-top)) max(12px, var(--safe-area-right)) max(16px, var(--safe-area-bottom)) max(12px, var(--safe-area-left)); }
-  .settings-dialog { width: min(100%, 540px); height: min(480px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); max-height: calc(var(--mobile-viewport-height, 100dvh) - 48px); border-radius: var(--radius-lg); }
-  .settings-dialog:is([data-page="menu"], [data-page="about"], [data-page="appearance"], [data-page="diagnostics"]) { height: auto; }
+  .settings-dialog:not([data-quick]) { width: min(100%, 540px); aspect-ratio: auto; max-height: var(--quick-dialog-max-height); }
   .settings-dialog-content { padding: 18px; }
   .settings-summary > div { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
 }
-.settings-dialog[data-quick]:is([data-page="about"], [data-page="appearance"], [data-page="diagnostics"]) { height: auto; max-height: min(480px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); }

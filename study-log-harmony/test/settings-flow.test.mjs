@@ -97,6 +97,26 @@ test('desktop settings fit the current host and cap the maximum dialog height', 
   }
 });
 
+test('quick settings fit the measured section without carrying its height into another page', () => {
+  const { page } = fixture();
+  page.panelWidth = 360;
+  page.availableHeight = 900;
+  page.section = page.measuredSection = 'ai';
+  page.sectionHeight = 412;
+  assert.equal(page.dialogHeight(), 470);
+  page.section = 'reading';
+  assert.equal(page.dialogHeight(), 640);
+  page.section = 'ai';
+  page.availableHeight = 400;
+  assert.equal(page.dialogHeight(), 360);
+  page.availableHeight = 900;
+  page.aiEditor.editing = true;
+  assert.equal(page.dialogHeight(), 640);
+  page.aiEditor.editing = false;
+  page.panelWidth = 900;
+  assert.equal(page.dialogHeight(), 640);
+});
+
 test('all settings exits ask only for changed AI input and honor the decision', async () => {
   const { page, reads } = fixture(); page.aiEditor.editing = true;
   page.requestClose(); assert.deepEqual(reads, ['close']); reads.length = 0;

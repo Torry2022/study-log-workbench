@@ -57,6 +57,12 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
     else setPage("menu");
   }
   useEffect(() => lockBodyScroll(), []);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { if (page !== "menu" && contentRef.current) contentRef.current.scrollTop = 0; }, [page]);
   useEffect(() => {

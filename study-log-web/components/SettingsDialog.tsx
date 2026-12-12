@@ -1,11 +1,13 @@
 "use client";
 
+import { formatPlatformCredit } from "@/lib/platform-credit";
+
 import { InlineStatus } from "@/components/InlineStatus";
 
 import { DiagnosticsContent } from "./DiagnosticsPanel";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, BookOpen, Bot, Info, Monitor, Settings, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Bot, Info, Monitor, RotateCw, Settings, Sparkles, X } from "lucide-react";
 import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
 import { requestJson } from "@/lib/client-http";
 import type { DesktopAiConfiguration } from "@/lib/desktop-client";
@@ -101,13 +103,14 @@ export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = 
           {desktop?.mode === "local" && <><p className="settings-path">{desktop.root}</p><div className="settings-action-list"><button type="button" className="button secondary" onClick={() => void desktopAction("folder")}>打开保存文件夹</button><button type="button" className="button secondary" onClick={() => void desktopAction("backup")}>创建完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("restore")}>恢复完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("history")}>日志历史版本设置</button></div></>}
           {desktop && <button type="button" className="button secondary settings-inline-action" onClick={() => void desktopAction("connection")}>更换工作台</button>}{actionError && <p role="alert">{actionError}</p>}
         </section>
-        <section className="settings-ai" hidden={currentPage !== "ai"}><h3 id="settings-ai-title">AI 服务</h3><p className="settings-intro">{platform.hosted ? "在各项 AI 功能中选择模型，使用时扣减账号额度。" : desktop?.mode === "local" ? "用于整理学习材料和回顾记录。" : "连接这个工作台的设备共用 AI 服务配置。"}</p>
-          {platform.hosted ? <>
-            <dl className="settings-summary"><div><dt>可用模型</dt><dd>{platform.loading ? "正在读取" : platform.models.map(model => model.name).join("、") || "待分配"}</dd></div>
-              <div><dt>本月可用额度</dt><dd>{platform.remaining === null ? "待读取" : new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(platform.remaining / 1e6)}</dd></div></dl>
+        <section className="settings-ai" hidden={currentPage !== "ai"}><h3 id="settings-ai-title">AI 服务</h3>{!platform.hosted && <p className="settings-intro">{desktop?.mode === "local" ? "用于整理学习材料和回顾记录。" : "连接这个工作台的设备共用 AI 服务配置。"}</p>}
+          {platform.hosted ? <div className="settings-account-ai">
+            <div className="settings-account-credit"><div><span>本月可用额度</span><button className="button icon-only" type="button" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={platform.loading} onClick={() => void platform.refresh()}><RotateCw size={16} /></button></div>
+              <p>{platform.remaining === null ? "—" : formatPlatformCredit(platform.remaining)}</p>
+              <small>额度由维护者分配，用于问答与材料整理</small></div>
+            <div className="settings-account-models"><h4>可用模型</h4><ul>{platform.models.length ? platform.models.map(model => <li key={model.id}><Sparkles size={20} /><span>{model.name}</span></li>) : <li className="settings-account-empty">{platform.loading ? "正在读取模型" : platform.remaining === null ? "模型列表待读取" : "暂未分配模型"}</li>}</ul><small>在使用各项 AI 功能时选择模型</small></div>
             <InlineStatus show={Boolean(platform.issue)}><p className="status-line warning" role="status">{platform.issue}</p></InlineStatus>
-            <button className="button secondary settings-inline-action" type="button" disabled={platform.loading} onClick={() => void platform.refresh()}>{platform.issue && !platform.loading ? "重试" : "刷新模型与额度"}</button>
-          </> : localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
+          </div> : localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
           {content.kind === "loading" && <WorkspaceState kind="loading" layout="compact" title="正在读取设置" />}
           {content.kind === "error" && <WorkspaceState kind="error" layout="compact" title="无法读取设置" description="请检查连接后重试。" actions={<button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试</button>} />}
           {content.kind === "unavailable" && <><WorkspaceState kind="error" layout="compact" title="模型设置暂不可用" description="请联系工作台维护者检查配置。" /><AiMaintenanceHelp /></>}

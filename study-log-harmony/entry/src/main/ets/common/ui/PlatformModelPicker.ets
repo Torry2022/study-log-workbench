@@ -2,6 +2,7 @@ import { PlatformAiController, PlatformModel } from '../network/PlatformAiContro
 import { ToolbarAction } from './ToolbarAction';
 import { workspaceSansFamily } from './Typography';
 import { WorkspaceBreakpoint } from '../AppConfig';
+import { formatPlatformCredit } from './PlatformCredit';
 
 @Component
 export struct PlatformModelPicker {
@@ -28,7 +29,7 @@ export struct PlatformModelPicker {
             available: !this.busy && !this.model.loading, controlHeight: 36, onAction: () => this.model.load() })
         }.width('100%')
         if (this.model.remaining >= 0) {
-          Text(`本月可用 ¥${(this.model.remaining / 1000000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`)
+          Text('本月可用额度：' + formatPlatformCredit(this.model.remaining))
             .fontSize(12).fontColor($r('app.color.muted')).width('100%')
         }
         if (this.model.issue()) Text(this.model.issue()).fontSize(12).fontColor($r('app.color.muted')).width('100%')

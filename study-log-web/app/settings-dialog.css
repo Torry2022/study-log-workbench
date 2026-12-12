@@ -23,6 +23,18 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-summary dt { color: var(--muted); }
 .settings-summary dd { min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .settings-maintenance { margin-top: 20px; }
+.settings-account-ai { display: grid; gap: 20px; margin-top: 20px; }
+.settings-account-credit { padding: 20px; background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: var(--radius-lg); }
+.settings-account-credit > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; }
+.settings-account-credit > div button { width: 36px; height: 36px; min-height: 36px; }
+.settings-account-credit > p { margin: 8px 0; color: var(--ink); font: 400 36px/1.2 var(--font-display); letter-spacing: -.02em; }
+.settings-account-ai small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.settings-account-models > h4 { margin: 0 0 10px; color: var(--muted); font: 400 13px/1.4 var(--font-ui); }
+.settings-account-models > ul { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-soft); overflow: hidden; }
+.settings-account-models li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 16px; color: var(--ink); font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.settings-account-models li + li { border-top: 1px solid var(--hairline); }
+.settings-account-models li svg { flex-shrink: 0; color: var(--primary-active); }
+.settings-account-models li.settings-account-empty { color: var(--muted); font-size: 14px; font-weight: 400; }
 .settings-help { margin-top: 16px; color: var(--body); font-size: 13px; line-height: 1.6; }
 .settings-help summary { cursor: pointer; }
 .settings-help p { margin: 8px 0; color: var(--muted); }

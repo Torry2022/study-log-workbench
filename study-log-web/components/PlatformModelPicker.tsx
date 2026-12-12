@@ -1,5 +1,7 @@
 "use client";
 
+import { formatPlatformCredit } from "@/lib/platform-credit";
+
 import { InlineStatus } from "@/components/InlineStatus";
 import { useId } from "react";
 import { RotateCw } from "lucide-react";
@@ -14,7 +16,7 @@ export function PlatformModelPicker({ model, disabled = false }: { model: Platfo
       onChange={event => model.select(event.target.value)}>
       {model.models.length ? model.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>) : <option value="">{model.loading ? "正在读取" : "暂无可用模型"}</option>}
     </select><button type="button" className="mini-button" disabled={disabled || model.loading} aria-label="刷新模型与额度" onClick={() => void model.refresh()}><RotateCw size={15} /></button></div>
-    {model.remaining !== null && <small>本月可用 {new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(model.remaining / 1e6)}</small>}
+    {model.remaining !== null && <small>本月可用额度：{formatPlatformCredit(model.remaining)}</small>}
     <InlineStatus show={Boolean(model.issue)}><p className="status-line warning" role="status">{model.issue}</p></InlineStatus>
   </div>;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatPlatformCredit } from "@/lib/platform-credit";
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, FileText, MessageSquareText, Search, X } from "lucide-react";
@@ -43,7 +45,7 @@ export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose
           {step === 0 && <WelcomeJournalPreview />}
           {step === 1 && <div className="getting-started-editor" aria-label="源码与预览示例"><div><span>源码</span><pre>{"### 今天学到的内容\n\n用自己的话记下理解，\n留下尝试过的方法和结果。"}</pre></div><div><span>预览</span><h4>今天学到的内容</h4><p>用自己的话记下理解，留下尝试过的方法和结果。</p></div></div>}
           {step === 2 && <><div className="getting-started-search"><Search size={18} /><span>查找某个概念、一次实践或一段经历</span></div><div className="getting-started-model" aria-live="polite"><MessageSquareText size={22} /><div>
-            {error ? <><strong>模型信息暂时无法读取</strong><p>你可以先记录和搜索，稍后再检查问答。</p><button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试读取</button></> : !access ? <strong>正在读取可用模型与额度…</strong> : !access.models.length ? <><strong>问答模型待分配</strong><p>维护者分配模型和额度后，就能向自己的记录提问。现在可以开始记录和搜索。</p></> : <><strong>{access.models.map(model => model.name).join("、")}</strong><p>本月可用额度 {(access.remainingMicroCny / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 元</p>{canAsk ? <button className="button secondary" type="button" onClick={() => requestExit(onQuestion)}>进入问答<ChevronRight size={16} /></button> : <p>可以先记录，获得额度后再提问。</p>}</>}
+            {error ? <><strong>模型信息暂时无法读取</strong><p>你可以先记录和搜索，稍后再检查问答。</p><button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试读取</button></> : !access ? <strong>正在读取可用模型与额度…</strong> : !access.models.length ? <><strong>问答模型待分配</strong><p>维护者分配模型和额度后，就能向自己的记录提问。现在可以开始记录和搜索。</p></> : <><strong>{access.models.map(model => model.name).join("、")}</strong><p>本月可用额度：{formatPlatformCredit(access.remainingMicroCny)}</p>{canAsk ? <button className="button secondary" type="button" onClick={() => requestExit(onQuestion)}>进入问答<ChevronRight size={16} /></button> : <p>可以先记录，获得额度后再提问。</p>}</>}
           </div></div></>}
         </div>
       </div>

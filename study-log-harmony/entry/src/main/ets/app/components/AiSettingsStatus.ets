@@ -4,9 +4,13 @@ import { iconTint } from '../../common/ui/IconTint';
 import { expandSection } from '../../common/ui/WorkspaceMotion';
 import { PlatformAiController, PlatformModel } from '../../common/network/PlatformAiController';
 import { apiClient } from '../../common/network/ApiClient';
+import { WorkspaceBreakpoint } from '../../common/AppConfig';
+import { workspaceLatinSerifFamily } from '../../common/ui/Typography';
+import { formatPlatformCredit } from '../../common/ui/PlatformCredit';
 
 @Component
 export struct AiSettingsStatus {
+  @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
   @State private platform: PlatformAiController = new PlatformAiController(apiClient);
   @ObjectLink data: AiSettingsController;
   @Link detailsOpen: boolean;
@@ -39,16 +43,47 @@ export struct AiSettingsStatus {
   build() {
     Column({ space: 16 }) {
       if (this.platform.hosted) {
-        Column() {
-          this.field('可用模型', this.platform.loading ? '正在读取' :
-            this.platform.models.map((model: PlatformModel) => model.name).join('、') || '待分配')
-          Divider().color($r('app.color.hairline'))
-          this.field('本月可用额度', this.platform.remaining < 0 ? '待读取' :
-            `¥${(this.platform.remaining / 1000000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`)
-        }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
-          .border({ width: 1, color: $r('app.color.hairline') }).id('settings_platform_summary')
-        Text('在各项 AI 功能中选择模型，使用时扣减账号额度。')
-          .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).width('100%')
+        Column({ space: 8 }) {
+          Row({ space: 12 }) {
+            Text('本月可用额度').fontSize(13).fontColor($r('app.color.muted')).layoutWeight(1)
+            ToolbarAction({ label: '刷新模型与额度', icon: $r('app.media.refresh_cw'), showLabel: false,
+              controlHeight: 36, iconWidth: 36, available: !this.platform.loading,
+              onAction: () => this.platform.load() }).id('settings_platform_reload')
+          }.width('100%')
+          Text(this.platform.remaining < 0 ? '—' : formatPlatformCredit(this.platform.remaining))
+            .fontFamily(workspaceLatinSerifFamily(this.breakpoint)).fontSize(36).fontWeight(FontWeight.Regular)
+            .fontColor($r('app.color.ink')).width('100%').id('settings_platform_credit')
+          Text('额度由维护者分配，用于问答与材料整理').fontSize(12).lineHeight(18)
+            .fontColor($r('app.color.muted')).width('100%')
+        }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
+          .backgroundColor($r('app.color.surface_soft')).borderRadius(12)
+          .border({ width: 1, color: $r('app.color.hairline') })
+        Column({ space: 10 }) {
+          Text('可用模型').fontSize(13).fontColor($r('app.color.muted')).width('100%')
+          Column() {
+            if (this.platform.loading && this.platform.models.length === 0) {
+              Row({ space: 10 }) {
+                LoadingProgress().width(18).height(18).color($r('app.color.primary'))
+                Text('正在读取模型').fontSize(14).fontColor($r('app.color.muted'))
+              }.width('100%').padding(16)
+            } else if (this.platform.models.length > 0) {
+              ForEach(this.platform.models, (model: PlatformModel, index: number) => {
+                if (index > 0) Divider().color($r('app.color.hairline'))
+                Row({ space: 12 }) {
+                  Image($r('app.media.sparkles')).width(20).height(20).colorFilter(iconTint($r('app.color.primary_active')))
+                  Text(model.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+                    .layoutWeight(1).wordBreak(WordBreak.BREAK_ALL)
+                }.width('100%').constraintSize({ minHeight: 60 }).padding(16)
+              }, (model: PlatformModel) => model.id + ':' + model.name)
+            } else {
+              Text(this.platform.error ? '模型列表待读取' : '暂未分配模型').fontSize(14)
+                .fontColor($r('app.color.muted')).width('100%').padding(16)
+            }
+          }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
+            .border({ width: 1, color: $r('app.color.hairline') }).id('settings_platform_summary')
+          Text('在使用各项 AI 功能时选择模型').fontSize(12).lineHeight(18)
+            .fontColor($r('app.color.muted')).width('100%').padding({ left: 4 })
+        }.width('100%').alignItems(HorizontalAlign.Start)
         if (this.platform.issue()) Text(this.platform.issue()).fontSize(13).lineHeight(20)
           .fontColor($r('app.color.muted')).width('100%')
       } else if (this.data.loading) {
@@ -124,10 +159,7 @@ export struct AiSettingsStatus {
           '暂时无法读取模型配置，请联系工作台部署者检查。')
           .fontSize(14).lineHeight(22).fontColor($r('app.color.muted')).width('100%')
       }
-      if (this.platform.hosted) {
-        ToolbarAction({ label: this.platform.error ? '重试' : '刷新模型与额度', showIcon: false, segmented: true,
-          available: !this.platform.loading, onAction: () => this.platform.load() }).id('settings_platform_reload')
-      } else if (!this.data.loading) {
+      if (!this.platform.hosted && !this.data.loading) {
         ToolbarAction({ label: this.data.error ? '重试' : '重新读取', showIcon: false, segmented: true,
           onAction: () => this.data.load(true) }).id('settings_ai_reload')
       }

@@ -20,6 +20,7 @@ import { QaHistoryPresentation } from './QaHistory';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { appFeedback } from '../../common/ui/AppFeedback';
 import { workspaceSansFamily } from '../../common/ui/Typography';
+import { formatPlatformCredit } from '../../common/ui/PlatformCredit';
 
 interface QaRenderMessage {
   id: string;
@@ -660,7 +661,7 @@ export struct QaPage {
                       .enabled(!this.data.platformLoading && !this.data.sending && this.data.platformModels.length > 0)
                       .onSelect((index: number) => { this.data.platformModelId = this.data.platformModels[index]?.id || ''; })
                       .id('qa_platform_model')
-                    Text(`本月剩余 ${(this.data.platformRemaining / 1000000).toFixed(2)} 元`)
+                    Text('本月可用额度：' + formatPlatformCredit(this.data.platformRemaining))
                       .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
                     ToolbarAction({ label: '刷新', showIcon: false, controlHeight: 32, available: !this.data.platformLoading,
                       onAction: () => { void this.data.loadPlatformModels(); } })

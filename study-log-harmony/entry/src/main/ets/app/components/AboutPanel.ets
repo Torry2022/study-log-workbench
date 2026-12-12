@@ -100,7 +100,7 @@ export struct AboutPanel {
         } else {
           Column({ space: 8 }) {
             Text('学习日志工作台').fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-            Text('公开自部署版 · 个人学习与知识管理工作台').fontSize(14).fontColor($r('app.color.muted'))
+            Text('个人学习与知识管理工作台').fontSize(14).fontColor($r('app.color.muted'))
             Text(this.version).fontSize(13).fontColor($r('app.color.body'))
               .copyOption(CopyOptions.LocalDevice).margin({ top: 8 }).id('about_version')
             Row() {

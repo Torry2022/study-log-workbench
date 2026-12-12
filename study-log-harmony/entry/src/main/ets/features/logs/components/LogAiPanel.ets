@@ -193,9 +193,8 @@ export struct LogAiPanel {
               .id('log_ai_output')
           } else {
             Column({ space: 8 }) {
-              Text('AI 文本增强').fontSize(11).fontColor($r('app.color.primary'))
               Text('为当前日志标注重点').fontSize(18).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-              Text('挑出值得回顾的概念、结论和必要条件，以加粗标记重点，保留原文。')
+              Text('为日志中的关键概念和结论添加加粗标记')
                 .fontSize(13).lineHeight(21).fontColor($r('app.color.muted'))
             }.width('100%').padding(14).alignItems(HorizontalAlign.Start)
               .backgroundColor($r('app.color.surface_soft')).borderRadius(8)
@@ -205,7 +204,7 @@ export struct LogAiPanel {
             if (!this.highlightConfigured) {
               ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
             }
-            Text('标注结果会先进入差异查看，确认后只替换当前编辑草稿，不会自动保存到 Markdown 文件。')
+            Text('核对标注差异后应用到编辑草稿，点击保存写入日志')
               .width('100%').fontSize(12).lineHeight(19).fontColor($r('app.color.muted'))
           }
           if (this.message && this.mode !== 'generate') {

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import { formatPlatformCredit } from '../lib/platform-credit.ts';
 import { ragTimeSeparators } from '../lib/rag-message-time.ts';
 
 const require = createRequire(import.meta.url), module = { exports: {} };
@@ -22,6 +23,7 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
     if (name.endsWith('/rag-answer')) return { stripRagCitationLabels: value => value };
     if (name.endsWith('/use-smooth-rag-answer')) return { useSmoothRagAnswer: message => ({ content: message?.content || '', pending: false }) };
     if (name.endsWith('/rag-reading-anchor')) return {};
+    if (name.endsWith('/platform-credit')) return { formatPlatformCredit };
     if (name.endsWith('/rag-message-time')) return { ragTimeSeparators };
     throw Error(name);
   }
@@ -61,7 +63,9 @@ findFeedback(ast); assert.ok(expression);
 const feedbackModule = { exports: {} };
 runInNewContext(ts.transpileModule(`export const Feedback = ({rag,active}) => (${expression});`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
-}).outputText, { module: feedbackModule, exports: feedbackModule.exports, require, CircleAlert: require('lucide-react').CircleAlert });
+}).outputText, { module: feedbackModule, exports: feedbackModule.exports, require,
+  InlineStatus: ({ show, children }) => show ? children : null,
+  CircleAlert: require('lucide-react').CircleAlert });
 
 test('actual workspace error feedback offers one retry for edits and none for orphan drafts', () => {
   let retries = 0;
@@ -72,7 +76,9 @@ test('actual workspace error feedback offers one retry for edits and none for or
   assert.ok(!html.includes('重新读取并核对') && !html.includes('>关闭</button>'));
   const elements = [];
   function walk(element) { if (!React.isValidElement(element)) return; elements.push(element); React.Children.forEach(element.props.children, walk); }
-  walk(tree); elements.find(element => element.type === 'button').props.onClick(); assert.equal(retries, 1);
+  walk(tree);
+  elements.find(element => element.type === 'button' && element.props.children === '重试').props.onClick();
+  assert.equal(retries, 1);
   assert.equal(renderToStaticMarkup(feedbackModule.exports.Feedback({ ...props, rag: { ...props.rag, questionEdit: { orphaned: true } } })), '');
   assert.ok(renderToStaticMarkup(feedbackModule.exports.Feedback({ ...props, rag: { ...props.rag, questionEdit: null } })).includes('>关闭</button>'));
 });

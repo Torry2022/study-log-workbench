@@ -64,15 +64,21 @@ export async function checkInvitation(request: NextRequest, token: string) {
   return new NextResponse(null, { status: result.ok ? 204 : result.status === 410 ? 410 : 503 });
 }
 
+function loginFailure(status: number, joining = false) {
+  let error = joining ? "创建账号失败，请检查填写内容后重试" : "请检查账号和密码";
+  if (status === 410) error = "邀请已失效";
+  if (status === 409) error = "这个账号已被使用，请换一个账号";
+  if (status === 429) error = "操作过于频繁，请稍后重试";
+  if (status >= 500) error = joining ? "未能确认注册结果，请先尝试登录" : "登录服务暂时不可用，请稍后重试";
+  return NextResponse.json({ error }, { status });
+}
+
 export async function workspaceLogin(request: NextRequest, body: Record<string, unknown>) {
   const credentials = { username: body.username, password: body.password };
   const result = body.token
     ? await identityRequest(request, "join", { ...credentials, token: body.token })
     : await identityRequest(request, "login", credentials);
-  if (!result.ok) {
-    const error = result.status === 410 ? "邀请已失效" : result.status === 409 ? "这个账号已被使用，请换一个账号" : body.token ? "创建账号失败，请检查填写内容后重试" : "请检查账号和密码";
-    return NextResponse.json({ error }, { status: result.status });
-  }
+  if (!result.ok) return loginFailure(result.status, Boolean(body.token));
   const id = result.headers.getSetCookie().map(value => /^JSESSIONID=([\w.-]+);/i.exec(value)?.[1]).find(Boolean);
   if (!id) throw new Error("Missing workspace session");
   const response = NextResponse.json({ ok: true });
@@ -83,7 +89,7 @@ export async function workspaceLogin(request: NextRequest, body: Record<string, 
 
 export async function workspaceAppLogin(request: NextRequest, body: Record<string, unknown>) {
   const result = await identityRequest(request, "app-login", { username: body.username, password: body.password });
-  if (!result.ok) return NextResponse.json({ error: "请检查账号和密码" }, { status: result.status });
+  if (!result.ok) return loginFailure(result.status);
   const value = await result.json();
   const expires = Date.parse(value.expiresAt);
   if (typeof value.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value.token) ||

@@ -298,6 +298,14 @@
   line-height: 1.45;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .login-error { animation: login-error-enter 160ms ease-out; }
+}
+
+@keyframes login-error-enter {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+
 .login-error svg {
   flex: 0 0 auto;
 }
@@ -509,11 +517,10 @@ select:focus {
 
 /* Invitation registration uses the login page's identity and form regions. */
 .invitation-welcome h1 { font-size: clamp(34px, 4.2vw, 64px); font-weight: 400; line-height: 1.15; letter-spacing: -.03em; }
-.invitation-welcome > p { margin: 20px 0 28px; max-width: 32em; color: var(--body); line-height: 1.8; font-size: 16px; }
-.invitation-welcome > .button { margin-top: 24px; }
+.invitation-form > p { margin: 0 0 28px; color: var(--body); line-height: 1.8; font-size: 15px; }
 .invitation-form h2 { margin: 0 0 28px; color: var(--ink); font: 500 30px/1.25 var(--font-display); letter-spacing: -.03em; }
 .invitation-screen .login-field + .login-field { margin-top: 24px; }
-.invitation-screen .login-message-slot { min-height: 24px; margin: 8px 0; }
+.invitation-screen .login-message-slot { min-height: 24px; padding-top: 2px; margin: 8px 0; }
 .invitation-service { margin-bottom: 24px; }
 .invitation-service p { margin: 0 0 4px; font-size: 13px; line-height: 1.7; color: var(--muted); }
 .invitation-screen .invitation-service .login-link { margin: 0; width: auto; min-height: 28px; text-align: left; }
@@ -523,7 +530,7 @@ select:focus {
   .invitation-screen .login-identity { padding-top: max(24px,env(safe-area-inset-top)); }
   .invitation-screen .login-access { padding-bottom: max(18px,env(safe-area-inset-bottom)); }
   .invitation-welcome h1 { font-size: 38px; line-height: calc(39 / 38); letter-spacing: 0; }
-  .invitation-welcome > p { font-size: 14px; margin: 14px 0 20px; }
+  .invitation-form > p { font-size: 14px; margin-bottom: 20px; }
   .invitation-form h2 { font-family: var(--font-ui); font-size: 18px; font-weight: 500; margin-bottom: 20px; letter-spacing: 0; }
   .invitation-screen .login-field input { font-size: 16px; }
   .invitation-service { margin-bottom: 20px; }

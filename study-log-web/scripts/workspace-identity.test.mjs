@@ -55,6 +55,20 @@ test('onboarding completion uses the current account session and preserves authe
   assert.equal((await identity(async () => new Response(null, { status: 500 })).completeWorkspaceOnboarding(request)).status, 503);
 });
 
+test('login failures distinguish unavailable services and rate limits from invalid credentials', async () => {
+  for (const [status, message] of [[503, /服务/], [429, /频繁/], [401, /检查账号和密码/]]) {
+    const api = identity(async () => new Response(null, { status }));
+    for (const login of [api.workspaceLogin, api.workspaceAppLogin]) {
+      const response = await login(request, {});
+      assert.equal(response.status, status);
+      assert.match((await response.json()).error, message);
+    }
+  }
+  const api = identity(async () => new Response(null, { status: 503 }));
+  const response = await api.workspaceLogin(request, { token: 'synthetic-invite' });
+  assert.match((await response.json()).error, /登录/);
+});
+
 test('app authorization takes precedence over stale browser cookies and malformed tokens remain unauthorized', async () => {
   const token = 'a'.repeat(43);
   const cookies = new Map([...request.cookies, ['study_log_workspace_app_session', {value: token}]]);

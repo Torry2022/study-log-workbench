@@ -72,6 +72,9 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
     if (busy || !password || invitation !== "ready") return;
+    if (token && !password.trim()) return setStatus("密码不能全是空格");
+    if (token && new TextEncoder().encode(password).length > 72) return setStatus("密码超过 72 字节，请缩短后重试");
+    const interrupted = token ? "未能确认注册结果，请先尝试登录" : "登录服务暂时不可用，请稍后重试";
     setBusy(true); setStatus("");
     try {
       const response = await diagnosticFetch(withBasePath("/api/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(accounts ? { username, password, token } : { password }) });
@@ -81,17 +84,20 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
         return;
       }
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || (token ? "创建账号失败，请重试" : "登录失败，请重试"));
+      if (!response.ok || !result?.ok) {
+        if (response.status === 429) return setStatus("操作过于频繁，请稍后重试");
+        return setStatus(typeof result?.error === "string" && result.error ? result.error : interrupted);
+      }
       if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
       setPassword(""); onAuthenticated();
-    } catch (error) { setStatus(error instanceof Error && !(error instanceof TypeError) ? error.message : "连接失败，请重试"); }
+    } catch { setStatus(token ? interrupted : "连接失败，请重试"); }
     finally { setBusy(false); }
   }
   const form = (
     <form onSubmit={handleLogin}>
       {accounts && <div className="login-field">
         <label htmlFor="username">账号</label>
-        <input id="username" autoFocus={!token} required maxLength={token ? 64 : undefined} autoComplete="username" value={username} onChange={event => { setUsername(event.target.value); setStatus(""); }} />
+        <input id="username" autoFocus={!token} readOnly={busy} required maxLength={token ? 64 : undefined} autoComplete="username" value={username} onChange={event => { setUsername(event.target.value); setStatus(""); }} />
       </div>}
       <div className="login-field">
         <label htmlFor="password">{token ? "设置密码（至少 12 个字符）" : accounts ? "密码" : "访问密码"}</label>
@@ -100,6 +106,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
           id="password"
           type={visible ? "text" : "password"}
           value={password}
+          readOnly={busy}
           onChange={(event) => {
             setPassword(event.target.value);
             if (status) setStatus("");
@@ -134,7 +141,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
 
   if (token !== null) {
     const ready = invitation === "ready";
-    const title = ready ? "欢迎使用学习日志工作台"
+    const title = ready ? "创建你的账号"
       : invitation === "expired" ? "邀请已失效" : invitation === "error" ? "暂时无法验证邀请" : "正在验证邀请";
     return (
       <main className="login-screen invitation-screen" aria-labelledby="invitation-title">
@@ -145,22 +152,25 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
             <span>学习日志</span>
           </div>
           <div className="login-statement invitation-welcome">
-            <h1 id="invitation-title" aria-label={title} aria-live="polite">{ready ? <>欢迎使用<br />学习日志工作台</> : title}</h1>
-            {ready && <div className="login-statement-copy">
+            <h1 id="invitation-title" aria-label="欢迎使用学习日志工作台">欢迎使用<br />学习日志工作台</h1>
+            <div className="login-statement-copy">
               <p>记录每天的技术学习<br />让日志易于检索、关联与回顾</p>
-            </div>}
-            {invitation === "expired" && <p>请联系邀请人获取新的邀请链接</p>}
-            {invitation === "error" && <button type="button" className="button primary" onClick={() => setInvitation("checking")}>重新验证</button>}
+            </div>
           </div>
         </section>
-        <section className="login-access" aria-labelledby={ready ? "invitation-form-title" : undefined}>
+        <section className="login-access" aria-labelledby="invitation-form-title">
           <div className="login-access-inner invitation-form">
+            <h2 id="invitation-form-title" aria-live="polite">{title}</h2>
             {ready && <>
-              <h2 id="invitation-form-title">创建你的账号</h2>
               {form}
+              <button type="button" disabled={busy} className="button secondary invitation-defer" onClick={returnToLogin}>暂不加入</button>
             </>}
-            {ready && <button type="button" disabled={busy} className="button secondary invitation-defer" onClick={returnToLogin}>暂不加入</button>}
-            <button type="button" disabled={busy} className="login-link invitation-sign-in" onClick={returnToLogin}>{ready ? "已有账号，返回登录" : "返回登录"}</button>
+            {invitation === "expired" && <p>已有账号可直接登录。如需新链接，请联系邀请人。</p>}
+            {invitation === "error" && <>
+              <p>请检查网络连接后重试，或稍后重新打开邀请链接。</p>
+              <button type="button" className="button primary login-submit" onClick={() => setInvitation("checking")}>重新验证</button>
+            </>}
+            <button type="button" disabled={busy} className={invitation === "expired" ? "button primary login-submit" : "login-link invitation-sign-in"} onClick={returnToLogin}>{ready ? "已有账号，返回登录" : "返回登录"}</button>
           </div>
         </section>
         {serviceOpen && <ServiceInformationDialog onClose={() => setServiceOpen(false)} />}

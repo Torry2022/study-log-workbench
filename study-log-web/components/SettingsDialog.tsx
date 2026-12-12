@@ -122,7 +122,7 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
             </dl>
             <div className="settings-exports">
               <h4>导出到本机</h4>
-              <p>导出已保存的 Markdown 文件和引用的附件，不包含本机草稿。</p>
+              <p>导出已保存的 Markdown 文件和引用的附件，不含本机草稿、问答和历史版本。</p>
               <div className="settings-action-list">
                 <button type="button" className="button secondary" disabled={exporting.busy} onClick={() => void exporting.run("all")}>导出全部日志</button>
                 <button type="button" className="button secondary" disabled={exporting.busy} onClick={() => void exporting.run("notes")}>导出全部随记</button>

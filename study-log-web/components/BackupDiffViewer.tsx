@@ -26,7 +26,7 @@ function DiffContent({ side, tone }: { side: DiffSide | null; tone: "current" | 
 }
 
 export function BackupDiffViewer({ currentContent, historicalContent, historicalLabel }: BackupDiffViewerProps) {
-  const [side, setSide] = useState(0);
+  const [side, setSide] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
   const positions = useRef([0, 0]);
   function switchSide(next: number) {

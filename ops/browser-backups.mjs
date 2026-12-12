@@ -42,6 +42,9 @@ try {
 
   console.log("Backups: prepared synthetic versions");
   // Exercise initial and subsequent page failures without manufacturing filesystem archives.
+  backup.write[0].createdAt = "2026-12-31T16:00:01.982Z";
+  backup.write[1].createdAt = "2026-12-31T16:00:01.011Z";
+  backup.write[2].createdAt = "2026-12-31T15:59:59.111Z";
   let initialFailures = true, pageFailures = true;
   await page.route("**/api/backups?**", route => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
@@ -53,6 +56,9 @@ try {
   await expect(dialog).toContainText("合成后续分页失败"); await expect(rows).toHaveCount(1); pageFailures = false; await dialog.getByRole("button", { name: "重试", exact: true }).click();
   await expect(rows).toHaveCount(backup.write.length); await page.unroute("**/api/backups?**");
 
+  await expect(rows.nth(0)).toContainText("2027-01-01 00:00:01（第 1 份）");
+  await expect(rows.nth(1)).toContainText("2027-01-01 00:00:01（第 2 份）");
+  await expect(rows.nth(2)).toContainText("2026-12-31 23:59:59");
   console.log("Backups: paginated list retry passed");
   let previewFailures = 1;
   await page.route("**/api/backups/preview?**", route => previewFailures-- > 0 ? route.fulfill({ status: 500, json: { error: "合成预览失败" } }) : route.continue());
@@ -105,12 +111,13 @@ try {
   console.log("Backups: delete and restore passed");
   // Mobile compares one side at a time and remembers each side's scroll offset.
   await page.setViewportSize({ width: 390, height: 844 }); await open(); await select(); await expect(dialog.locator(".backup-version-panel")).not.toBeVisible();
+  await expect(dialog.getByRole("button", { name: "历史内容", exact: true })).toHaveAttribute("aria-pressed", "true");
   const scroll = dialog.locator(".backup-diff-scroll");
   await scroll.evaluate(element => { element.scrollTop = 95; });
-  await dialog.getByRole("button", { name: "历史内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(0);
+  await dialog.getByRole("button", { name: "当前内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(0);
   await scroll.evaluate(element => { element.scrollTop = 175; });
-  await dialog.getByRole("button", { name: "当前内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(95);
-  await dialog.getByRole("button", { name: "历史内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(175);
+  await dialog.getByRole("button", { name: "历史内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(95);
+  await dialog.getByRole("button", { name: "当前内容", exact: true }).click(); await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(175);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await fs.mkdir(path.resolve("artifacts/backups"), { recursive: true }); await page.screenshot({ path: path.resolve("artifacts/backups/mobile.png") });
 

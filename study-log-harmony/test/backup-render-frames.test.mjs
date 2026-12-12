@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/components/BackupPanel.ets', import.meta.url), 'utf8');
-const methods = ['aboutToAppear', 'aboutToDisappear', 'renderPreview', 'selectVersion', 'requestBack'].map(name => {
+const methods = ['aboutToAppear', 'aboutToDisappear', 'renderPreview', 'time', 'versionTime', 'selectVersion', 'requestBack'].map(name => {
   const match = new RegExp(`^  (?:private )?(?:async )?${name}\\(`, 'm').exec(source);
   assert.ok(match);
   const end = source.slice(match.index + 1).search(/^  (?:private |aboutTo|@Builder|build\()/m);
@@ -19,7 +19,7 @@ function subject() {
   Object.assign(panel, { lifecycle: 0, listRevision: 0, previewRevision: 1, frameBridge: {},
     webPageReady: true, webContentReady: false, previewLoading: false, previewError: '', conflict: false,
     selected: { id: 'one', createdAt: '2026-09-30' }, preview: { id: 'one', currentContent: 'current', historicalContent: 'history' },
-    loadVersions() {}, onBusyChange() {}, onRegisterBack(back) { panel.systemBack = back; }, darkTheme: () => true, time: () => '09-30', busy: () => false });
+    loadVersions() {}, onBusyChange() {}, onRegisterBack(back) { panel.systemBack = back; }, darkTheme: () => true, versions: [], busy: () => false });
   panel.controller = { async runJavaScript(script) {
     runInNewContext(script, { document: { documentElement: { dataset: {}, classList: { toggle() {} } } }, window: { renderBackup: (...args) => renders.push(args),
       backupFrames: { rendered: revision => panel.frameBridge.onRendered(revision) } },
@@ -63,7 +63,9 @@ test('switching backup versions keeps the previous preview covered until the nex
     currentContent: 'current', historicalContent: 'next'
   } }; } };
   panel.date = '2026-02-05';
+  panel.comparisonSide = 'current';
   await panel.selectVersion({ id: 'two', createdAt: '2026-10-01' });
+  assert.equal(panel.comparisonSide, 'historical');
   assert.equal(renders.at(-1)[1], 'next');
   assert.equal(panel.previewLoading, false);
   assert.equal(panel.webContentReady, false);
@@ -80,4 +82,19 @@ test('the registered system Back clears a narrow preview before pending paint ca
   frames.shift()(); frames.shift()();
   assert.equal(panel.selected, undefined); assert.equal(panel.preview, undefined);
   assert.equal(panel.webContentReady, false);
+});
+
+test('backup labels preserve Shanghai dates and distinguish writes in the same second', () => {
+  const { panel } = subject();
+  const versions = [
+    { kind: 'write', id: 'a', createdAt: '2026-12-31T16:00:01.982Z' },
+    { kind: 'write', id: 'b', createdAt: '2026-12-31T16:00:01.014Z' },
+    { kind: 'write', id: 'c', createdAt: '2026-12-31T15:59:59.982Z' }
+  ];
+  panel.versions = versions;
+  assert.deepEqual(versions.map(item => panel.versionTime(item)), [
+    '2027-01-01 00:00:01（第 1 份）',
+    '2027-01-01 00:00:01（第 2 份）',
+    '2026-12-31 23:59:59'
+  ]);
 });

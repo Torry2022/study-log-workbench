@@ -114,10 +114,18 @@ export struct BackupPanel {
   }
 
   private time(value: string): string {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    const pad = (number: number): string => number.toString().padStart(2, '0');
-    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const instant = Date.parse(value);
+    if (Number.isNaN(instant)) return value;
+    return new Date(instant + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  }
+
+  private versionTime(version: BackupVersion): string {
+    const time = this.time(version.createdAt);
+    const versions: BackupVersion[] = this.versions;
+    const matches = versions.filter((item: BackupVersion) => item.createdAt.slice(0, 19) === version.createdAt.slice(0, 19));
+    if (matches.length < 2) return time;
+    const index = matches.findIndex((item: BackupVersion) => item.id === version.id);
+    return `${time}（第 ${index + 1} 份）`;
   }
 
   private formatSize(bytes: number): string {
@@ -159,6 +167,7 @@ export struct BackupPanel {
     const lifecycle = this.lifecycle;
     const revision = ++this.previewRevision;
     this.selected = version;
+    this.comparisonSide = 'historical';
     this.webContentReady = false;
     this.previewLoading = true;
     this.previewError = '';
@@ -185,7 +194,7 @@ export struct BackupPanel {
     if (!this.preview || !this.webPageReady) return;
     const preview = this.preview;
     const revision = this.previewRevision;
-    const label = this.selected ? this.time(this.selected.createdAt) : '';
+    const label = this.selected ? this.versionTime(this.selected) : '';
     try {
       await this.controller.runJavaScript(`document.documentElement.dataset.backupSide = ${JSON.stringify(this.comparisonSide)};document.documentElement.classList.toggle('single-column',${this.panelWidth < 760});window.renderBackup(${JSON.stringify(preview.currentContent)},` +
         `${JSON.stringify(preview.historicalContent)},${this.darkTheme()},${JSON.stringify(label)});` +
@@ -307,13 +316,13 @@ export struct BackupPanel {
         ForEach(this.versions, (version: BackupVersion) => {
           Button({ type: ButtonType.Normal }) {
             Row() {
-              Text(this.time(version.createdAt)).fontSize(12).fontColor($r('app.color.body')).layoutWeight(1)
+              Text(this.versionTime(version)).fontSize(12).fontColor($r('app.color.body')).layoutWeight(1)
               Text(this.formatSize(version.sizeBytes)).fontSize(11).fontColor($r('app.color.muted'))
             if (this.panelWidth < 760) {
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([$r('app.color.muted')]).margin({ left: 8 })
             }
             }
-          }.width('100%').height(36).padding({ left: 10, right: 10 }).borderRadius(6)
+          }.width('100%').constraintSize({ minHeight: 40 }).padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(6)
             .backgroundColor(this.selected?.id === version.id ? $r('app.color.surface_card') : Color.Transparent)
             .enabled(!this.busy()).onClick(() => this.selectVersion(version))
         }, (version: BackupVersion) => version.id)

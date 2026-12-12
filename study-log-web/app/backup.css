@@ -103,45 +103,6 @@
   padding: 16px 18px 18px;
 }
 
-.backup-status-panel {
-  flex: 0 0 auto;
-  min-height: 62px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-}
-
-.backup-status-panel > div:nth-child(2) {
-  display: grid;
-  gap: 3px;
-}
-
-.backup-status-panel strong {
-  color: var(--ink);
-  font-size: 14px;
-}
-
-.backup-status-panel span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.backup-status-mark {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--canvas);
-  color: var(--muted);
-}
-
 .backup-dialog-error {
   flex: 0 0 auto;
   padding: 9px 11px;
@@ -170,22 +131,11 @@
   background: var(--surface-soft);
 }
 
-.backup-version-date {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.backup-version-date span,
 .backup-version-group header span {
   color: var(--muted);
   font-size: 11px;
 }
 
-.backup-version-date strong,
 .backup-version-group header strong {
   color: var(--ink);
   font-size: 13px;
@@ -194,7 +144,6 @@
 .backup-version-group {
   display: grid;
   gap: 8px;
-  padding-top: 14px;
 }
 
 .backup-version-group header {
@@ -231,7 +180,7 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
-.backup-version-list button span { font-size: 12px; }
+.backup-version-list button span { font-size: 12px; font-variant-numeric: tabular-nums; }
 .backup-version-list button small { color: var(--muted); font-size: 10px; }
 
 .backup-version-empty {
@@ -271,7 +220,20 @@
 .backup-dialog { container: backup-window / inline-size; }
 
 @container backup-window (max-width: 800px) {
-  .backup-version-toggle { display: flex; width: 100%; margin-block: 10px; }
+  .button.backup-version-toggle {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .backup-version-toggle span:last-child { color: var(--primary-active); font-size: 13px; }
+  .backup-preview-empty.workspace-state-empty { display: none; }
   .backup-dialog-main { display: block; overflow: visible; }
   .backup-version-panel {
     max-height: 240px;
@@ -460,10 +422,6 @@
     overflow-y: auto;
     scrollbar-gutter: stable;
     padding: 12px 14px calc(20px + var(--safe-area-bottom));
-  }
-
-  .backup-status-panel {
-    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .backup-dialog-main {

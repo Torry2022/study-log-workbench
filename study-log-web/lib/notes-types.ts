@@ -16,6 +16,7 @@ export interface StudyNoteFacet { value: string; count: number }
 export interface StudyNotesPayload { notes: StudyNote[]; years: StudyNoteFacet[]; tags: StudyNoteFacet[] }
 export type StoredNote = Omit<StudyNote, "year" | "version" | "displayTitle">;
 export interface StudyNoteInput {
+  clientId?: string;
   title?: string;
   body: string;
   insight?: string;

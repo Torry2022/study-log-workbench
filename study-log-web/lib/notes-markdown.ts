@@ -31,7 +31,9 @@ function editable(value: string, field: string): void {
 function stringList(value: unknown, limit: number, field: string): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || !value.every(item => typeof item === "string")) throw new NoteInputError(`${field}必须是文字数组`);
-  return [...new Set(value.map(item => item.replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, limit);
+  const values = [...new Set(value.map(item => item.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  if (values.length > limit) throw new NoteInputError(`${field}最多可填写 ${limit} 项，请调整后再保存`);
+  return values;
 }
 
 export function normalizeNoteInput(input: StudyNoteInput, existing?: StoredNote): StoredNote {

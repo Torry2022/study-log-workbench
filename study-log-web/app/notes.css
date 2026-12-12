@@ -174,6 +174,10 @@
   margin-left: auto;
 }
 
+.view-notes:has(.notes-composer, .notes-ai-workspace) > .back-to-top-control {
+  display: none;
+}
+
 .notes-composer {
   width: 100%;
   margin: 0;
@@ -385,6 +389,15 @@
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 14px;
+}
+
+.note-entry-header:has(time:only-child) {
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.note-entry-header time:only-child {
+  margin-top: 0;
 }
 
 .note-entry-header h3 {
@@ -686,7 +699,7 @@
   }
 
   .notes-composer {
-    margin: 0 0 14px;
+    margin: 0 0 48px;
     padding: 14px;
   }
 

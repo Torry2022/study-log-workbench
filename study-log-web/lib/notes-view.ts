@@ -2,6 +2,7 @@ import type { StudyNote, StudyNoteFacet } from "./notes-types.ts";
 import { compareNoteUpdates } from "./note-order.ts";
 
 export type NoteDraft = {
+  clientId?: string;
   id: string;
   title: string;
   body: string;
@@ -125,9 +126,9 @@ export function mapNoteInsertion(range: NoteInsertion, before: string, after: st
   return { ...range, from: map(range.from, 1), to: map(range.to, range.from === range.to ? 1 : -1), valid: range.valid && !intersects };
 }
 
-export function mergeSavedNote(submitted: NoteDraft, current: NoteDraft, saved: StudyNote) {
+export function mergeSavedNote(submitted: NoteDraft, current: NoteDraft, saved: StudyNote, keepChanges = false) {
   const persisted = noteToDraft(saved);
-  const changed = draftFingerprint(current) !== draftFingerprint(submitted);
-  return { draft: changed ? { ...current, id: saved.id, baseVersion: saved.version } : persisted,
+  const changed = keepChanges || draftFingerprint(current) !== draftFingerprint(submitted);
+  return { draft: changed ? { ...current, clientId: undefined, id: saved.id, baseVersion: saved.version } : persisted,
     baseline: draftFingerprint(persisted), keepEditor: changed };
 }

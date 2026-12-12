@@ -180,6 +180,7 @@ function mutationIdentity(id: unknown, baseVersion: unknown): asserts id is stri
   }
 }
 export async function createStudyNote(input: StudyNoteInput): Promise<StudyNote> {
+  if (input?.clientId !== undefined) return (await createStudyNotes([{ ...input, clientId: input.clientId }]))[0];
   const root = path.join(getLogRoot(), "随记"), backupRoot = path.join(getBackupRoot(), "notes");
   return withQueue(root, async () => {
     const next = normalizeNoteInput(input);

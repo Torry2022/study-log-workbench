@@ -3,12 +3,7 @@ import { ApiRequestError, AUTH_EXPIRED_EVENT, workspaceRequestSignal } from "./c
 import type { RagCitation } from "./rag-types.ts";
 import { RAG_MAX_SOURCES } from "./rag-types.ts";
 
-export function clientUuid(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+export { clientUuid } from "./client-uuid.ts";
 type RagEvent = { kind: "status"; message: string } | { kind: "sources"; citations: RagCitation[] } |
   { kind: "delta"; text: string } | { kind: "done"; answer: string; citations: RagCitation[]; groundingWarning?: string };
 function sources(value: unknown): RagCitation[] {

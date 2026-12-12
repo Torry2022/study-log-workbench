@@ -3,8 +3,11 @@
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FeedbackMessage } from "@/components/AppFeedback";
 import type { ConfirmationOptions } from "@/components/ConfirmDialog";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
+import { clientUuid } from "@/lib/client-uuid";
+import { deleteSavedNote, saveNote, type NoteWrite } from "@/lib/note-writes";
 import { buildFacets, draftFingerprint, emptyDraft, filterNotes, mergeSavedNote, noteToDraft, parseSources, parseTags, type NoteDraft } from "@/lib/notes-view";
 import type { StudyNote, StudyNotesPayload } from "@/lib/notes-types";
 import { compareNoteUpdates } from "@/lib/note-order";
@@ -15,18 +18,23 @@ import type { LocalDraft } from "@/lib/local-drafts";
 interface Options {
   active: boolean; visible: boolean; scope: string;
   routeNoteId?: string; routeToken?: number;
+  onFeedback: (feedback: FeedbackMessage) => void;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
 }
 export type NotesController = ReturnType<typeof useNotes>;
 
-export function useNotes({ active, visible, scope, routeNoteId = "", routeToken = 0, onConfirm }: Options) {
+export function useNotes({ active, visible, scope, routeNoteId = "", routeToken = 0, onFeedback, onConfirm }: Options) {
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState(false);
+  useEffect(() => {
+    if (!error || conflict) return;
+    onFeedback({ message: error, tone: "error" });
+    setError("");
+  }, [error, conflict, onFeedback]);
   const [saving, setSaving] = useState(false);
   const [editingNewDraft, setEditingNewDraft] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -36,6 +44,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const editor = useRef(false);
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
+  const pendingWrite = useRef<NoteWrite | null>(null);
   const reading = useRef<AbortController | null>(null);
   const writing = useRef<AbortController | null>(null);
   const confirming = useRef(false);
@@ -60,9 +69,11 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   function isBusy() { return Boolean(writing.current) || confirming.current || insertions.isBusy(); }
   function updateDraft(patch: Partial<NoteDraft>) {
     insertions.track(patch);
-    current.current = { ...current.current, ...patch }; setDraft(current.current); setMessage("");
+    current.current = { ...current.current, ...patch }; setDraft(current.current);
   }
   function setEditor(next: NoteDraft, open: boolean, restoredNewNote = false) {
+    pendingWrite.current = null;
+    if (open && !next.id && !next.clientId) next = { ...next, clientId: clientUuid() };
     setEditingNewDraft(restoredNewNote);
     insertions.cancelUpload();
     generation.current++; setRevision(generation.current);
@@ -107,7 +118,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     window.addEventListener("keydown", save); return () => window.removeEventListener("keydown", save);
   });
 
-  async function confirmDiscard(message = "当前随记有未保存修改，是否放弃？") {
+  async function confirmDiscard(message = "当前随记有未保存修改，是否放弃？", discard = true) {
     if (!live.current.active || confirming.current) return false;
     if (writing.current) { setError("请等待当前随记操作完成后再离开。"); return false; }
     if (!editor.current || (draftFingerprint(current.current) === baseline.current && !insertions.isBusy())) return true;
@@ -116,7 +127,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     try {
       const result = await live.current.onConfirm({ title: "放弃未保存修改？", message: insertions.isBusy() ? `${message} 正在上传的图片将取消插入。` : message, confirmLabel: "放弃", tone: "danger" });
       if (!result || !live.current.active || token !== generation.current) return false;
-      capture.discard();
+      if (discard) capture.discard();
       return true;
     } finally { confirming.current = false; }
   }
@@ -131,7 +142,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   }
   async function openNew() {
     if (!(await confirmDiscard())) return false;
-    listScroll.current = window.scrollY; setEditor(emptyDraft(), true); setMessage("");
+    listScroll.current = window.scrollY; setEditor(emptyDraft(), true);
     requestAnimationFrame(() => { if (live.current.active && live.current.visible) { window.scrollTo({ top: 0, behavior: "auto" }); insertions.bodyRef.current?.focus(); } });
     return true;
   }
@@ -147,7 +158,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
       setError("无法读取本机随记草稿");
       return false;
     }
-    listScroll.current = window.scrollY; setEditor(noteToDraft(note), true); setMessage("");
+    listScroll.current = window.scrollY; setEditor(noteToDraft(note), true);
     requestAnimationFrame(() => { if (live.current.active && live.current.visible) window.scrollTo({ top: 0, behavior: "auto" }); });
     return true;
   }
@@ -162,36 +173,38 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     if (!submitted.body.trim()) { setError("请先填写随记正文"); return false; }
     reading.current?.abort(); setLoading(false);
     const controller = new AbortController(); writing.current = controller;
-    setSaving(true); setError(""); setMessage("");
+    setSaving(true); setError("");
     try {
-      const payload = { id: submitted.id || undefined, title: submitted.title, body: submitted.body, insight: submitted.insight,
+      const payload = { id: submitted.id || undefined, clientId: submitted.id ? undefined : submitted.clientId, title: submitted.title, body: submitted.body, insight: submitted.insight,
         sources: parseSources(submitted.sourcesText), tags: parseTags(submitted.tagsText), recordedAt: submitted.recordedAt, baseVersion: submitted.baseVersion };
-      const { note } = await requestJson<{ note: StudyNote }>("/api/notes", { method: submitted.id ? "PATCH" : "POST", body: JSON.stringify(payload), signal: controller.signal });
+      const { note, keepChanges } = await saveNote(payload, pendingWrite, controller.signal);
       if (controller.signal.aborted || token !== generation.current || !live.current.active) return false;
       replaceNote(note);
-      const merged = mergeSavedNote(submitted, current.current, note);
+      const merged = mergeSavedNote(submitted, current.current, note, keepChanges);
       if (merged.keepEditor) {
         capture.saveAs({ kind: "note", target: merged.draft.id, label: merged.draft.title.trim() || "未命名随记",
           baseVersion: merged.draft.baseVersion, body: JSON.stringify({ draft: merged.draft, baseline: merged.baseline }) });
         current.current = merged.draft; baseline.current = merged.baseline; setDraft(merged.draft);
-        setMessage("已保存提交时的内容，后续修改仍在编辑器中。");
-      } else { capture.discard(); setEditor(emptyDraft(), false); restoreListScroll(); setMessage(submitted.id ? "随记已更新" : "随记已保存"); }
+        onFeedback({ message: "已保存提交时的内容，后续修改仍在编辑器中。", tone: "success" });
+      } else { capture.discard(); setEditor(emptyDraft(), false); restoreListScroll(); onFeedback({ message: submitted.id ? "随记已更新" : "随记已保存", tone: "success" }); }
       return true;
     } catch (failure) {
       if (!controller.signal.aborted && live.current.active) {
         setError(failure instanceof Error ? failure.message : "保存随记失败，请重试");
-        setConflict(failure instanceof ApiRequestError && failure.status === 409);
+        setConflict(Boolean(submitted.id) && failure instanceof ApiRequestError && failure.status === 409);
       }
       return false;
     } finally { if (writing.current === controller) { writing.current = null; setSaving(false); } }
   }
   async function reloadDraft() {
-    if (!editor.current || !current.current.id || !(await confirmDiscard("重新读取会放弃当前草稿，请先保留需要的内容。是否继续？"))) return;
-    const id = current.current.id, token = generation.current;
+    if (!editor.current || !current.current.id || !(await confirmDiscard("重新读取会放弃当前草稿，请先保留需要的内容。是否继续？", false))) return;
+    const id = current.current.id, token = generation.current, before = current.current;
     const payload = await reload();
     if (!payload || token !== generation.current || !live.current.active) return;
     const note = payload.notes.find(item => item.id === id);
     if (!note) { setError("该随记已被删除，当前草稿已保留。"); return; }
+    if (current.current !== before) { setError("重新读取期间内容有改动，当前草稿已保留。"); return; }
+    capture.discard();
     setEditor(noteToDraft(note), true);
   }
   async function deleteNote(note: StudyNote) {
@@ -205,11 +218,11 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     reading.current?.abort(); setLoading(false);
     const controller = new AbortController(); writing.current = controller; setSaving(true); setError("");
     try {
-      await requestJson("/api/notes", { method: "DELETE", body: JSON.stringify({ id: note.id, baseVersion: note.version }), signal: controller.signal });
+      await deleteSavedNote(note, controller.signal);
       if (controller.signal.aborted || !live.current.active) return false;
       setNotes(items => items.filter(item => item.id !== note.id));
       if (current.current.id === note.id) { capture.discard(); setEditor(emptyDraft(), false); }
-      setMessage("随记已删除"); return true;
+      onFeedback({ message: "随记已删除", tone: "success" }); return true;
     } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "删除随记失败，请重试"); return false; }
     finally { if (writing.current === controller) { writing.current = null; setSaving(false); } }
   }
@@ -249,7 +262,6 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
     try {
       listScroll.current = window.scrollY;
       recover(saved, note);
-      setMessage("");
       window.scrollTo({ top: 0, behavior: "auto" });
       return true;
     } catch {
@@ -261,7 +273,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const years = useMemo(() => buildFacets(notes, "year"), [notes]);
   const tags = useMemo(() => buildFacets(notes, "tags"), [notes]);
   const visibleNotes = useMemo(() => filterNotes(notes, yearFilter, tagFilter, submittedQuery), [notes, yearFilter, tagFilter, submittedQuery]);
-  return { active, visible, notes, visibleNotes, years, tags, loaded, loading, loadError, error, message, conflict,
+  return { active, visible, notes, visibleNotes, years, tags, loaded, loading, loadError, error, conflict,
     saving, busy, dirty, editorOpen, editingNewDraft, draft, revision, insertions, yearFilter, tagFilter, query, submittedQuery,
     setYearFilter, setTagFilter, setQuery, submitSearch: () => setSubmittedQuery(query.trim()),
     clearSearch: () => { setQuery(""); setSubmittedQuery(""); }, clearFilters: () => { setYearFilter("all"); setTagFilter("all"); },

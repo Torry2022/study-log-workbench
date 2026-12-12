@@ -89,7 +89,8 @@ export function Workspace() {
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
   const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
-  const notes = useNotes({ active, scope: draftScope, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const notes = useNotes({ active, onFeedback: setFeedback, scope: draftScope, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
   const extraction = useNoteCandidates({ active, visible: logs.selection.view === "notes", tags: notes.tags, onConfirm: confirm, onSaved: async () => { notes.clearFilters(); notes.clearSearch(); await notes.reload(); } });
   const notesWithExtraction = { ...notes, openNew: async () => { if (!(await extraction.beforeLeave())) return false; return notes.openNew(); } };
   const stats = useStats({ active, visible: logs.selection.view === "stats", onConfirm: confirm, routeMonth: logs.selection.statsMonth, onRouteMonthChange: logs.selectStatsMonth, onDefaultMonth: logs.replaceDefaultStatsMonth });
@@ -163,21 +164,20 @@ export function Workspace() {
   const [returnNoteId, setReturnNoteId] = useState("");
   const [returnStats, setReturnStats] = useState<{ scroll: number } | null>(null);
   const pendingStatsLocation = useRef<{ date: string; heading: string } | null>(null);
-  const [navigationFeedback, setNavigationFeedback] = useState<FeedbackMessage | null>(null);
   function closeGuide() {
     setGuideOpen(false);
-    if (onboardingPending) void finishOnboarding().catch(() => setNavigationFeedback({ message: "引导进度暂未保存，可稍后从使用帮助重新打开", tone: "error" }));
+    if (onboardingPending) void finishOnboarding().catch(() => setFeedback({ message: "引导进度暂未保存，可稍后从使用帮助重新打开", tone: "error" }));
   }
   useEffect(() => {
-    if (!navigationFeedback) return;
-    const timer = setTimeout(() => setNavigationFeedback(null), 3600);
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(null), 3600);
     return () => clearTimeout(timer);
-  }, [navigationFeedback]);
+  }, [feedback]);
   const statsHeadingLocated = useCallback((date: string, heading: string, found: boolean) => {
     const target = pendingStatsLocation.current;
     if (!target || target.date !== date || target.heading !== heading) return;
     pendingStatsLocation.current = null;
-    if (found) setNavigationFeedback({ message: "已定位到小节", tone: "success" });
+    if (found) setFeedback({ message: "已定位到小节", tone: "success" });
   }, []);
   const [returnRag, setReturnRag] = useState<{ scroll: number } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"writing" | "highlighting">("writing");
@@ -355,8 +355,16 @@ export function Workspace() {
     onNewQuestion={async () => { if (!(await logs.selectView("qa"))) return false; clearSearch(); setReading(false); return rag.newSession(); }}
     onNewDate={date => { if (logs.loading || logs.error) return; void logs.selectDate(date).then(accepted => { if (accepted) setMode("source"); }); }} onLogout={() => void exit()}
     onOpenGuide={hosted ? () => setGuideOpen(true) : undefined} onServiceInformation={hosted ? () => setServiceInformationOpen(true) : undefined}>
-    <AppFeedback feedback={navigationError ? { message: navigationError, tone: "error" } : navigationFeedback} onDismiss={() => setNavigationError("")} />
-    <AppFeedback feedback={exporting.status || exporting.error || exporting.busy ? { message: exporting.error || exporting.status || "正在准备导出…", tone: exporting.error ? "error" : exporting.status ? "warning" : "info", action: exporting.busy ? { label: "取消导出", onClick: exporting.cancel } : undefined } : null} onDismiss={exporting.dismiss} />
+    <AppFeedback feedback={exporting.status || exporting.error || exporting.busy ? {
+      message: exporting.error || exporting.status || "正在准备导出…",
+      tone: exporting.error ? "error" : exporting.status ? "warning" : "info",
+      action: exporting.busy ? { label: "取消导出", onClick: exporting.cancel } : undefined
+    } : navigationError ? { message: navigationError, tone: "error" } : feedback}
+      onDismiss={() => {
+        if (exporting.status || exporting.error) exporting.dismiss();
+        else if (navigationError) setNavigationError("");
+        else setFeedback(null);
+      }} />
     <div className="workspace-view" hidden={logs.selection.view !== "qa"}>
       <RagWorkspace modelPicker={hosted ? { models: rag.models, remaining: rag.remainingMicroCny, refresh: rag.refreshModels, selected: rag.modelId, change: rag.setModelId, error: rag.modelError, issue: rag.modelIssue } : undefined} history={rag.history} noLogs={!logs.navigationLoading && !logs.navigationError && !logs.months.length} onOpenLog={openLog} active={active} visible={logs.selection.view === "qa"} disabled={!rag.configured || rag.saving || rag.submissionBlocked || Boolean(rag.saveError)} answerActionBusy={rag.saving} messages={rag.messages} initializing={rag.initializing}
         messageTimes={rag.messageTimes} questionEditing={rag.questionEditing} editableQuestionIds={rag.editableQuestionIds} questionEdit={rag.questionEdit}

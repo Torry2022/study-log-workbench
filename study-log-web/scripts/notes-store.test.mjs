@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -243,4 +244,28 @@ test("duplicate identities and file-year mismatch cannot be silently rewritten",
   await assert.rejects(listStudyNotes(), NoteFormatError);
   await fs.writeFile(file("2025"), content);
   await assert.rejects(updateStudyNote(patch(note, { body: "blocked" })), NoteFormatError);
+});
+
+test("single note retries preserve identity without overwriting later edits", async t => {
+  await fixture(t);
+  const input = { body: "记录一次", recordedAt: "2025-12-12T10:30", clientId: crypto.randomUUID() };
+  const first = await createStudyNote(input);
+  assert.equal(first.id, input.clientId);
+  assert.deepEqual(await createStudyNote(input), first);
+  await assert.rejects(createStudyNote({ ...input, body: "改写" }), NoteConflictError);
+  assert.deepEqual((await listStudyNotes()).notes.filter(note => note.id === first.id), [first]);
+  await deleteStudyNote(first.id, first.version);
+});
+
+test("too many distinct sources or tags fail before writing instead of losing fields", async t => {
+  await fixture(t);
+  const fields = count => Array.from({ length: count }, (_, index) => String(index));
+  const input = { body: "字段边界", recordedAt: "2025-12-13T10:30" };
+  const first = await createStudyNote({ ...input, sources: [...fields(30), " 1 "], tags: fields(20) });
+  assert.equal(first.sources.length, 30);
+  assert.equal(first.tags.length, 20);
+  await assert.rejects(createStudyNote({ ...input, sources: fields(31) }), /来源.*30/);
+  await assert.rejects(updateStudyNote({ ...first, baseVersion: first.version, tags: fields(21) }), /标签.*20/);
+  assert.deepEqual((await listStudyNotes()).notes.filter(note => note.id === first.id), [first]);
+  await deleteStudyNote(first.id, first.version);
 });

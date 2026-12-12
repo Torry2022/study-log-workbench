@@ -30,7 +30,7 @@ let browser;
 try {
   await expect.poll(async () => (await fetch(url).catch(() => null))?.status, { timeout: 20000 }).toBe(200);
   browser = await chromium.launch();
-  for (const verify of [verifyNoteWrites, verifyLogWrites]) {
+  for (const verify of [verifyNoteWrites, verifyLogWrites, verifyLoginExpiry]) {
     const page = await browser.newPage();
     const login = await page.request.post(url + "/api/auth/login", { data: { password } });
     assert.ok(login.ok());
@@ -156,4 +156,52 @@ async function verifyLogWrites(page) {
   assert.deepEqual(writes, [200, 409, 200, 409]);
   assert.match((await read(first)).content, /另一处修改了当天/);
   await expect(editor).toContainText("本机的新修改");
+}
+
+async function verifyLoginExpiry(page) {
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  const draftIds = () => page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("study-log-editor-drafts");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = db.transaction("drafts").objectStore("drafts").getAllKeys();
+    db.close();
+    return new Promise((resolve, reject) => {
+      rows.onsuccess = () => resolve(rows.result);
+      rows.onerror = () => reject(rows.error);
+    });
+  });
+  for (const kind of ["log", "notes"]) {
+    const journal = kind === "log";
+    const path = journal ? "**/api/logs/day" : "**/api/notes";
+    const save = button(journal ? "保存" : "保存随记");
+    const editor = journal ? page.locator("main .cm-content") : page.locator(".notes-composer textarea").first();
+    const text = journal ? "重新登录前编辑的日志" : "重新登录前编辑的随记";
+    await page.goto(url + "?view=" + kind + "&date=2026-01-16");
+    await button(journal ? "源码" : "新建随记").click();
+    if (journal) {
+      await editor.press("Control+End");
+      await page.keyboard.insertText(text);
+    } else await editor.fill(text);
+    await expect.poll(draftIds).toHaveLength(1);
+    const before = await draftIds();
+    await page.route(path, route => route.request().method() === "GET" ? route.continue()
+      : route.fulfill({ status: 401, json: { error: "Unauthorized" } }));
+    await save.click();
+    await page.getByLabel("访问密码", { exact: true }).fill(password);
+    await page.unroute(path);
+    await button("登录").click();
+    if (journal) await expect(editor).toContainText(text);
+    else await expect(editor).toHaveValue(text);
+    await expect(save).toBeEnabled();
+    await expect(button("保留草稿")).toBeHidden();
+    assert.deepEqual(await draftIds(), before);
+    await save.click();
+    await expect.poll(draftIds).toEqual([]);
+    await page.reload();
+    await expect(page.getByText(text, { exact: false }).first()).toBeVisible();
+    await expect(button("保留草稿")).toBeHidden();
+  }
 }

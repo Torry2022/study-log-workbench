@@ -62,7 +62,9 @@ export function useDraftCapture(scope: string, target: string, input: DraftInput
 
   const serialized = input ? JSON.stringify(input) : input;
   useEffect(() => {
-    if (!scope || !target) { flush(); pending.current = null; return; }
+    // A password challenge hides the existing editor. Keep its draft identity until it leaves this target.
+    if (!scope) { flush(); return; }
+    if (!target) { flush(); pending.current = null; return; }
     if (pending.current && (pending.current.target !== target || pending.current.scope !== scope)) {
       flush(); pending.current = null;
     }
@@ -115,11 +117,7 @@ export function useDraftRecovery(scope: string, ready: boolean) {
   const [pending, setPending] = useState<LocalDraft[]>([]);
 
   useEffect(() => {
-    if (!scope) {
-      queried.current = "";
-      return;
-    }
-    if (!ready) return;
+    if (!scope || !ready) return;
     if (queried.current === scope) return;
     let active = true;
     readDrafts(scope).then(items => {

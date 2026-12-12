@@ -1,8 +1,8 @@
 .settings-dialog-backdrop { z-index: 115; }
 body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-dialog {
-  --settings-navigation-width: 184px;
-  --settings-content-width: 600px;
+  --settings-navigation-width: 176px;
+  --settings-content-width: 494px;
   --settings-content-padding: 24px;
   width: min(calc(var(--settings-navigation-width) + var(--settings-content-width) + 2 * var(--settings-content-padding) + 2px), calc(100vw - 64px));
   max-height: calc(100dvh - 80px);
@@ -14,7 +14,7 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   grid-template-columns: var(--settings-navigation-width) minmax(0, 1fr);
   min-height: 0;
 }
-.settings-dialog:not([data-quick]) .settings-dialog-layout { block-size: min(340px, max(0px, calc(100dvh - 148px))); }
+.settings-dialog:not([data-quick]) { aspect-ratio: 8 / 5; }
 .settings-nav { padding: 16px 12px; overflow-y: auto; border-right: 1px solid var(--hairline); }
 .settings-nav button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: var(--radius-md); color: var(--ink); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .settings-nav button[aria-current="page"] { background: var(--surface-soft); color: var(--primary); }
@@ -84,9 +84,8 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-password h3 { margin: 0; }.settings-password p { color: var(--muted); }.settings-password label { display: grid; gap: 8px; }
 .settings-password input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: var(--canvas); color: var(--ink); font: inherit; }
 .settings-password .settings-actions { margin-top: 20px; }
-@container (max-width: 719px) {
+@container (max-width: 654px) {
   .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
-  .settings-dialog:not([data-quick]) .settings-dialog-layout { block-size: auto; }
   .settings-nav { border-right: 0; }
   .settings-nav button span { display: inline; }
   .settings-nav button[aria-current="page"] { background: transparent; color: var(--ink); }
@@ -94,6 +93,9 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   .settings-dialog[data-page="menu"] .settings-dialog-content { display: none; }
   .settings-back { display: inline-grid; }
   .settings-back + .help-dialog-icon { display: none; }
+}
+@media (max-width: 720px) {
+  .settings-dialog:not([data-quick]) { aspect-ratio: auto; }
 }
 @media (max-width: 700px) {
   .settings-dialog-backdrop { padding: max(16px, var(--safe-area-top)) max(12px, var(--safe-area-right)) max(16px, var(--safe-area-bottom)) max(12px, var(--safe-area-left)); }

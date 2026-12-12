@@ -32,6 +32,42 @@ test('workspace sessions retain the account onboarding state and forward only th
   assert.equal(await identity(async () => new Response(null, { status: 401 })).workspaceSession(request), null);
 });
 
+test('a dropped session read retries once within the original timeout and respects revocation', async () => {
+  for (const status of [200, 401]) {
+    for (const code of ['ECONNRESET', 'UND_ERR_SOCKET']) {
+      const calls = [];
+      const api = identity(async (url, options) => {
+        calls.push(options);
+        assert.equal(url.pathname, '/api/session');
+        assert.equal(options.method, 'GET');
+        if (calls.length === 1) throw Object.assign(new Error('fetch failed'), { cause: { code } });
+        return Response.json({workspace: 'synthetic-workspace'}, { status });
+      });
+      assert.equal(await api.workspaceIdentity(request), status === 401 ? null : 'synthetic-workspace');
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1].signal, calls[0].signal);
+      assert.equal(calls[1].headers.get('cookie'), calls[0].headers.get('cookie'));
+    }
+  }
+});
+
+test('session errors stay distinct from logout and account writes are never replayed', async () => {
+  let calls = 0;
+  const unavailable = identity(async () => {
+    calls++;
+    throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNRESET' } });
+  });
+  await assert.rejects(unavailable.workspaceSession(request));
+  assert.equal(calls, 2);
+  await assert.rejects(unavailable.workspaceLogin(request, { username: 'synthetic' }));
+  assert.equal(calls, 3);
+  for (const fault of [() => new Response(null, { status: 503 }), () => Response.json({}), () => { throw new Error('timed out'); }]) {
+    calls = 0;
+    await assert.rejects(identity(async () => { calls++; return fault(); }).workspaceSession(request));
+    assert.equal(calls, 1);
+  }
+});
+
 test('service information exposes supplier display names without upstream connection fields', async () => {
   const api = identity(async () => Response.json({ modelProviders: ['Example Models'], endpoint: 'http://provider.invalid', encryptedKey: 'synthetic-private-value' }));
   const response = await api.workspaceServiceInformation({ cookies: new Map() });

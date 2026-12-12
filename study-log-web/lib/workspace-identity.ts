@@ -11,7 +11,7 @@ function applicationAuthorization(request: NextRequest) {
   return value === null ? null : /^Bearer [A-Za-z0-9_-]{43}$/.test(value) ? value : "Bearer invalid";
 }
 
-function identityRequest(request: NextRequest, action: string, body?: unknown) {
+function identityRequest(request: NextRequest, action: string, body?: unknown, signal = AbortSignal.timeout(5000)) {
   const id = request.cookies.get(cookie)?.value;
   const headers = new Headers();
   const authorization = applicationAuthorization(request);
@@ -21,18 +21,32 @@ function identityRequest(request: NextRequest, action: string, body?: unknown) {
   return fetch(new URL("/api/" + action, process.env.WORKSPACE_IDENTITY_URL), {
     method: body === undefined ? "GET" : "POST", headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000)
+    cache: "no-store", redirect: "error", signal
   });
 }
 
 export async function workspaceSession(request: NextRequest): Promise<{ workspace: string; username?: string; onboardingComplete?: boolean } | null> {
   if (!request.cookies.has(cookie) && applicationAuthorization(request) === null) return null;
-  const response = await identityRequest(request, "session");
-  if (response.status === 401) return null;
-  if (!response.ok) throw new Error("Workspace identity service unavailable");
-  const value = await response.json();
-  if (typeof value.workspace !== "string") throw new Error("Missing workspace identity");
-  return value;
+  const signal = AbortSignal.timeout(5000);
+  async function readSession() {
+    const response = await identityRequest(request, "session", undefined, signal);
+    if (response.status === 401) return null;
+    if (!response.ok) throw new Error("Workspace identity service unavailable");
+    const value = await response.json();
+    if (typeof value.workspace !== "string" || !value.workspace) throw new Error("Missing workspace identity");
+    return value;
+  }
+  try {
+    return await readSession();
+  } catch (error) {
+    const code = (error as { cause?: { code?: string } })?.cause?.code;
+    if (signal.aborted || (code !== "ECONNRESET" && code !== "UND_ERR_SOCKET")) throw error;
+    return readSession();
+  }
+}
+
+export function sessionUnavailable() {
+  return NextResponse.json({ error: "暂时无法确认登录状态，请稍后重试" }, { status: 503, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function workspaceIdentity(request: NextRequest): Promise<string | null> {

@@ -24,6 +24,7 @@ async function load() {
   } catch { state.records = []; }
 }
 async function persist() {
+  state.records = prune(state.records, 14, limit);
   await fs.mkdir(root(), { recursive: true, mode: 0o700 });
   const file = path.join(root(), 'technical-v1.json'), tmp = file + '.tmp';
   try {
@@ -39,18 +40,24 @@ export function recordServerDiagnostic(value: DiagnosticEvent) {
   const clean = cleanEvent({ ...value, version, platform: 'server' });
   if (!clean || state.pending >= 1000) return;
   state.pending++;
-  void serialize(async () => { try { await load(); state.records.push(clean); state.records = prune(state.records, 14, limit); } finally { state.pending--; } });
+  void serialize(async () => { try { await load(); state.records.push(clean); } finally { state.pending--; } });
   if (!state.timer) { state.timer = setTimeout(() => { state.timer = undefined; void serialize(persist); }, 100); state.timer.unref(); }
 }
 export async function serverDiagnosticExport(hours = 24) {
   let output = '';
-  await serialize(async () => { await load(); state.records = prune(state.records, 14, limit); await persist(); output = JSON.stringify(exportBundle(state.records, 'server', hours), null, 2); });
+  await serialize(async () => { await load(); await persist(); output = JSON.stringify(exportBundle(state.records, 'server', hours), null, 2); });
   if (!output) throw new Error('Diagnostic storage unavailable');
   return output;
 }
 export async function clearServerDiagnostics() {
   let done = false;
-  await serialize(async () => { await load(); state.records = []; await persist(); done = true; });
+  await serialize(async () => {
+    await load();
+    const previous = state.records;
+    state.records = [];
+    try { await persist(); done = true; }
+    finally { if (!done) state.records = previous; }
+  });
   if (!done) throw new Error('Diagnostic storage unavailable');
 }
 const installed = Symbol.for('study-log:server-diagnostics:v1');

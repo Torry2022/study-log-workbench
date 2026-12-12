@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -31,6 +31,11 @@ test('real server request channel correlates completion, discards URL and header
   assert.doesNotMatch(text,/PRIVATE/);
   assert.ok(bundle.records.some(row=>row.event==='request.start'&&row.requestId===id&&row.flowId===flow));
   assert.ok(bundle.records.some(row=>row.event==='request.end'&&row.status===401&&row.operation==='search'&&row.requestId===id));
+  const blocked=path.join(root,'technical-v1.json.tmp');
+  await mkdir(blocked);
+  await assert.rejects(diag.clearServerDiagnostics(),/unavailable/);
+  await rmdir(blocked);
+  assert.ok(JSON.parse(await diag.serverDiagnosticExport()).records.some(row=>row.requestId===id));
   await diag.clearServerDiagnostics();assert.equal(JSON.parse(await diag.serverDiagnosticExport()).records.length,0);
  }finally{server.close();await once(server,'close');await new Promise(r=>setTimeout(r,150));await rm(root,{recursive:true,force:true})}
 });

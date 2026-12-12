@@ -28,13 +28,14 @@ export function cleanEvent(value, now = Date.now()) {
 }
 export function prune(rows, days, maxBytes, now = Date.now()) {
   const clean = [];
+  const encoder = new TextEncoder();
   let bytes = 2;
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
     if (!Number.isSafeInteger(row?.time) || row.time < now - days * DAY || row.time > now + 60_000) continue;
     const item = cleanEvent(row, row.time);
     if (!item) continue;
-    const size = new TextEncoder().encode(JSON.stringify(item)).byteLength + 1;
+    const size = encoder.encode(JSON.stringify(item)).byteLength + 1;
     if (bytes + size > maxBytes) break;
     bytes += size; clean.push(item);
   }
@@ -44,4 +45,67 @@ export function exportBundle(rows, platform, hours = 24, now = Date.now()) {
   const cutoff = [1,24,72].includes(hours) ? now - hours * 3600000 : hours === 0 ? 0 : now - DAY;
   return { schema: 1, platform: PLATFORMS.includes(platform) ? platform : 'browser', exportedAt: now,
     records: rows.filter(row => row.time >= cutoff).map(row => cleanEvent(row, row.time)).filter(Boolean) };
+}
+
+// A tab owns only its unflushed events. Merge with current storage while holding
+// the same lock as clear, so an idle tab cannot restore a deleted snapshot.
+export function createBrowserDiagnosticStore(key) {
+  const resetKey = key + ':reset';
+  const locked = action => globalThis.navigator?.locks
+    ? navigator.locks.request(key, action) : Promise.resolve().then(action);
+  let pending = [], generation, timer, limited = false;
+  function syncReset() {
+    const current = localStorage.getItem(resetKey);
+    if (generation !== undefined && generation !== current) pending = [];
+    generation = current;
+  }
+  function flush() {
+    clearTimeout(timer); timer = undefined;
+    return locked(() => {
+      let previous;
+      try {
+        syncReset();
+        previous = localStorage.getItem(key);
+      } catch {
+        limited = true;
+        return prune(pending, 7, 5 * 1024 * 1024);
+      }
+      let saved;
+      try { saved = JSON.parse(previous || '[]'); } catch { saved = []; }
+      const rows = prune((Array.isArray(saved) ? saved : []).concat(pending), 7, 5 * 1024 * 1024);
+      try {
+        const text = JSON.stringify(rows);
+        if (text !== (previous ?? '[]')) localStorage.setItem(key, text);
+        pending = []; limited = false;
+      } catch {
+        limited = true;
+        // Make room without touching drafts or other application storage.
+        const recent = rows.slice(Math.floor(rows.length / 2));
+        try {
+          localStorage.setItem(key, JSON.stringify(recent));
+          pending = [];
+          return recent;
+        } catch { /* Retain only our pending events in memory. */ }
+      }
+      return rows;
+    });
+  }
+  return {
+    record(row) {
+      try { syncReset(); } catch { limited = true; }
+      if (pending.length >= 1000) pending.shift();
+      pending.push(row);
+      if (!timer) timer = setTimeout(() => { void flush().catch(() => { limited = true; }); }, 100);
+    },
+    flush,
+    limited: () => limited,
+    clear() {
+      return locked(() => {
+        localStorage.removeItem(key);
+        localStorage.setItem(resetKey, crypto.randomUUID());
+        clearTimeout(timer); timer = undefined;
+        pending = []; limited = false;
+      });
+    }
+  };
 }

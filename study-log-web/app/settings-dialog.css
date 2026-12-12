@@ -118,3 +118,12 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
   .settings-dialog-content { padding: 18px; }
   .settings-summary > div { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
 }
+
+.settings-dialog .settings-dialog-content:has(.settings-diagnostic-content) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.settings-diagnostic-content { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.settings-diagnostic-content h3 { flex-shrink: 0; }

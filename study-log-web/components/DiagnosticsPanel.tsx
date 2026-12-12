@@ -1,6 +1,6 @@
 "use client";
 import { createPortal } from "react-dom";
-import { ChevronRight, Download, FileClock, ShieldCheck, Trash2, X } from "lucide-react";
+import { Download, FileClock, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDialogExit, lockBodyScroll } from "@/hooks/use-dialog-exit";
 import { AppFeedback, type FeedbackMessage } from "./AppFeedback";
@@ -9,15 +9,9 @@ import { clearDiagnostics, diagnosticExport, diagnosticStorageLimited, startDiag
 
 export function DiagnosticsLifecycle() { useEffect(startDiagnostics, []); return null; }
 const ranges = [[1, "1 小时"], [24, "24 小时"], [72, "3 天"], [0, "7 天"]] as const;
-export function DiagnosticsPanel() {
-  const [open, setOpen] = useState(false);
-  return <><button type="button" className="diagnostics-entry" aria-label="诊断日志" onClick={() => setOpen(true)}>
-    <span className="diagnostics-entry-icon"><FileClock size={20} /></span>
-    <span><strong>诊断日志</strong><small>导出运行记录，协助排查问题</small></span><ChevronRight size={18} aria-hidden="true" />
-  </button>{open && <DiagnosticsDialog onClose={() => setOpen(false)} />}</>;
-}
 export function DiagnosticsContent() {
   const [hours, setHours] = useState(24);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [recordCount, setRecordCount] = useState(0), [busy, setBusy] = useState(true), [issue, setIssue] = useState("");
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   useEffect(() => {
@@ -47,19 +41,25 @@ export function DiagnosticsContent() {
   async function clear() {
     setBusy(true);
     try { await clearDiagnostics(); setRecordCount(0); setIssue(""); setFeedback({ message: "诊断记录已清空", tone: "success" }); }
-    catch { setIssue("清空失败，请重试"); } finally { setBusy(false); }
+    catch { setIssue("清空失败，请重试"); } finally { setBusy(false); setConfirmClear(false); }
   }
   return <><div className="diagnostics-body">
         <fieldset className="diagnostics-range"><legend>导出范围</legend><div role="group" aria-label="诊断日志导出范围">
-          {ranges.map(([value, label]) => <button key={value} type="button" aria-pressed={hours === value} disabled={busy} onClick={() => setHours(value)}>{label}</button>)}
+          {ranges.map(([value, label]) => <button key={value} type="button" aria-pressed={hours === value} disabled={busy || confirmClear} onClick={() => setHours(value)}>{label}</button>)}
         </div></fieldset>
         <p className="diagnostics-count" role="status">{busy ? "正在读取记录" : recordCount ? `所选范围内有 ${recordCount} 条记录` : "所选范围内暂无记录"}</p>
-        <div className="diagnostics-privacy"><ShieldCheck size={16} /><p>文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。</p></div>
+        {!confirmClear && <div className="diagnostics-privacy"><ShieldCheck size={16} /><p>文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。</p></div>}
         <InlineStatus show={Boolean(issue)}><p className="status-line warning" role="status">{issue}</p></InlineStatus>
       </div>
       <footer className="diagnostics-footer">
-        <button type="button" className="button secondary diagnostics-clear" disabled={busy || !recordCount} onClick={() => void clear()}><Trash2 size={15} />清空记录</button>
-        <button type="button" className="button primary" disabled={busy || !recordCount} onClick={() => void exportFile()}><Download size={16} />导出日志</button>
+        {confirmClear ? <>
+          <p role="alert" id="diagnostics-clear-warning">将清空本机保留的全部诊断记录，包括所选范围以外的记录。学习日志不受影响。</p>
+          <button type="button" className="button secondary" autoFocus disabled={busy} onClick={() => setConfirmClear(false)}>取消</button>
+          <button type="button" className="button secondary diagnostics-confirm" aria-describedby="diagnostics-clear-warning" disabled={busy} onClick={() => void clear()}>确认清空</button>
+        </> : <>
+          <button type="button" className="button secondary diagnostics-clear" disabled={busy || !recordCount} onClick={() => { setFeedback(null); setConfirmClear(true); }}><Trash2 size={15} />清空记录</button>
+          <button type="button" className="button primary" disabled={busy || !recordCount} onClick={() => void exportFile()}><Download size={16} />导出日志</button>
+        </>}
       </footer><AppFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
   </>;
 }

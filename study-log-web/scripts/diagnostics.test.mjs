@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm, rmdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
@@ -52,10 +52,48 @@ test('Windows file store survives restart, sanitizes old files, respects clear a
     await store.record({event:'request.end',operation:'search',query:'PRIVATE_QUERY',status:401,authorization:'PRIVATE_AUTH'});
     let text=await store.read(0); assert.doesNotMatch(text,/PRIVATE/);assert.equal(JSON.parse(text).records.length,2);
     store=createDiagnosticStore(root,core,'0.3.0');assert.equal(JSON.parse(await store.read()).records.length,2);
+    await mkdir(file+'.tmp');
+    await assert.rejects(store.clear());
+    await rmdir(file+'.tmp');
+    assert.equal(JSON.parse(await store.read()).records.length,2);
     await store.clear();assert.equal(JSON.parse(await store.read()).records.length,0);
     assert.ok((await readFile(file)).byteLength<10*1024*1024);
     await writeFile(file,'corrupt PRIVATE');store=createDiagnosticStore(root,core,'0.3.0');
     await store.record({event:'app.start'});assert.equal(JSON.parse(await store.read()).records.length,1);
     await store.flush();
   } finally { await rm(root,{recursive:true,force:true}); }
+});
+
+test('browser tabs merge batches and clearing invalidates even unflushed events in another tab', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  const disk = new Map();
+  let blocked = false;
+  const storage = {
+    getItem(key) { if (blocked) throw Error('Storage blocked'); return disk.get(key) ?? null; },
+    setItem(key, value) { if (blocked) throw Error('Storage blocked'); disk.set(key, value); },
+    removeItem(key) { if (blocked) throw Error('Storage blocked'); disk.delete(key); },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: storage});
+  const a = core.createBrowserDiagnosticStore('events'), b = core.createBrowserDiagnosticStore('events');
+  const row = count => core.cleanEvent({event:'search.results',count});
+  a.record(row(1)); b.record(row(2));
+  await Promise.all([a.flush(), b.flush()]);
+  assert.deepEqual((await a.flush()).map(r => r.count), [1,2]);
+  b.record(row(3));
+  await a.clear();
+  assert.deepEqual(await b.flush(), []);
+  b.record(row(4));
+  assert.deepEqual((await b.flush()).map(r => r.count), [4]);
+  blocked = true;
+  b.record(row(5));
+  assert.deepEqual((await b.flush()).map(r => r.count), [5]);
+  assert.ok(b.limited());
+  await assert.rejects(b.clear(), /blocked/);
+  blocked = false;
+  assert.deepEqual((await b.flush()).map(r => r.count), [4,5]);
+  assert.equal(b.limited(), false);
 });

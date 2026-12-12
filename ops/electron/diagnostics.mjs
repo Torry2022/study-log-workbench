@@ -15,6 +15,7 @@ export function createDiagnosticStore(directory, core, version) {
     } catch { rows = []; }
   };
   const persist = async () => {
+    prune();
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     try {
       await fs.writeFile(file + '.tmp', JSON.stringify(rows), { mode: 0o600 });
@@ -27,12 +28,20 @@ export function createDiagnosticStore(directory, core, version) {
       const row = core.cleanEvent({ ...value, version, platform: 'windows' });
       if (!row || pending >= 1000) return Promise.resolve();
       pending++;
-      return run(async () => { try { await load(); rows.push(row); prune();
+      return run(async () => { try { await load(); rows.push(row);
         if (!timer) { timer = setTimeout(() => { timer = undefined; void run(persist).catch(() => {}); }, 100); timer.unref(); }
       } finally { pending--; } });
     },
-    read(hours = 24) { return run(async () => { await load(); prune(); await persist(); return JSON.stringify(core.exportBundle(rows, 'windows', hours), null, 2); }); },
-    clear() { return run(async () => { await load(); rows = []; await persist(); }); },
-    flush() { return run(async () => { await load(); prune(); await persist(); }); }
+    read(hours = 24) { return run(async () => { await load(); await persist(); return JSON.stringify(core.exportBundle(rows, 'windows', hours), null, 2); }); },
+    clear() {
+      return run(async () => {
+        await load();
+        const previous = rows;
+        rows = [];
+        try { await persist(); }
+        catch (error) { rows = previous; throw error; }
+      });
+    },
+    flush() { return run(async () => { await load(); await persist(); }); }
   };
 }

@@ -30,10 +30,10 @@ try {
   };
   const source = async () => {
     await page.getByRole('button', { name: '源码', exact: true }).filter({ visible: true }).click();
-    await expect(page.locator('.cm-content')).toBeVisible();
+    await expect(page.locator('main .cm-content')).toBeVisible();
   };
   const edit = async () => {
-    await source(); await page.locator('.cm-content').press('Control+End');
+    await source(); await page.locator('main .cm-content').press('Control+End');
     await page.keyboard.insertText('\n\nB12未保存草稿');
   };
   await page.goto(base); await login();
@@ -55,7 +55,7 @@ try {
   await input().blur(); await input().focus(); await expect(popover()).toBeVisible();
   // The date heading can sit underneath the search popover in the full workspace.
   // Click actual exposed reader content to exercise outside-pointer dismissal.
-  await page.locator('.markdown-preview p').nth(8).click(); await expect(popover()).not.toBeVisible();
+  await page.locator('main .markdown-preview p').nth(8).click(); await expect(popover()).not.toBeVisible();
 
   await query('b12case'); await expect(options()).toHaveCount(1);
   await page.getByRole('button', { name: '搜索时忽略大小写，点击后区分大小写', exact: true }).click();
@@ -74,10 +74,10 @@ try {
   await page.screenshot({ path: path.join(artifacts, 'desktop.png') });
   await query('B12HeadingOnly'); await input().press('ArrowDown'); await input().press('Enter');
   await expect(popover()).not.toBeVisible();
-  await expect(page.locator('.markdown-preview .search-hit-highlight').first()).toHaveText('B12HeadingOnly');
-  await expect.poll(() => page.locator('.markdown-preview .search-hit-highlight').first().evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(0);
-  await expect.poll(() => page.locator('.markdown-preview .search-hit-highlight').first().evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(350);
-  await input().fill('changed'); await expect(page.locator('.markdown-preview .search-hit-highlight')).toHaveCount(0);
+  await expect(page.locator('main .markdown-preview .search-hit-highlight').first()).toHaveText('B12HeadingOnly');
+  await expect.poll(() => page.locator('main .markdown-preview .search-hit-highlight').first().evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator('main .markdown-preview .search-hit-highlight').first().evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(350);
+  await input().fill('changed'); await expect(page.locator('main .markdown-preview .search-hit-highlight')).toHaveCount(0);
   await query('B12AbsentSynthetic'); await expect(popover()).toContainText('未找到匹配内容');
 
   let failures = 1;
@@ -101,10 +101,10 @@ try {
   await expect(page.getByRole('alertdialog')).toContainText('未保存');
   await page.getByRole('alertdialog').getByRole('button', { name: '取消', exact: true }).click();
   await expect(page.getByRole('alertdialog')).not.toBeVisible();
-  await expect(page.locator('.cm-content')).toContainText('B12未保存草稿'); await expect(page).toHaveURL(/date=2026-06-11/);
+  await expect(page.locator('main .cm-content')).toContainText('B12未保存草稿'); await expect(page).toHaveURL(/date=2026-06-11/);
   await input().focus();
   await options().first().click(); await page.getByRole('alertdialog').getByRole('button', { name: '放弃修改', exact: true }).click();
-  await expect(page).toHaveURL(/date=2026-06-12/); await expect(page.locator('.markdown-preview')).toContainText('B12Destination');
+  await expect(page).toHaveURL(/date=2026-06-12/); await expect(page.locator('main .markdown-preview')).toContainText('B12Destination');
 
   await page.reload(); await input().focus(); await expect(popover()).toContainText('最近搜索');
   await expect(popover().locator('.search-history-item')).toHaveCount(8);
@@ -136,7 +136,7 @@ try {
   await options().first().click(); await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('study-log:auth-expired')));
   await expect(dialog).not.toBeVisible(); await expect(page.getByRole('alertdialog')).not.toBeVisible(); await login();
-  await expect(page.locator('.cm-content')).toContainText('B12未保存草稿');
+  await expect(page.locator('main .cm-content')).toContainText('B12未保存草稿');
   await expect(page).toHaveURL(/date=2026-06-12/);
   await opener.click(); await query('B12Source'); await expect(options().first()).toBeEnabled();
   await page.getByRole('button', { name: '关闭搜索', exact: true }).click();

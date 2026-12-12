@@ -63,7 +63,7 @@ try {
     await page.getByRole("button", { name: "登录", exact: true }).click();
   };
   const openManager = async () => {
-    if (!await page.locator(".taxonomy-manager").isVisible()) await page.locator(".stats-review-actions").getByRole("button", { name: "分类管理", exact: true }).click();
+    if (!await page.locator(".taxonomy-manager").isVisible()) await page.getByRole("button", { name: "分类管理", exact: true }).click();
     await expect(page.locator(".taxonomy-manager")).toBeVisible();
   };
   const request = () => page.getByRole("button", { name: /^AI 整理分类/ });
@@ -138,7 +138,8 @@ try {
   await page.screenshot({ path: path.join(artifacts, "taxonomy-ai-desktop.png"), fullPage: true });
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await context.storageState() }); await installMocks(mobile);
   const phone = await mobile.newPage(); await phone.goto(`${base}?view=stats&month=2026-08`);
-  await phone.locator(".stats-review-actions").getByRole("button", { name: "分类管理", exact: true }).click();
+  await phone.getByRole("button", { name: "打开统计导航", exact: true }).click();
+  await phone.getByRole("button", { name: "分类管理", exact: true }).click();
   await phone.getByRole("button", { name: /^AI 整理分类/ }).click(); await expect(phone.getByLabel(`建议领域 ${beta}`, { exact: true })).toBeVisible();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await phone.getByLabel(`建议领域 ${beta}`, { exact: true }).selectOption(domainA);

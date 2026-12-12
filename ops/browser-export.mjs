@@ -64,14 +64,14 @@ try {
   assert.equal(noteCreated.status(), 200);
   await page.goto(base + '?date=' + date);
   await page.getByRole('button', { name: '源码', exact: true }).filter({ visible: true }).click();
-  const editor = page.locator('.cm-content');
+  const editor = page.locator('main .cm-content');
   await editor.click(); await editor.press('Control+End'); await page.keyboard.insertText('\n\nEXPORT_UNSAVED_DRAFT');
-  await choose('当前日块');
+  await choose('当前日志');
   await page.getByRole('alertdialog', { name: '导出已保存内容？' }).getByRole('button', { name: '取消', exact: true }).click();
   await expect(page.getByRole('alertdialog', { name: '导出已保存内容？' })).toHaveCount(0);
   assert.equal(downloads.length, 0);
   await expect(editor).toContainText('EXPORT_UNSAVED_DRAFT');
-  const daily = await saveDownload(async () => { await choose('当前日块'); await confirm(); }, 'day');
+  const daily = await saveDownload(async () => { await choose('当前日志'); await confirm(); }, 'day');
   assert.equal(daily.suggestedName, date + '.zip');
   assert.match(markdown(daily), /EXPORT_SAVED_ONLY/); assert.doesNotMatch(markdown(daily), /EXPORT_UNSAVED_DRAFT/);
   assert.deepEqual(daily.entries.find(entry => entry.entryName.endsWith('/assets/' + asset.fileName)).getData(), image);
@@ -87,9 +87,9 @@ try {
     assert.deepEqual(archive.entries.find(entry => entry.entryName.endsWith('/assets/' + asset.fileName)).getData(), image);
   }
   await page.route('**/api/export?**', route => route.fulfill({ status: 500, json: { error: '合成导出失败' } }));
-  await choose('当前日块'); await confirm(); await expect(page.getByText('合成导出失败', { exact: true })).toBeVisible();
+  await choose('当前日志'); await confirm(); await expect(page.getByText('合成导出失败', { exact: true })).toBeVisible();
   await page.unroute('**/api/export?**');
-  await saveDownload(async () => { await choose('当前日块'); await confirm(); }, 'retry');
+  await saveDownload(async () => { await choose('当前日志'); await confirm(); }, 'retry');
   // A cancelled request may still finish on the server; it must not download or block retry.
   let cancelRelease, cancelStarted, cancelFinished;
   const cancelGate = new Promise(resolve => { cancelRelease = resolve; });
@@ -100,18 +100,18 @@ try {
     const response = await route.fetch(); cancelStarted(); await cancelGate;
     await route.fulfill({ response }).catch(() => {}); cancelFinished();
   });
-  await choose('当前日块'); await confirm(); await cancelSeen;
+  await choose('当前日志'); await confirm(); await cancelSeen;
   await page.getByRole('button', { name: '取消导出', exact: true }).click();
   await expect(page.getByRole('button', { name: '导出', exact: true }).filter({ visible: true })).toBeEnabled();
   cancelRelease(); await cancelledFinished; await page.unroute('**/api/export?**');
   assert.equal(downloads.length, beforeCancel);
-  await saveDownload(async () => { await choose('当前日块'); await confirm(); }, 'cancel-retry');
+  await saveDownload(async () => { await choose('当前日志'); await confirm(); }, 'cancel-retry');
   await page.route('**/api/export?**', route => route.fulfill({ status: 401, json: { error: 'Unauthorized' } }));
-  await choose('当前日块'); await confirm(); await expect(page.getByLabel('访问密码')).toBeVisible();
+  await choose('当前日志'); await confirm(); await expect(page.getByLabel('访问密码')).toBeVisible();
   await page.unroute('**/api/export?**'); await login(); await expect(editor).toContainText('EXPORT_UNSAVED_DRAFT');
-  await saveDownload(async () => { await choose('当前日块'); await confirm(); }, 'reauth');
+  await saveDownload(async () => { await choose('当前日志'); await confirm(); }, 'reauth');
   const count = downloads.length;
-  await choose('当前日块');
+  await choose('当前日志');
   await expect(page.getByRole('alertdialog', { name: '导出已保存内容？' })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('study-log:auth-expired')));
   await login(); await expect(page.getByRole('alertdialog', { name: '导出已保存内容？' })).toHaveCount(0);
@@ -119,7 +119,7 @@ try {
   let release, started;
   const gate = new Promise(resolve => { release = resolve; }), seen = new Promise(resolve => { started = resolve; });
   await page.route('**/api/export?**', async route => { const response = await route.fetch(); started(); await gate; await route.fulfill({ response }).catch(() => {}); });
-  await choose('当前日块'); await confirm(); await seen;
+  await choose('当前日志'); await confirm(); await seen;
   await page.evaluate(() => window.dispatchEvent(new Event('study-log:auth-expired'))); await login(); release();
   await page.unroute('**/api/export?**');
   await expect(editor).toContainText('EXPORT_UNSAVED_DRAFT');
@@ -128,12 +128,14 @@ try {
   await page.screenshot({ path: path.join(output, 'desktop.png') });
   await page.keyboard.press('Escape'); assert.equal(downloads.length, count);
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobile = await saveDownload(async () => { await choose('导出当前日块'); await confirm(); }, 'mobile');
+  const mobile = await saveDownload(async () => { await choose('导出当前日志'); await confirm(); }, 'mobile');
   assert.match(markdown(mobile), /EXPORT_SAVED_ONLY/); assert.doesNotMatch(markdown(mobile), /EXPORT_UNSAVED_DRAFT/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: path.join(output, 'mobile.png') });
-  // Reload only the synthetic fixture to discard our test draft before checking the independent notes scope.
-  await page.goto(base + '?date=' + date); await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base + '?date=' + date);
+  await page.getByRole('button', { name: '丢弃修改', exact: true }).click();
+  await expect(page.getByRole('button', { name: '保留草稿', exact: true })).not.toBeVisible();
   let moduleRelease, moduleStarted, moduleFinished;
   const moduleGate = new Promise(resolve => { moduleRelease = resolve; });
   const moduleSeen = new Promise(resolve => { moduleStarted = resolve; });
@@ -143,7 +145,7 @@ try {
     const response = await route.fetch(); moduleStarted(); await moduleGate;
     await route.fulfill({ response }).catch(() => {}); moduleFinished();
   });
-  await choose('当前日块'); await moduleSeen;
+  await choose('当前日志'); await moduleSeen;
   await page.getByRole('button', { name: '随记', exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByLabel('搜索随记', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '取消导出', exact: true })).toHaveCount(0);

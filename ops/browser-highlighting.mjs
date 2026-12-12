@@ -76,7 +76,7 @@ try {
     if (destination === "date") { await page.locator(".day-item-open").filter({ hasText: otherDate.slice(5) }).click(); await expect(page).toHaveURL(new RegExp(`date=${otherDate}`)); }
     else { await page.getByRole("button", { name: "收藏", exact: true }).filter({ visible: true }).first().click(); await expect(page.getByLabel("搜索收藏", { exact: true })).toBeVisible(); }
     late.release(); await expect(dialog).toHaveCount(0);
-    if (destination === "module") await page.getByRole("button", { name: "日志", exact: true }).filter({ visible: true }).first().click();
+    if (destination === "module") await page.getByRole("button", { name: /^(前往)?日志$/ }).filter({ visible: true }).first().click();
     await page.locator(".day-item-open").filter({ hasText: date.slice(5) }).click(); await open(); await expect(dialog).toHaveCount(0);
   }
   await editor.click(); await editor.press("Control+End"); await page.keyboard.insertText("\n认证过期保留原稿。"); const expired = delayed(); await page.getByRole("button", { name: "标注重点", exact: true }).click(); await expired.seen;

@@ -33,11 +33,11 @@ try {
     assert.equal(seeded.status(), 200);
   }
   await page.reload();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
   await expect(page.locator(".stats-metric-strip > div").nth(0).locator("strong")).toHaveText("2");
   await expect(page.locator(".stats-metric-strip > div").nth(1).locator("strong")).toHaveText("3");
   const analysisBefore = await page.locator(".stats-analysis-grid").boundingBox();
-  await page.getByTitle("2026-08-05：2 个日志小节", { exact: true }).click();
+  await page.getByRole("button", { name: "2026-08-05，2 个日志小节", exact: true }).click();
   await expect(page.locator(".stats-day-dialog .stats-drilldown-list > button")).toHaveCount(2);
   const analysisAfter = await page.locator(".stats-analysis-grid").boundingBox();
   assert.ok(analysisBefore && analysisAfter && Math.abs(analysisBefore.y - analysisAfter.y) < 2);
@@ -45,8 +45,8 @@ try {
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("log");
   assert.equal(new URL(page.url()).searchParams.get("date"), "2026-08-05");
   await page.goBack();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
-  await page.locator(".stats-review-actions").getByRole("button", { name: "分类管理", exact: true }).click();
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
+  await page.getByRole("button", { name: "分类管理", exact: true }).click();
   await expect(page.locator(".taxonomy-manager")).toBeVisible();
   assert.equal(await page.getByRole("button", { name: /AI 自动分类/ }).count(), 0);
   if (await page.locator(".taxonomy-domain-chip").filter({ hasText: domain }).count() === 0) {
@@ -77,7 +77,7 @@ try {
   await expect(page.locator(".stats-drilldown")).toHaveCount(0);
   await expect(segment).toHaveAttribute("aria-pressed", "false");
 
-  await page.locator(".stats-review-actions").getByRole("button", { name: "分类管理", exact: true }).click();
+  await page.getByRole("button", { name: "分类管理", exact: true }).click();
 
   // An independent editor changes the same taxonomy snapshot while this UI holds a draft.
   await page.getByLabel(`领域 ${beta}`, { exact: true }).selectOption(domain);
@@ -115,7 +115,7 @@ try {
   await expect(page.getByLabel(`领域 ${beta}`, { exact: true })).toHaveValue(external.mappings[beta] || "其他");
   await page.getByRole("button", { name: "月度复盘", exact: true }).click();
 
-  // A late response for August must not replace a newer empty-month result.
+  // Keep the empty month outside the dates seeded by the favorites and editor checks.
   let release, started;
   const gate = new Promise(resolve => { release = resolve; });
   const requested = new Promise(resolve => { started = resolve; });
@@ -126,43 +126,44 @@ try {
   await page.locator(".stats-review-actions").getByRole("button", { name: "刷新", exact: true }).click();
   await requested;
   await page.evaluate(() => {
-    const url = new URL(location.href); url.searchParams.set("view", "stats"); url.searchParams.set("month", "2026-07");
+    const url = new URL(location.href); url.searchParams.set("view", "stats"); url.searchParams.set("month", "2024-07");
     history.pushState({ studyLogIndex: (history.state?.studyLogIndex || 0) + 1 }, "", url); window.dispatchEvent(new PopStateEvent("popstate"));
   });
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-07");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2024-07");
   await expect(page.locator(".stats-metric-strip > div").nth(1).locator("strong")).toHaveText("0");
   release(); await page.unroute("**/api/stats?month=2026-08");
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-07");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2024-07");
   await page.getByRole("button", { name: "日志", exact: true }).filter({ visible: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("log");
   await page.goBack();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-07");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2024-07");
   await page.goForward();
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("log");
   await page.getByRole("button", { name: "统计", exact: true }).filter({ visible: true }).click();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-07");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2024-07");
   await page.goto(`${base}?view=stats&month=2026-08`);
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
   await page.route("**/api/stats?month=2026-08", route => route.abort("failed"));
   await page.locator(".stats-review-actions").getByRole("button", { name: "刷新", exact: true }).click();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
   await expect(page.locator(".stats-workspace .stats-feedback.error")).toBeVisible();
   await page.unroute("**/api/stats?month=2026-08");
   await page.locator(".stats-workspace .stats-feedback.error").getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
+  await expect(page.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
 
   const artifacts = path.join(root, "artifacts"); await fs.mkdir(artifacts, { recursive: true });
   await page.screenshot({ path: path.join(artifacts, "stats-desktop.png"), fullPage: true });
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await context.storageState() });
   const phone = await mobile.newPage(); await phone.goto(`${base}?view=stats&month=2026-08`);
-  await expect(phone.locator(".stats-review-toolbar h2")).toHaveText("2026-08");
+  await expect(phone.locator("main .stats-review-toolbar h2")).toHaveText("2026-08");
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  await phone.getByTitle("2026-08-05：2 个日志小节", { exact: true }).click();
+  await phone.getByRole("button", { name: "2026-08-05，2 个日志小节", exact: true }).click();
   await expect(phone.locator(".stats-day-dialog .stats-drilldown-list > button")).toHaveCount(2);
   await phone.screenshot({ path: path.join(artifacts, "stats-mobile.png"), fullPage: true });
   await phone.getByRole("button", { name: "关闭日期明细", exact: true }).click();
-  await phone.locator(".stats-review-actions").getByRole("button", { name: "分类管理", exact: true }).click();
+  await phone.getByRole("button", { name: "打开统计导航", exact: true }).click();
+  await phone.getByRole("button", { name: "分类管理", exact: true }).click();
   await expect(phone.getByLabel(`领域 ${alpha}`, { exact: true })).toBeVisible();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await phone.screenshot({ path: path.join(artifacts, "stats-taxonomy-mobile.png"), fullPage: true });

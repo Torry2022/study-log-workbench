@@ -33,11 +33,19 @@ try {
    await expect(page.getByRole('dialog',{name:'当前日志大纲'})).toBeVisible();
    await page.getByRole('dialog',{name:'当前日志大纲'}).getByRole('button',{name:'2. 同名小节',exact:true}).last().click();
   }else{
-   await page.getByRole('button',{name:'折叠左侧栏',exact:true}).click();
-   await page.getByRole('button',{name:'展开左侧栏',exact:true}).click();
+   await page.getByRole('button',{name:'折叠日志导航',exact:true}).click();
+   await page.getByRole('button',{name:'展开日志导航',exact:true}).click();
    await page.locator('.preview-outline').getByRole('button',{name:'2. 同名小节',exact:true}).last().click();
   }
-  await expect(page).toHaveURL(/heading=2/);
+  // Local outline jumps keep the current editor and target the chosen occurrence.
+  const duplicates = page.locator('.markdown-preview h3').filter({ hasText: '2. 同名小节' });
+  await expect(duplicates).toHaveCount(2);
+  await expect.poll(() => duplicates.evaluateAll(items => {
+    const [first, second] = items.map(item => item.getBoundingClientRect());
+    const line = Math.max(...Array.from(document.querySelectorAll('.reader-toolbar-log, .mobile-log-toolbar'),
+      el => el.getBoundingClientRect().bottom));
+    return first.top < line && second.top >= line && second.bottom < innerHeight;
+  })).toBe(true);
   // The original compact UI has no reading-mode entry; desktop retains the dedicated mode.
   if(width>=1024){
    await page.getByRole('button',{name:'进入阅读模式',exact:true}).filter({visible:true}).click();
@@ -54,9 +62,10 @@ try {
   await expect(image).toHaveCount(1);{await image.click();await expect(page.getByRole('dialog',{name:'图片预览'})).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'图片预览'})).toHaveCount(0);}
   const link=page.getByRole('link',{name:'查看二月记录',exact:true});
   await link.scrollIntoViewIfNeeded(); const priorScroll=await page.evaluate(()=>scrollY); await link.click();
-  await expect(page.locator('.markdown-preview')).toContainText('并发控制');
+  await expect(page.getByRole('article').filter({hasText:'跨月合成资料'})).toBeVisible();
   await expect(page).toHaveURL(/date=2026-02-05/);
-  await page.goBack(); await expect(page.locator('.markdown-preview')).toContainText('同名小节');
+  await page.goBack(); await expect(page.getByRole('article').filter({hasText:'同名小节'})).toBeVisible();
+  await expect(page.locator('.markdown-preview')).toHaveCount(1);
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(Math.max(0,priorScroll-100));
   await page.reload();await expect(page.locator('.markdown-preview')).toContainText('同名小节');
   assert.deepEqual(errors,[]);

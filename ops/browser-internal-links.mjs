@@ -22,26 +22,27 @@ try {
   }
   await page.goto(base + '?date=2026-04-11');
   await page.getByRole('button', { name: '源码', exact: true }).filter({ visible: true }).click();
-  await page.locator('.cm-content').press('Control+End'); await page.keyboard.press('Shift+Home');
+  await page.locator('main .cm-content').press('Control+End'); await page.keyboard.press('Shift+Home');
   await clickLogAction(page, '内部链接');
   const dialog = page.getByRole('dialog', { name: '插入内部链接' });
-  await expect(dialog).toContainText('显示文字：选区别名');
-  const query = page.getByRole('combobox', { name: '搜索日期、小节标题或正文' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('自定义显示文字')).toHaveCount(0);
+  const query = page.getByRole('combobox', { name: '搜索链接目标' });
   await query.fill('目标标题'); await expect(dialog.getByRole('option').first()).toContainText('目标标题');
   await query.press('ArrowDown'); await query.press('Enter'); await expect(dialog).not.toBeVisible();
-  await expect(page.locator('.cm-content')).toContainText('[[2026-04-12#目标标题|选区别名]]');
-  await page.locator('.cm-content').press('Control+z'); await expect(page.locator('.cm-content')).not.toContainText('#目标标题|选区别名');
+  await expect(page.locator('main .cm-content')).toContainText('[[2026-04-12#目标标题|选区别名]]');
+  await page.locator('main .cm-content').press('Control+z'); await expect(page.locator('main .cm-content')).not.toContainText('#目标标题|选区别名');
   await page.keyboard.press('Control+y');
   await page.getByRole('button', { name: '保存', exact: true }).filter({ visible: true }).click(); await expect(page.locator('.toast.success')).toHaveText('已保存');
   await page.getByRole('button', { name: '分屏', exact: true }).click();
   await page.getByRole('link', { name: '选区别名', exact: true }).click();
   await expect(page).toHaveURL(/date=2026-04-12/);
-  const target = page.locator('.markdown-preview h3').filter({ hasText: '目标标题' });
+  const target = page.locator('main .markdown-preview h3').filter({ hasText: '目标标题' });
   await expect.poll(async () => target.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(0);
   await expect.poll(async () => target.evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(300);
   await page.getByRole('button', { name: '返回链接前位置', exact: true }).filter({ visible: true }).click();
   await expect(page).toHaveURL(/date=2026-04-11/); await expect(page.getByRole('button', { name: '分屏', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: '不存在的日块', exact: true }).click(); await expect(page.locator('.editor-navigation-status[role=alert]')).toHaveText('未找到目标日志'); await expect(page).toHaveURL(/date=2026-04-11/);
+  await page.getByRole('link', { name: '不存在的日块', exact: true }).click(); await expect(page.locator('main .editor-navigation-status[role=alert]')).toHaveText('未找到目标日志'); await expect(page).toHaveURL(/date=2026-04-11/);
   await page.getByRole('link', { name: '缺失标题', exact: true }).click(); await expect(page.getByRole('status').filter({ hasText: '未找到目标小节，已打开该日日志。' })).toBeVisible();
   await page.getByRole('button', { name: '返回链接前位置', exact: true }).filter({ visible: true }).click();
 

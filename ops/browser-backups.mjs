@@ -70,7 +70,7 @@ try {
 
   // A canceled confirmation and both restore error paths must retain the local draft.
   await page.getByRole("button", { name: "源码", exact: true }).filter({ visible: true }).click();
-  const editor = page.locator(".cm-content"); await editor.press("Control+End"); await page.keyboard.insertText("\n未保存草稿保护");
+  const editor = page.locator("main .cm-content"); await editor.press("Control+End"); await page.keyboard.insertText("\n未保存草稿保护");
   await open(); await select();
   let writes = 0;
   await page.route("**/api/backups/restore", route => { writes++; return route.continue(); });
@@ -94,7 +94,13 @@ try {
   await deleteButton.click(); await page.getByRole("alertdialog").getByRole("button", { name: "取消", exact: true }).click(); await expect(page.getByRole("alertdialog")).not.toBeVisible(); assert.equal((await getDay(date)).exists, true);
   const deletedResponse = page.waitForResponse(response => response.request().method() === "DELETE" && response.url().endsWith("/api/logs/day"));
   await deleteButton.click(); await confirm(); const deleted = await deletedResponse; assert.equal(deleted.status(), 200, JSON.stringify(await deleted.json())); await expect.poll(async () => (await getDay(date)).exists).toBe(false);
-  await open(); await select(); await restore(); await expect(dialog).not.toBeVisible(); assert.equal((await getDay(date)).exists, true); assert.equal((await getDay(neighborDate)).content, neighbor.content);
+  await expect(page.locator(".reader-log-identity h2")).toHaveText(neighborDate);
+  await page.getByLabel("新建指定日期").fill(date);
+  await page.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(page.locator("main .editor-date-line")).toContainText(date);
+  assert.equal((await getDay(date)).exists, false);
+  await open(); await expect(dialog.locator(".backup-version-date")).toContainText(date);
+  await select(); await restore(); await expect(dialog).not.toBeVisible(); assert.equal((await getDay(date)).exists, true); assert.equal((await getDay(neighborDate)).content, neighbor.content);
 
   console.log("Backups: delete and restore passed");
   // Mobile compares one side at a time and remembers each side's scroll offset.

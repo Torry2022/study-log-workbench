@@ -3,12 +3,12 @@ const require=createRequire(new URL('../study-log-web/package.json',import.meta.
 const[root,base='http://127.0.0.1:3561/study-log']=process.argv.slice(2);if(!root||!path.isAbsolute(root)||!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw Error('Local fixture required');
 const env=parseEnv(await fs.readFile(path.join(root,'.env'),'utf8'));const browser=await chromium.launch();
 try{for(const width of[1440,390]){
- const page=await browser.newPage({viewport:{width,height:900}});await page.goto(base+'?date=2026-01-15');await page.getByLabel('访问密码').fill(env.APP_PASSWORD);await page.getByRole('button',{name:'登录',exact:true}).click();await expect(page.locator('.markdown-preview')).toContainText('同名小节',{timeout:60000});
- if(width===1440)await page.getByRole('button',{name:'折叠左侧栏'}).click();
+ const page=await browser.newPage({viewport:{width,height:900}});await page.goto(base+'?date=2026-01-15');await page.getByLabel('访问密码').fill(env.APP_PASSWORD);await page.getByRole('button',{name:'登录',exact:true}).click();await expect(page.getByRole('article')).toContainText('同名小节',{timeout:60000});
+ if(width===1440)await page.getByRole('button',{name:'折叠日志导航'}).click();
  await page.keyboard.press('Control+g');const calendar=page.getByRole('dialog',{name:'跳转到指定日期'});await expect(calendar).toBeVisible();
  await expect(calendar.getByRole('button',{name:'跳转到 2026-01-15',exact:true})).toBeVisible();await expect(calendar.getByRole('button',{name:'跳转到 2026-01-16',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');await expect(calendar).toHaveCount(0);await expect(page.getByRole('button',{name:'按日期跳转',exact:true})).toBeFocused();
- await page.getByRole('button',{name:'按日期跳转',exact:true}).click();await calendar.getByRole('button',{name:'下一个月',exact:true}).click();await calendar.getByRole('button',{name:'跳转到 2026-02-05',exact:true}).click();await expect(page.locator('.markdown-preview')).toContainText('跨月合成资料');
+ await page.getByRole('button',{name:'按日期跳转',exact:true}).click();await calendar.getByRole('button',{name:'下一个月',exact:true}).click();await calendar.getByRole('button',{name:'跳转到 2026-02-05',exact:true}).click();await expect(page.getByRole('article')).toContainText('跨月合成资料');
  if(width===390)await expect(page.getByRole('dialog',{name:'日志导航'})).toBeHidden();
  await page.keyboard.press('Control+g');await expect(calendar).toBeVisible();
  let fail=true;await page.route('**/api/logs?month=2026-01',route=>fail?route.fulfill({status:503,json:{error:'合成日历故障'}}):route.continue());

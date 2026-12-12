@@ -30,12 +30,12 @@ try {
   await page.goto(`${base}?view=log&date=${date}`);
   const favoritesButton = () => page.getByRole("button", { name: "收藏", exact: true }).filter({ visible: true });
   const sourceButton = () => page.getByRole("button", { name: "源码", exact: true }).filter({ visible: true });
-  const editor = page.locator(".cm-content");
+  const editor = page.locator("main .cm-content");
   const markDirty = async marker => {
     await sourceButton().click();
     await expect(editor).toBeVisible();
     await editor.click(); await editor.press("Control+End"); await page.keyboard.insertText(`\n${marker}`);
-    await expect(page.locator(".editor-save-status")).toHaveCount(0);
+    await expect(page.locator("main .editor-save-status")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "保存", exact: true }).filter({ visible: true })).toBeEnabled();
   };
   const answer = async accept => {

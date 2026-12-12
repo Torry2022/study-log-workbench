@@ -72,7 +72,9 @@ try {
   mark("Actual Next and MCP clean IPC shutdown, lock release, restart persistence");
   await control("stop");
   await new Promise(resolve => mock.listen(0, "127.0.0.1", resolve));
-  await control("configure", { apiUrl: `http://127.0.0.1:${mock.address().port}/chat`, model: "synthetic-mock", apiKey: "synthetic-local-only" });
+  const configuration = await control("configuration");
+  await control("configure", { apiUrl: `http://127.0.0.1:${mock.address().port}/chat`, model: "synthetic-mock", apiKey: "synthetic-local-only",
+    expectedInstanceId: configuration.instanceId, expectedRevision: configuration.revision, operationId: crypto.randomUUID() });
   base = (await control("start")).url; await login();
   const answer = await request("/api/rag/query", "POST", { question: "SyntheticLocalLearningEvidence" }); assert.equal(answer.status, 200);
   const reader = answer.body.getReader(); let stream = "";

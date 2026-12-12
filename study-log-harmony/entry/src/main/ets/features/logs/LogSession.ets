@@ -40,6 +40,5 @@ export class LogSession {
     this.day = day;
     this.baseline = text;
     this.baseVersion = day.version;
-    this.editorPending = false;
   }
 }

@@ -48,6 +48,7 @@ export class LogDocumentController {
     view.beforeRead();
     const lifecycle = view.lifecycle();
     const revision = ++this.dayLoadRevision;
+    const before = this.session.text;
     await view.beforeChange();
     if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return;
     this.dayRequestLoading = true;
@@ -57,6 +58,9 @@ export class LogDocumentController {
       if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return;
       if (!response.day || response.day.date !== date || typeof response.day.content !== 'string') {
         throw new Error('日志响应格式异常');
+      }
+      if (this.session.text !== before || this.session.editorPending) {
+        throw new Error('读取期间内容有改动，当前草稿已保留');
       }
       view.installed(response.day, date, heading, headingIndex);
     } catch (error) {
@@ -79,7 +83,9 @@ export class LogDocumentController {
     const date = this.session.day.date;
     this.saving = true;
     view.notice('');
-    let submittedText: string | undefined = undefined;
+    const original = this.session.day;
+    const current = (): boolean => this.view === view && lifecycle === view.lifecycle() &&
+      revision === this.dayLoadRevision && this.session.day === original;
     try {
       const snapshot = await view.flushEditor();
       if (snapshot.documentKey !== date || this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return;
@@ -91,32 +97,40 @@ export class LogDocumentController {
         view.notice('恢复的草稿基于旧版本，服务器内容已变化。请复制草稿并刷新核对，未覆盖服务器。');
         return;
       }
-      submittedText = snapshot.text;
-      const response = await this.writes.save({ date, content: snapshot.text, baseVersion: this.session.day.version });
-      if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision || this.session.day?.date !== date) return;
-      if (!response.day || response.day.date !== date || !response.day.version) throw new Error('保存响应格式异常');
-      view.saved(response.day, snapshot.text, date);
-    } catch (error) {
-      if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return;
-      const uncertain = !(error instanceof ApiError) || error.statusCode === 0 || error.statusCode === 409 ||
-        error.statusCode >= 500 || error.code === 'INVALID_RESPONSE';
-      if (submittedText !== undefined && uncertain) {
+      let version = original.version;
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const current = await this.reads.day(date);
-          if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision || this.session.day?.date !== date) return;
-          if (matchesSubmittedDay(current.day, submittedText)) {
-            view.saved(current.day, submittedText, date);
+          const response = await this.writes.save({ date, content: snapshot.text, baseVersion: version });
+          if (!current()) return;
+          if (!response.day || response.day.date !== date || !response.day.exists || !response.day.version ||
+            typeof response.day.content !== 'string') throw new Error('保存响应格式异常');
+          view.saved(response.day, snapshot.text, date);
+          return;
+        } catch (error) {
+          if (!current()) return;
+          const conflict = error instanceof ApiError && error.statusCode === 409;
+          if (error instanceof ApiError && !conflict && error.statusCode > 0 && error.statusCode < 500 &&
+            error.code !== 'INVALID_RESPONSE') throw error;
+          const latest = (await this.reads.day(date)).day;
+          if (!current()) return;
+          if (!latest || latest.date !== date || typeof latest.content !== 'string') throw new Error('无法确认保存结果，当前草稿已保留');
+          if (matchesSubmittedDay(latest, snapshot.text)) {
+            view.saved(latest, snapshot.text, date);
             return;
           }
-          if (current.day.version !== this.session.day?.version) {
-            view.notice('源文件已变化，未覆盖。当前草稿仍保留，请先复制内容再刷新核对。');
-            return;
+          if (conflict && attempt === 0 && original.exists && latest.exists && latest.version &&
+            latest.version !== version && original.fileName === latest.fileName && original.content === latest.content) {
+            version = latest.version;
+            continue;
           }
-        } catch (_) { if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return; }
+          view.notice(conflict || latest.version !== original.version ?
+            '日志已在别处修改，未覆盖原文。请复制当前草稿后刷新核对。' :
+            '无法确认保存结果，当前草稿已保留，请重试');
+          return;
+        }
       }
-      view.notice(error instanceof ApiError && error.statusCode === 409 ?
-        '源文件已变化，未覆盖。当前草稿仍保留，请先复制内容再刷新核对。' :
-          error instanceof Error ? error.message : '保存失败，请重试');
+    } catch (error) {
+      if (current()) view.notice(error instanceof Error ? error.message : '保存失败，请重试');
     } finally {
       if (this.view === view && lifecycle === view.lifecycle() && revision === this.dayLoadRevision) this.saving = false;
     }

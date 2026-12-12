@@ -19,6 +19,7 @@ const handlers = ['bindDocuments', 'save', 'acceptSavedDay', 'applyRestoredDay',
 }).join('\n');
 function subject() {
   const module = { exports: {} };
+  const editorDrafts = { find: () => undefined };
   class ApiError extends Error {
     constructor(message, statusCode) { super(message); this.statusCode = statusCode; }
   }
@@ -27,7 +28,7 @@ function subject() {
   runInNewContext(ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   }).outputText, { module, exports: module.exports, Error, ApiError,
-    appFeedback: { show() {}, dismissScope() {} }, activeInstance: { namespace: 'synthetic' }, restoredLogDraft });
+    appFeedback: { show() {}, dismissScope() {} }, activeInstance: { namespace: 'synthetic' }, editorDrafts, restoredLogDraft });
   const session = new module.exports.LogSession();
   session.commitDocument(day('v1'), 'baseline');
   const page = new module.exports.Page();
@@ -42,7 +43,7 @@ function subject() {
   page.documents = new module.exports.LogDocumentController(session, page.reads, page.writes);
   Object.defineProperty(page, 'dayRevision', { get: () => page.documents.dayLoadRevision, set: value => { page.documents.dayLoadRevision = value; } });
   page.bindDocuments();
-  return { session, page, ApiError };
+  return { session, page, ApiError, editorDrafts };
 }
 function day(version, content = 'baseline', date = '2026-02-05') {
   return { date, version, content, exists: true };
@@ -277,4 +278,71 @@ test('disposing the document owner rejects a late read installation', async () =
   assert.equal(session.selectedDate, '2026-02-05');
   assert.equal(session.text, 'baseline');
   assert.equal(page.documents.dayRequestLoading, false);
+});
+
+test('switching days in the editor reopens a kept draft without changing the preview default', async () => {
+  for (const mode of ['preview', 'source', 'split']) {
+    const { page, session, editorDrafts } = subject();
+    page.sourceMode = mode === 'source';
+    page.splitMode = mode === 'split';
+    const next = day('next', 'server', '2026-02-06');
+    editorDrafts.find = (scope, kind, target) => {
+      assert.equal(scope, 'synthetic');
+      assert.equal(kind, 'log');
+      assert.equal(target, next.date);
+      return { scope, target, body: 'kept', baseVersion: 'next' };
+    };
+    page.installDay(next, next.date, '', -1);
+    assert.equal(session.text, mode === 'preview' ? 'server' : 'kept');
+    assert.equal(session.isDirty(), mode !== 'preview');
+    assert.equal(session.baseline, 'server');
+  }
+});
+
+test('a conflict on another day retries once with the reloaded file version', async () => {
+  for (const changed of [false, true]) {
+    const { page, session, ApiError } = subject();
+    session.day.fileName = 'month.md';
+    page.editor = { command: async () => ({ documentKey: session.selectedDate, text: 'submitted' }) };
+    const versions = [];
+    page.writes.save = async request => {
+      versions.push(request.baseVersion);
+      if (versions.length === 1) throw new ApiError('conflict', 409);
+      return { day: day('v3', 'submitted') };
+    };
+    page.reads.day = async () => ({ day: { ...day('v2', changed ? 'external' : 'baseline'), fileName: 'month.md' } });
+    await page.save();
+    assert.deepEqual(versions, changed ? ['v1'] : ['v1', 'v2']);
+    assert.equal(session.isDirty(), changed);
+    assert.equal(session.text, 'submitted');
+    assert.equal(session.baseVersion, changed ? 'v1' : 'v3');
+  }
+});
+
+test('an acknowledgement leaves an unflushed editor update dirty', async () => {
+  const { page, session } = subject();
+  page.editor = { command: async () => ({ documentKey: session.selectedDate, text: 'submitted' }) };
+  page.writes.save = async () => {
+    session.editorPending = true;
+    return { day: day('v2', 'submitted') };
+  };
+  await page.save();
+  assert.equal(session.baseVersion, 'v2');
+  assert.ok(session.isDirty());
+});
+
+test('a refresh that fails or races with typing cannot replace the mounted draft', async () => {
+  for (const failed of [true, false]) {
+    const { page, session } = subject();
+    session.text = 'draft';
+    page.reads.day = async () => {
+      if (failed) throw new Error('offline');
+      session.text = 'typed while loading';
+      return { day: day('v2', 'external') };
+    };
+    await page.loadDay(session.selectedDate);
+    assert.equal(session.text, failed ? 'draft' : 'typed while loading');
+    assert.equal(session.baseVersion, 'v1');
+    assert.ok(session.isDirty());
+  }
 });

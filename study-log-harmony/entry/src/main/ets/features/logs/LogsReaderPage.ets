@@ -326,7 +326,10 @@ export struct LogsReaderPage {
       failed: (date: string, heading: string, headingIndex: number, error: Error) => {
         this.readFailed = true;
         this.errorMessage = this.message(error);
-        this.retryRead = async () => this.loadDay(date, heading, headingIndex);
+        this.retryRead = async () => {
+          if (this.session.isDirty()) this.confirmDiscard(() => this.loadDay(date, heading, headingIndex), date === this.session.selectedDate);
+          else await this.loadDay(date, heading, headingIndex);
+        };
         this.showReadFailure();
         this.workspaceTransition.finish('document');
         this.logNavigationFailed(date);
@@ -983,14 +986,14 @@ export struct LogsReaderPage {
     return editableDayBody(day);
   }
 
-  private confirmDiscard(next: () => void): void {
-    if (this.modules.taxonomyOpen) { this.confirmTaxonomyLeave(() => this.confirmDiscard(next)); return; }
+  private confirmDiscard(next: () => void, refreshing: boolean = false): void {
+    if (this.modules.taxonomyOpen) { this.confirmTaxonomyLeave(() => this.confirmDiscard(next, refreshing)); return; }
     if (this.leaveCheckPending) return;
     this.leaveCheckPending = true;
-    this.checkBeforeLeaving(next).finally(() => this.leaveCheckPending = false);
+    this.checkBeforeLeaving(next, refreshing).finally(() => this.leaveCheckPending = false);
   }
 
-  private async checkBeforeLeaving(next: () => void): Promise<void> {
+  private async checkBeforeLeaving(next: () => void, refreshing: boolean = false): Promise<void> {
     if (this.documents.saving || this.deleting || this.backupOpen || this.linkOpen || this.imageBusy) {
       this.saveError = '操作进行中，请稍候'; return;
     }
@@ -1011,7 +1014,8 @@ export struct LogsReaderPage {
     AlertDialog.show({ message: '当前日志修改尚未保存，是否放弃修改？', autoCancel: false,
       primaryButton: { value: '继续编辑', action: () => {} },
       secondaryButton: { value: '放弃修改', fontColor: $r('app.color.error'), action: () => {
-        this.discardDraft().then(() => { if (!this.session.isDirty()) next(); });
+        if (refreshing) next();
+        else this.discardDraft().then(() => { if (!this.session.isDirty()) next(); });
       } }
     });
   }
@@ -1090,7 +1094,8 @@ export struct LogsReaderPage {
     this.previewText = this.session.text;
     this.reads.invalidate();
     this.refreshNavigation(date);
-    appFeedback.show('日志已保存', 'success');
+    if (this.session.isDirty()) appFeedback.show('已保存上次提交的内容，后续修改尚未保存', 'info');
+    else appFeedback.show('日志已保存', 'success');
   }
 
   private async save(): Promise<void> { await this.documents.save(); }
@@ -1412,7 +1417,7 @@ export struct LogsReaderPage {
     this.moreOpen = false;
     if (!this.session.selectedDate || this.refreshing) return;
     const date = this.session.selectedDate;
-    this.confirmDiscard(() => this.refreshCurrentDay(date));
+    this.confirmDiscard(() => this.refreshCurrentDay(date), true);
   }
 
   private async refreshCurrentDay(date: string): Promise<void> {
@@ -1527,7 +1532,12 @@ export struct LogsReaderPage {
 
   private installDay(day: DayEntry, date: string, heading: string, headingIndex: number): void {
     const body = this.bodyFromDay(day);
-    const recovery = this.pendingEditorRecovery;
+    let recovery = this.pendingEditorRecovery;
+    if (!recovery && !heading && this.session.selectedDate && this.session.selectedDate !== date &&
+      (this.sourceMode || this.splitMode)) {
+      const saved = editorDrafts.find(activeInstance.namespace, 'log', date);
+      if (saved) recovery = { namespace: saved.scope, date, text: saved.body, baseVersion: saved.baseVersion };
+    }
     const restore = restoredLogDraft(recovery,
       activeInstance.namespace, date, body, day.version);
     const nextText = restore ? restore.text : body;
@@ -1652,7 +1662,10 @@ export struct LogsReaderPage {
   private async openDate(date: string, edit: boolean): Promise<void> {
     if (date.slice(0, 7) === this.logNavigation.month) await this.loadDay(date);
     else await this.loadDays(date.slice(0, 7), date);
-    if (edit && this.session.day?.date === date) { this.sourceMode = true; this.splitMode = false; }
+    if (edit && !this.readFailed && this.session.day?.date === date) {
+      if (this.session.isDirty()) { this.sourceMode = true; this.splitMode = false; }
+      else await this.switchMode(true);
+    }
   }
 
   private openNewLog(date: string): void {

@@ -32,13 +32,19 @@ async function check(page, entry) {
       await go(view); await expect(page.locator(`.app-shell.view-${view}`)).toBeVisible();
       if (view === 'notes') {
         await expect(page.getByLabel('随记写法示例')).toContainText('不会保存为随记');
-        await expect(page.locator('.notes-empty-state').getByRole('button', { name:'新建随记', exact:true })).toBeVisible();
+        await expect(page.getByRole('button', { name:'新建随记', exact:true })).toHaveCount(1);
+        await expect(page.getByRole('button', { name:'新建随记', exact:true })).toBeVisible();
       } else if (view === 'favorites') {
         await expect(page.locator('.favorites-empty-state')).toContainText('三级标题');
         await expect(page.locator('.favorites-empty-state').getByRole('button', { name:'前往日志', exact:true })).toBeVisible();
       } else if (view === 'qa') {
         await expect(page.getByRole('group', { name:'示例问题', exact:true }).getByRole('button')).toHaveCount(3);
-        await expect(page.locator('.rag-composer .feature-availability')).toBeVisible();
+        const notice = page.locator('.rag-composer .feature-availability');
+        await expect(notice).toBeVisible();
+        await expect(page.locator('.rag-example-question').last()).toBeInViewport({ratio:1});
+        await notice.locator('summary').click();
+        await expect(notice.getByRole('button', {name:'打开 AI 设置'})).toBeVisible();
+        await notice.locator('summary').click();
         await expect(page.getByRole('button', { name:'发送问题', exact:true })).toBeDisabled();
       } else {
         await expect(page.locator('.stats-count-explanation')).toBeVisible();
@@ -51,18 +57,25 @@ async function check(page, entry) {
       rows.push({ entry, width, theme, view });
     }
   }
+  await page.setViewportSize({ width:844, height:390 });
+  await go('notes');
+  await expect(page.getByRole('button', { name:'新建随记', exact:true })).toBeInViewport({ratio:1});
+  await go('qa');
+  await expect(page.locator('.rag-example-question').last()).toBeInViewport({ratio:1});
+  await page.locator('.rag-composer .feature-availability summary').click();
+  await page.getByRole('button', { name:'重新检查', exact:true }).click();
   assert.equal(mutations, firstMutations, 'Viewing guidance must not create user data');
   assert.equal(modelCalls, 0);
   assert.equal((await api('notes')).notes.length, 0);
   assert.equal((await api('favorites')).favorites.length, 0);
   console.log(`${entry}: empty-state matrix passed`);
   await page.setViewportSize({ width:1440, height:900 });
-  await go('notes'); await page.locator('.notes-empty-state').getByRole('button', { name:'新建随记', exact:true }).click();
+  await go('notes'); await page.getByRole('button', { name:'新建随记', exact:true }).click();
   await expect(page.getByLabel('随记正文', { exact:true })).toHaveValue('');
   await expect(page.getByRole('button', { name:'保存随记', exact:true })).toBeDisabled();
   await page.getByRole('button', { name:'取消', exact:true }).click();
   assert.equal((await api('notes')).notes.length, 0);
-  await page.locator('.notes-empty-state').getByRole('button', { name:'新建随记', exact:true }).click();
+  await page.getByRole('button', { name:'新建随记', exact:true }).click();
   await page.getByLabel('随记正文', { exact:true }).fill('仅用于引导验收的合成随记。');
   await page.getByRole('button', { name:'保存随记', exact:true }).click();
   await expect(page.locator('.note-entry')).toHaveCount(1); await expect(page.getByLabel('随记写法示例')).toHaveCount(0);

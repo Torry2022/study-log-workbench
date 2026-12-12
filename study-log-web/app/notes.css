@@ -2,7 +2,7 @@
 .notes-empty-example {
   width: 100%;
   margin-top: 8px;
-  padding: 24px;
+  padding: 16px 20px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
   background: var(--surface-soft);
@@ -645,9 +645,16 @@
 
 .notes-new-mobile {
   display: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
 }
 
+.workspace.sidebar-collapsed .notes-new-mobile { display: inline-flex; }
+
 @media (max-width: 1023px) {
+  .notes-new-mobile { display: inline-flex; }
 
   .notes-open-log,
   .notes-title-block {
@@ -686,10 +693,6 @@
   .notes-search:has(.search-clear) .search-submit {
     right: 40px;
   }
-  .notes-new-mobile { width: 44px; min-width: 44px; height: 44px; padding: 0; }
-
-  .notes-new-mobile { display: inline-flex; }
-
   .reader-content-notes {
     padding: 0 14px 40px;
   }

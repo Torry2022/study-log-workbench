@@ -52,8 +52,27 @@
 }
 
 .rag-workspace:not(.has-messages) .rag-conversation {
+  min-height: 112px;
   contain: size;
   overflow-y: auto;
+}
+
+.rag-workspace:has(.feature-availability details[open]) .rag-composer-slot {
+  position: relative;
+  bottom: auto;
+}
+
+@media (max-height: 520px) {
+  .rag-workspace:not(.has-messages) .rag-conversation {
+    contain: none;
+    min-height: min-content;
+    overflow: visible;
+  }
+  .rag-workspace:not(.has-messages) .rag-composer-slot { position: relative; bottom: auto; }
+  .rag-workspace .rag-empty.workspace-onboarding { padding: 4px 0; }
+  .rag-empty:has(.onboarding-questions) .workspace-state-icon,
+  .rag-empty:has(.onboarding-questions) .workspace-state-description { display: none; }
+  .rag-empty.workspace-onboarding .workspace-state-actions { margin-top: 0; }
 }
 
 .rag-feedback:empty { display: none; }

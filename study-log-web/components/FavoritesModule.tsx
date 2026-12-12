@@ -50,7 +50,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
         </form>
         <div className="stats-month-control favorites-sort-control"><ArrowUpDown size={16} /><select value={favorites.filters.sort} onChange={event => favorites.filter({ sort: event.target.value as "log-date" | "saved-date" })} aria-label="收藏排序方式"><option value="log-date">日志日期：最新优先</option><option value="saved-date">收藏时间：最新优先</option></select><ChevronDown size={15} /></div>
         {viewSwitch("favorites-view-switch-desktop")}{viewSwitch("favorites-view-switch-mobile")}
-        {onOpenLog && <button className="button secondary" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}
+        {onOpenLog && (!favorites.loaded || favorites.favorites.length > 0) && <button className="button secondary" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}
       </div>
     </div></div>
     <div className="reader-content reader-content-favorites"><div className="favorites-view">
@@ -69,14 +69,8 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
             <button className="favorite-group-button" type="button" disabled={favorites.busy} onClick={() => setGroupId(favorite.id)} aria-label={`选择 ${favorite.headingText} 的收藏分组`}>分组</button>
             <button className="favorite-remove" type="button" disabled={favorites.busy} aria-label={`取消收藏 ${favorite.headingText}`} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setRemove({ favorite, top: rect.top + rect.height / 2, left: rect.left - 8 }); }}><X size={13} strokeWidth={2} /></button>
           </div>)}</div>
-        </section>)}</div> : <WorkspaceState kind="empty" icon={Star} title={favorites.favorites.length ? "没有符合条件的收藏" : "把值得重读的小节留在这里"} description={!favorites.favorites.length ? "收藏日志中的一个主题，下次回顾时直接找到它，再按需要整理成分组。" : favorites.filters.headingsOnly ? favorites.filters.ignoreCase ? "试试其他标题关键词，或调整筛选条件。" : "搜索已区分大小写，也可以关闭 Aa 再查找。" : favorites.filters.ignoreCase ? "试试其他关键词，或调整月份筛选。" : "搜索已区分大小写，也可以关闭 Aa 再查找。"} layout="module" className={`favorites-empty-state${!favorites.favorites.length ? " workspace-onboarding" : ""}`}
-          actions={!favorites.favorites.length && onOpenLog ? <button className="button primary" type="button" onClick={onOpenLog}><FileText size={15} />前往日志</button> : undefined}>
-          {!favorites.favorites.length && <ol className="onboarding-steps" aria-label="如何收藏日志小节">
-            <li><FileText size={18} aria-hidden="true" /><div><strong>找到想留住的主题</strong><p>打开一篇已保存的日志，也可以先用使用示例试一试。</p></div></li>
-            <li><Star size={18} aria-hidden="true" /><div><strong>点亮目录中的星标</strong><p>三级标题代表一个可收藏的小节，正文会随它一起保留。</p></div></li>
-            <li><LayoutList size={18} aria-hidden="true" /><div><strong>回来重读与整理</strong><p>在这里搜索、查看内容，或将相关小节放进同一分组。</p></div></li>
-          </ol>}
-        </WorkspaceState>}
+        </section>)}</div> : <WorkspaceState kind="empty" icon={Star} title={favorites.favorites.length ? "没有符合条件的收藏" : "还没有收藏的小节"} description={!favorites.favorites.length ? "打开已保存的日志，在目录中点击三级标题旁的星标，即可收藏该小节。" : favorites.filters.headingsOnly ? favorites.filters.ignoreCase ? "试试其他标题关键词，或调整筛选条件。" : "搜索已区分大小写，也可以关闭 Aa 再查找。" : favorites.filters.ignoreCase ? "试试其他关键词，或调整月份筛选。" : "搜索已区分大小写，也可以关闭 Aa 再查找。"} layout="module" className={`favorites-empty-state${!favorites.favorites.length ? " workspace-onboarding" : ""}`}
+          actions={!favorites.favorites.length && onOpenLog ? <button className="button primary" type="button" onClick={onOpenLog}><FileText size={15} />前往日志</button> : undefined} />}
       </div>}
     </div></div>
     {groupId && <FavoriteGroupDialog favoriteId={groupId} favorites={favorites} onClose={() => setGroupId("")} />}

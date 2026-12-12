@@ -198,7 +198,7 @@ export function StatsOverview({
         <div><span>未分类标签</span><strong>{classificationReady ? stats?.unclassifiedTags.length || 0 : "—"}</strong><small>{!classificationReady ? "分类为可选整理" : stats?.unclassifiedTags.length ? "有新主题可整理" : "已有主题均已分类"}</small></div>
       </section>
 
-      <p className="stats-count-explanation">示例日志也计入统计，可在日志中编辑或删除。</p>
+      <p className="stats-count-explanation">示例日志也计入统计，小节数量不代表掌握程度。</p>
 
       <section className="stats-section stats-heatmap-section">
         <div className="stats-section-heading">

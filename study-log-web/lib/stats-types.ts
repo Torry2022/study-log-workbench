@@ -13,6 +13,8 @@ export interface DomainCount {
   domain: string; count: number; percentage: number; activeDays: number;
   previousCount: number; previousPercentage: number; percentagePointDelta: number;
 }
+export type StatsTarget = StatsEntry | { date: string };
+
 export interface StatsEntry { date: string; rawHeading: string; headingText: string; headingIndex: number; tag: string; domain: string }
 export interface StatsDayActivity { date: string; topicCount: number; tags: string[]; domains: string[] }
 export interface MonthlyStats {

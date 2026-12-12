@@ -13,7 +13,7 @@ await fs.mkdir(out,{recursive:true});
 const cwd=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const{chromium,webkit,expect}=createRequire(cwd+'/package.json')('@playwright/test');
 const fixture=await fs.mkdtemp(path.join(out,'instance-'));
-await fs.writeFile(fixture+'/2026-01_学习日志.md','## 2026-01-15\n\n### 1. 恢复验收记录\n\n这里是独立合成资料，仅用于验证读取恢复。\n');
+await fs.writeFile(fixture+'/2026-01_学习日志.md','## 2026-01-15\n\n### 1. 恢复验收记录\n\n这里是独立合成资料，仅用于验证读取恢复。\n\n---\n\n## 2026-01-18\n\n没有小节的周日记录。\n');
 await fs.writeFile(fixture+'/.instance.json',JSON.stringify({schemaVersion:1,id:randomUUID()}));
 const reserve=http.createServer();reserve.listen(0,'127.0.0.1');await once(reserve,'listening');const port=reserve.address().port;await new Promise(r=>reserve.close(r));
 const base=`http://127.0.0.1:${port}/study-log`;
@@ -33,6 +33,17 @@ try{
  await page.goto(base+'?view=stats&month=2026-01');await expect(page.getByText('学习日历',{exact:true})).toBeVisible();assert.equal(statsReads,2);
  statsOffline=true;await page.reload();await expect(page.getByText('合成统计持续不可用',{exact:true})).toBeVisible();assert.equal(statsReads,4);await page.screenshot({path:out+`/browser-${engine}-stats-failure.png`});
  statsOffline=false;await page.getByRole('button',{name:/^(重试|刷新)$/}).first().click();await expect(page.getByText('学习日历',{exact:true})).toBeVisible();
+ for (const width of [390, 320]) {
+   await page.setViewportSize({width,height:700});
+   const calendar=page.locator('.stats-calendar-scroll');
+   await expect.poll(()=>calendar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+   const day=page.getByRole('button',{name:'2026-01-18，查看日志'});
+   const box=await day.boundingBox();
+   assert.ok(box.x+box.width<=width && box.width>=44 && box.height>=44);
+ }
+ await page.getByRole('button',{name:'2026-01-18，查看日志'}).click();
+ await expect(page.getByRole('paragraph').filter({hasText:'没有小节的周日记录。'})).toBeInViewport();
+ await page.setViewportSize({width:1440,height:900});
  let taskReads=0,taskOffline=false;
  await page.route('**/api/rag/tasks',async route=>{taskReads++;if(taskOffline||taskReads===1)return route.fulfill({status:502,json:{error:'合成任务持续不可用'}});return route.fulfill({json:{tasks:[]}})});
  await page.route('**/api/capabilities',async route=>{const response=await route.fetch();const body=await response.json();body.features.ragTasks={supported:true,configured:true,protocolVersion:1,questionEditing:true};body.features.rag={supported:true,configured:true};await route.fulfill({response,json:body})});

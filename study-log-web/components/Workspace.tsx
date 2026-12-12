@@ -50,7 +50,7 @@ import { BarChart3, CalendarDays, Lightbulb, Plus, Star, Tag, Tags, WandSparkles
 import type { InternalLinkTarget } from "./MarkdownPreview";
 import { buildMarkdownOutline } from "@/lib/markdown-outline";
 import { assertEditableDayBody, toEditableDayBody } from "@/lib/day-content";
-import type { StatsEntry } from "@/lib/stats-types";
+import type { StatsTarget } from "@/lib/stats-types";
 import type { WorkspaceMode } from "./LogReader";
 import "@/app/editing-workspace.css";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
@@ -264,21 +264,24 @@ export function Workspace() {
     } catch (error) { if (!(error instanceof Error && error.name === "AbortError")) setOperationError(error instanceof Error ? error.message : "删除失败，请重试"); }
     finally { setDeleting(false); }
   };
-  const openStatsEntry = async (entry: StatsEntry) => {
+  const openStatsEntry = async (entry: StatsTarget) => {
     const scroll = window.scrollY;
     const attempt = ++sourceNavigation.current;
     const revision = navigationState.current.revision;
     setNavigationError("");
     try {
-      const { day } = await requestJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(entry.date)}`);
-      if (attempt !== sourceNavigation.current || !navigationState.current.active || navigationState.current.revision !== revision) return false;
-      const heading = buildMarkdownOutline(toEditableDayBody(day.date, day.content)).filter(item => item.level === 3)[entry.headingIndex];
-      const found = heading?.text === entry.rawHeading;
-      pendingStatsLocation.current = found ? { date: entry.date, heading: heading.id } : null;
-      if (!(await selectDate(entry.date, found ? heading.id : ""))) { pendingStatsLocation.current = null; return false; }
+      let headingId = "";
+      if ("headingIndex" in entry) {
+        const { day } = await requestJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(entry.date)}`);
+        if (attempt !== sourceNavigation.current || !navigationState.current.active || navigationState.current.revision !== revision) return false;
+        const heading = buildMarkdownOutline(toEditableDayBody(day.date, day.content)).filter(item => item.level === 3)[entry.headingIndex];
+        if (heading?.text === entry.rawHeading) headingId = heading.id;
+      }
+      pendingStatsLocation.current = headingId ? { date: entry.date, heading: headingId } : null;
+      if (!(await selectDate(entry.date, headingId))) { pendingStatsLocation.current = null; return false; }
       setReturnStats({ scroll }); setReturnRag(null);
       setMode("preview"); setReading(false);
-      if (!found) setNavigationError("统计来源已变化，已打开所属日期，请刷新统计。");
+      if ("headingIndex" in entry && !headingId) setNavigationError("统计来源已变化，已打开所属日期，请刷新统计。");
       return true;
     } catch (error) {
       if (attempt === sourceNavigation.current && navigationState.current.active && navigationState.current.revision === revision && !(error instanceof Error && error.name === "AbortError")) setNavigationError(error instanceof Error ? error.message : "读取统计来源失败");

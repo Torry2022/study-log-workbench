@@ -4,7 +4,7 @@ import { CalendarDays, ChevronDown, RefreshCw, TrendingDown, TrendingUp } from "
 import { useEffect, useMemo, useState } from "react";
 import { StatsDayDetails, StatsEntryList } from "./StatsDayDetails";
 import { WorkspaceState } from "../WorkspaceState";
-import type { DomainCount, MonthlyStats, StatsEntry, TagCount } from "@/lib/stats-types";
+import type { DomainCount, MonthlyStats, StatsTarget, TagCount } from "@/lib/stats-types";
 
 type Drilldown =
   | { kind: "domain"; value: string }
@@ -21,7 +21,7 @@ type StatsOverviewProps = {
   classificationReady: boolean;
   onMonthChange: (month: string) => void;
   onRefresh: () => void;
-  onOpenEntry: (entry: StatsEntry) => void;
+  onOpenEntry: (entry: StatsTarget) => void;
 };
 
 const CHART_COLORS = [
@@ -75,7 +75,9 @@ function buildCalendar(month: string, stats: MonthlyStats | null) {
     ...Array.from({ length: daysInMonth }, (_, index) => {
       const day = index + 1;
       const date = `${month}-${String(day).padStart(2, "0")}`;
-      return { day, date, activity: byDate.get(date) || null };
+      const activity = byDate.get(date) || null;
+      const detail = !activity ? "无日志" : activity.topicCount ? `${activity.topicCount} 个日志小节` : "查看日志";
+      return { day, date, activity, label: `${date}，${detail}` };
     })
   ];
 }
@@ -178,7 +180,7 @@ export function StatsOverview({
             <CalendarDays size={15} />
             <select value={selectedMonth} onChange={(event) => onMonthChange(event.target.value)} aria-label="选择统计月份">
               {months.map((month) => (
-                <option key={month.id} value={month.id}>{month.label} · {month.dayCount} 天</option>
+                <option key={month.id} value={month.id}>{month.label}（{month.dayCount} 天）</option>
               ))}
             </select>
             <ChevronDown size={14} />
@@ -196,12 +198,12 @@ export function StatsOverview({
         <div><span>未分类标签</span><strong>{classificationReady ? stats?.unclassifiedTags.length || 0 : "—"}</strong><small>{!classificationReady ? "分类为可选整理" : stats?.unclassifiedTags.length ? "有新主题可整理" : "已有主题均已分类"}</small></div>
       </section>
 
-      <p className="stats-count-explanation">小节按三级标题计数，数量不代表掌握程度。使用示例日志同样参与统计，可编辑或删除。</p>
+      <p className="stats-count-explanation">示例日志也计入统计，可在日志中编辑或删除。</p>
 
       <section className="stats-section stats-heatmap-section">
         <div className="stats-section-heading">
-          <div><h3>学习日历</h3><p>颜色深浅表示当日日志小节数量；点击日期查看小节。</p></div>
-          <span>含小节 {stats?.technicalDayCount || 0} 天</span>
+          <div><h3>学习日历</h3><p>颜色越深，当天的小节越多。</p></div>
+          <span>{stats?.technicalDayCount || 0} 天有小节</span>
         </div>
         <div className="stats-calendar-scroll" role="region" aria-label="学习日历" tabIndex={0}>
         <div className="stats-calendar-weekdays" aria-hidden="true">{["一", "二", "三", "四", "五", "六", "日"].map((day) => <span key={day}>{day}</span>)}</div>
@@ -212,14 +214,21 @@ export function StatsOverview({
               type="button"
               className={drilldown?.kind === "day" && drilldown.value === item.date ? "stats-calendar-day active" : "stats-calendar-day"}
               data-recorded={item.activity ? "true" : "false"}
-              data-level={item.activity ? Math.max(1, Math.ceil((item.activity.topicCount / maxDayTopics) * 4)) : 0}
-              title={`${item.date}${item.activity ? `：${item.activity.topicCount} 个日志小节` : "：无日志"}`}
-              aria-haspopup="dialog"
-              onClick={event => { if (item.activity) { setDayAnchor(event.currentTarget); setDayMonth(selectedMonth); setDrilldown({ kind: "day", value: item.date }); } }}
+              data-level={item.activity?.topicCount ? Math.max(1, Math.ceil((item.activity.topicCount / maxDayTopics) * 4)) : 0}
+              title={item.label}
+              aria-label={item.label}
+              aria-haspopup={item.activity?.topicCount ? "dialog" : undefined}
+              onClick={event => {
+                if (!item.activity) return;
+                if (!item.activity.topicCount) { onOpenEntry({ date: item.date }); return; }
+                setDayAnchor(event.currentTarget);
+                setDayMonth(selectedMonth);
+                setDrilldown({ kind: "day", value: item.date });
+              }}
               disabled={!item.activity}
             >
               <span>{item.day}</span>
-              {item.activity && <small>{item.activity.topicCount}</small>}
+              {item.activity && item.activity.topicCount > 0 && <small>{item.activity.topicCount}</small>}
             </button>
           ) : <span className="stats-calendar-spacer" key={`space-${index}`} />)}
         </div>
@@ -260,7 +269,7 @@ export function StatsOverview({
             {stats?.topTags.map((item, index) => (
               <button key={item.tag} type="button" onClick={() => chooseTag(item)} className={drilldown?.kind === "tag" && drilldown.value === item.tag ? "active" : ""}>
                 <span className="stats-rank-number">{String(index + 1).padStart(2, "0")}</span>
-                <span className="stats-rank-main"><strong>{item.tag}</strong><small>{item.domain} · {item.activeDays} 天</small><i><b style={{ width: `${Math.max(4, item.count / maxTagCount * 100)}%` }} /></i></span>
+                <span className="stats-rank-main"><strong>{item.tag}</strong><small>{item.domain}，记录了 {item.activeDays} 天</small><i><b style={{ width: `${Math.max(4, item.count / maxTagCount * 100)}%` }} /></i></span>
                 <span className="stats-rank-value"><strong>{item.count}</strong><small>{item.delta === 0 ? "—" : `${item.delta > 0 ? "+" : ""}${item.delta}`}</small></span>
               </button>
             ))}

@@ -8,14 +8,14 @@ import { StatsOverview } from "./stats/StatsOverview";
 import { TaxonomyManager } from "./stats/TaxonomyManager";
 import { WorkspaceState } from "./WorkspaceState";
 import type { StatsController } from "@/hooks/use-stats";
-import type { StatsEntry } from "@/lib/stats-types";
+import type { StatsTarget } from "@/lib/stats-types";
 import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 import "@/app/stats.css";
 
 interface Props {
   onOpenLog?: () => void;
   stats: StatsController;
-  onOpenEntry?: (entry: StatsEntry) => void | Promise<boolean>;
+  onOpenEntry?: (entry: StatsTarget) => void | Promise<boolean>;
 }
 
 export function StatsNavigation({ stats, onNavigate, filtersOnly = false }: { stats: StatsController; onNavigate?: () => void; filtersOnly?: boolean }) {

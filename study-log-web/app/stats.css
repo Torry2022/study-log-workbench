@@ -257,10 +257,14 @@
 }
 
 .stats-calendar-weekdays span {
-  padding: 0 8px;
   color: var(--muted-soft);
   font-size: 11px;
-  text-align: right;
+  text-align: center;
+}
+
+.stats-heatmap-section .stats-section-heading > span {
+  flex-shrink: 0;
+  line-height: 24px;
 }
 
 .stats-calendar-day,
@@ -297,6 +301,8 @@
   border-color: var(--primary);
   box-shadow: inset 0 -2px 0 var(--primary);
 }
+
+.stats-calendar-day span { line-height: 1.2; }
 
 .stats-calendar-day small {
   position: absolute;
@@ -574,18 +580,30 @@
   .taxonomy-manager-actions .button,
   .stats-month-select { width: 100%; height: 44px; }
   .stats-month-select select { height: 44px; }
-  .stats-review-actions .stats-month-select { flex: 1 1 100%; }
-  .stats-review-actions .button { width: auto; flex: 1 1 calc(50% - 3px); }
+  .stats-review-actions .stats-month-select { min-width: 0; flex: 1; }
+  .stats-review-actions .button { width: auto; }
   .stats-metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-metric-strip > div { padding: 12px clamp(8px, 4vw - 5px, 20px); column-gap: 6px; }
+  .stats-metric-strip > div:nth-child(2) { border-right: 0; }
   .stats-metric-strip strong { font-family: var(--font-display); font-size: 30px; }
-  .stats-calendar-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .stats-heatmap-section { padding-inline: 12px; }
+  .stats-calendar-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
   .stats-calendar-weekdays,
-  .stats-calendar-grid { min-width: 332px; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 4px; }
-  .stats-calendar-day { min-height: 44px; }
+  .stats-calendar-grid { grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 4px; }
+  .stats-calendar-day { min-height: 48px; }
+
   .stats-analysis-grid,
   .taxonomy-domain-band,
   .taxonomy-filter-bar { grid-template-columns: minmax(0, 1fr); }
   .taxonomy-table-wrap { max-width: calc(100vw - 32px); -webkit-overflow-scrolling: touch; }
+}
+
+@media (max-width: 389px) {
+  .stats-heatmap-section { margin-inline: -16px; padding-inline: 0; border-inline: 0; border-radius: 0; }
+  .stats-heatmap-section .stats-section-heading { margin-inline: 16px; gap: 8px; }
+  .stats-calendar-scroll { margin-inline: clamp(0px, 50% - 160px, 16px); }
+  .stats-calendar-weekdays,
+  .stats-calendar-grid { column-gap: 2px; }
 }
 
 .stats-workspace-v2:has(> .workspace-state-module) { padding-top: 28px; }

@@ -19,8 +19,8 @@
 }
 
 .backup-dialog {
-  width: min(1500px, calc(100vw - 64px));
-  height: min(820px, calc(100svh - 48px));
+  width: min(1360px, max(1024px, 88vw), 100vw - 64px);
+  height: clamp(560px, 82dvh, 820px);
   min-height: min(560px, calc(100svh - 48px));
   max-height: min(820px, calc(100svh - 48px));
   display: grid;
@@ -97,6 +97,7 @@
 
 .backup-dialog-content {
   min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -255,6 +256,37 @@
 }
 
 .backup-diff-viewer > .version-switch button { flex: 1; min-height: 44px; }
+
+@media (min-width: 761px) {
+  .backup-dialog[data-picker="true"] {
+    width: clamp(520px, 46vw, 640px);
+    height: auto;
+    min-height: 0;
+    max-height: min(78dvh, 640px);
+  }
+
+  .backup-dialog[data-picker="true"] .backup-dialog-main { flex: 0 0 auto; }
+  .backup-dialog[data-picker="true"] .backup-version-panel { max-height: none; }
+  .backup-dialog[data-picker="true"] .backup-version-group header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+}
+
+@media (min-width: 761px), (min-width: 520px) and (max-height: 510px) {
+  .backup-dialog-main:has(.backup-diff-viewer) { min-height: 128px; }
+
+  @container backup-window (max-width: 800px) {
+    .backup-dialog-main[data-versions-expanded="false"] {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 0 minmax(0, 1fr);
+    }
+    .backup-dialog-main[data-versions-expanded="false"] .backup-diff-viewer { height: auto; }
+  }
+}
 
 .backup-diff-header {
   display: grid;
@@ -419,7 +451,6 @@
     font-size: 26px;
   }
   .backup-dialog-content {
-    overflow-y: auto;
     scrollbar-gutter: stable;
     padding: 12px 14px calc(20px + var(--safe-area-bottom));
   }
@@ -462,6 +493,29 @@
   }
 }
 
+@media (max-height: 620px) {
+  .backup-dialog-header { padding: 8px 14px; align-items: center; }
+  .backup-dialog-header h2 { font-size: 22px; }
+  .backup-dialog-actions { min-height: 54px; padding-block: 6px; }
+  .backup-dialog-content { gap: 8px; padding: 8px 12px calc(10px + var(--safe-area-bottom)); }
+}
+
+@media (min-width: 761px) and (max-height: 620px) {
+  .backup-dialog { max-height: calc(var(--mobile-viewport-height, 100dvh) - var(--safe-area-top) - var(--safe-area-bottom) - 24px); }
+}
+
+@media (min-width: 520px) and (max-height: 620px) {
+  .backup-dialog-header { padding-block: 6px; }
+  .backup-dialog-header > div:first-child > div { display: flex; align-items: baseline; gap: 10px; }
+  .backup-diff-viewer > .version-switch button { min-height: 40px; }
+}
+
+@media (min-width: 520px) and (max-width: 760px) and (max-height: 510px) {
+  .backup-dialog:has(.backup-version-toggle) { height: 100dvh; }
+  .backup-dialog-actions { flex-direction: row; align-items: center; gap: 10px; }
+  .backup-dialog-actions .button { width: auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .backup-dialog,
   .backup-version-panel { transition: none !important; }
@@ -472,5 +526,5 @@
   .backup-dialog.maximized { position: relative; inset: auto; }
 }
 @container backup-window (max-width: 800px) {
-  .backup-dialog-content { overflow-y: auto; scrollbar-gutter: stable; }
+  .backup-dialog-content { scrollbar-gutter: stable; }
 }

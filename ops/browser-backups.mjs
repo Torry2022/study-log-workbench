@@ -56,6 +56,8 @@ try {
   await expect(dialog).toContainText("合成后续分页失败"); await expect(rows).toHaveCount(1); pageFailures = false; await dialog.getByRole("button", { name: "重试", exact: true }).click();
   await expect(rows).toHaveCount(backup.write.length); await page.unroute("**/api/backups?**");
 
+  await expect.poll(() => dialog.locator(".backup-version-panel").evaluate(panel =>
+    panel.clientWidth / panel.closest(".backup-dialog").clientWidth)).toBeGreaterThan(0.8);
   await expect(rows.nth(0)).toContainText("2027-01-01 00:00:01（第 1 份）");
   await expect(rows.nth(1)).toContainText("2027-01-01 00:00:01（第 2 份）");
   await expect(rows.nth(2)).toContainText("2026-12-31 23:59:59");
@@ -63,6 +65,25 @@ try {
   let previewFailures = 1;
   await page.route("**/api/backups/preview?**", route => previewFailures-- > 0 ? route.fulfill({ status: 500, json: { error: "合成预览失败" } }) : route.continue());
   await rows.first().click(); await expect(dialog).toContainText("合成预览失败"); await dialog.getByRole("button", { name: "重试", exact: true }).click(); await expect(dialog.locator(".backup-diff-viewer")).toBeVisible(); await page.unroute("**/api/backups/preview?**");
+  await page.route("**/api/backups/preview?**", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    delete json.preview.historicalContent;
+    await route.fulfill({ response, json });
+  }, { times: 1 });
+  await rows.first().click();
+  await expect(dialog).toContainText("未能核对所选版本");
+  await expect(dialog.getByRole("button", { name: "恢复此版本" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(dialog.locator(".backup-diff-viewer")).toBeVisible();
+  const viewport = page.viewportSize();
+  for (const [width, height] of [[844, 390], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await expect(dialog.locator(".backup-version-toggle")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "恢复此版本" })).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(viewport);
+  await expect(dialog.locator(".backup-version-toggle")).toBeHidden();
   let release, started;
   const gate = new Promise(resolve => { release = resolve; }), seen = new Promise(resolve => { started = resolve; });
   await page.route("**/api/backups/preview?**", async route => {
@@ -106,7 +127,16 @@ try {
   await expect(page.locator("main .editor-date-line")).toContainText(date);
   assert.equal((await getDay(date)).exists, false);
   await open(); await expect(dialog.locator(".backup-version-date")).toContainText(date);
-  await select(); await restore(); await expect(dialog).not.toBeVisible(); assert.equal((await getDay(date)).exists, true); assert.equal((await getDay(neighborDate)).content, neighbor.content);
+  let droppedWrites = 0;
+  await page.route("**/api/backups/restore", async route => {
+    droppedWrites++;
+    assert.equal((await route.fetch()).status(), 200);
+    await route.abort("failed");
+  });
+  await select(); await restore(); await expect(dialog).not.toBeVisible();
+  await page.unroute("**/api/backups/restore");
+  assert.equal(droppedWrites, 1);
+  assert.equal((await getDay(date)).exists, true); assert.equal((await getDay(neighborDate)).content, neighbor.content);
 
   console.log("Backups: delete and restore passed");
   // Mobile compares one side at a time and remembers each side's scroll offset.

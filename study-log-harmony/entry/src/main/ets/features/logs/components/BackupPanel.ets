@@ -9,7 +9,7 @@ import { workspaceSerifFamily } from '../../../common/ui/Typography';
 import { ToolbarAction } from '../../../common/ui/ToolbarAction';
 import { BackupPreview, BackupVersion } from '../BackupModels';
 import { BackupRepository } from '../BackupRepository';
-import { matchesRestoredContent } from '../LogDayBody';
+import { editableDayBodyFromContent, matchesRestoredContent } from '../LogDayBody';
 import { DayEntry } from '../LogModels';
 
 class BackupFrameBridge {
@@ -178,6 +178,7 @@ export struct BackupPanel {
       if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
       const preview = response.preview;
       if (!preview || preview.date !== this.date || preview.kind !== 'write' || preview.id !== version.id ||
+        typeof preview.currentContent !== 'string' || typeof preview.historicalContent !== 'string' ||
         !/^[a-f0-9]{64}$/.test(preview.backupVersion)) throw new Error('历史版本响应格式异常');
       this.preview = preview;
       await this.renderPreview();
@@ -242,16 +243,18 @@ export struct BackupPanel {
         const response = await this.repository.restore({ date: preview.date, kind: 'write', id: preview.id,
           baseVersion: preview.currentVersion, backupVersion: preview.backupVersion });
         if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
-        if (!response.day || response.day.date !== preview.date || !response.day.exists || !response.day.version) {
+        if (!response.day || typeof response.day.content !== 'string' ||
+          !matchesRestoredContent(response.day, preview.date, preview.historicalContent)) {
           throw new Error('恢复响应格式异常');
         }
         restoredDay = response.day;
       } catch (error) {
         if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
-        const uncertain = !(error instanceof ApiError) || error.statusCode === 0 || error.statusCode === 409 ||
+        const uncertain = !(error instanceof ApiError) || error.statusCode === 0 ||
           error.statusCode >= 500 || error.code === 'INVALID_RESPONSE';
         let verificationFailed = false;
-        if (uncertain) {
+        // Neither an explicit rejection nor an already matching day proves that our request wrote the backup.
+        if (uncertain && editableDayBodyFromContent(preview.currentContent) !== editableDayBodyFromContent(preview.historicalContent)) {
           try {
             const current = await this.repository.day(preview.date);
             if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
@@ -265,8 +268,9 @@ export struct BackupPanel {
           } catch (_) { verificationFailed = true; }
         }
         if (!restoredDay) {
-          this.conflict = !verificationFailed && error instanceof ApiError && error.statusCode === 409;
+          this.conflict = uncertain || (error instanceof ApiError && error.statusCode === 409);
           this.restoreError = verificationFailed ? '恢复结果未确认，请检查连接后重试。' :
+            uncertain ? '无法确认是否已恢复，请重新预览并核对当前日志。' :
             this.conflict ? '内容已变化，请重新预览并确认后再恢复。' :
             error instanceof Error ? error.message : '恢复失败';
           return;
@@ -276,6 +280,7 @@ export struct BackupPanel {
         try { await this.onRestored(restoredDay); }
         catch (_) {
           if (lifecycle === this.lifecycle && revision === this.previewRevision) {
+            this.conflict = true;
             this.restoreError = '服务器已恢复，但编辑器同步失败。请刷新日志。';
           }
         }
@@ -398,7 +403,7 @@ export struct BackupPanel {
         Flex({ direction: FlexDirection.Row,
           wrap: this.wide() ? FlexWrap.NoWrap : FlexWrap.Wrap,
           justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
-          Text(this.conflict ? '请重新预览后再恢复。' : '仅恢复当前日志，恢复前会保留现有文件。')
+          Text(this.conflict ? '重新预览只会更新对比内容，不会修改日志。' : '仅恢复当前日志，恢复前会保留现有文件。')
             .fontSize(12).fontColor($r('app.color.muted'))
             .width(this.wide() ? undefined : '100%')
             .layoutWeight(this.wide() ? 1 : 0)

@@ -1,4 +1,4 @@
-import { ApiRequestError, requestLogJson } from "./client-http";
+import { ApiRequestError, requestJson, requestLogJson } from "./client-http";
 import { normalizeDayContent, toEditableDayBody } from "./day-content";
 import type { DayEntry } from "./types";
 
@@ -34,4 +34,47 @@ export async function writeLogDay(previous: DayEntry, content: string, baseVersi
     }
     throw conflict ?? new Error("无法确认日志是否已保存，当前修改已保留，请重试");
   }
+}
+
+export interface BackupPreview {
+  date: string;
+  kind: "write";
+  id: string;
+  historicalContent: string;
+  currentContent: string;
+  currentVersion: string | null;
+  backupVersion: string;
+}
+
+export async function restoreLogDay(preview: BackupPreview, signal: AbortSignal): Promise<DayEntry> {
+  const { date, kind, id } = preview;
+  const expected = toEditableDayBody(date, normalizeDayContent(date, preview.historicalContent));
+  const matches = (day?: DayEntry) => Boolean(day?.date === date && day.exists && day.version &&
+    typeof day.content === "string" && toEditableDayBody(date, day.content) === expected);
+  const deadline = AbortSignal.timeout(30_000);
+  let failure: ApiRequestError | undefined;
+  try {
+    const payload = await requestJson<{ day: DayEntry }>("/api/backups/restore", {
+      method: "POST", signal: AbortSignal.any([signal, deadline]),
+      body: JSON.stringify({ date, kind, id, baseVersion: preview.currentVersion, backupVersion: preview.backupVersion })
+    });
+    if (matches(payload?.day)) return payload.day;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status >= 500) failure = error;
+    else if (!deadline.aborted && !(error instanceof TypeError || error instanceof ApiRequestError &&
+      error.code === "INVALID_RESPONSE")) throw error;
+  }
+
+  // Never repeat a restore. An unchanged day cannot prove a lost write succeeded.
+  signal.throwIfAborted();
+  if (toEditableDayBody(date, preview.currentContent) !== expected) {
+    const latest = await requestLogJson<{ day: DayEntry }>("/api/logs/day?date=" + encodeURIComponent(date), signal)
+      .catch(error => {
+        if (signal.aborted || error instanceof ApiRequestError && error.status === 401) throw error;
+        return null;
+      });
+    if (latest && matches(latest.day)) return latest.day;
+    if (failure && latest?.day?.date === date && latest.day.content === preview.currentContent) throw failure;
+  }
+  throw new ApiRequestError("无法确认是否已恢复，请重新预览并核对当前日志", 409, "RESTORE_UNCONFIRMED");
 }

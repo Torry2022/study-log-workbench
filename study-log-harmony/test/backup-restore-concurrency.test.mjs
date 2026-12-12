@@ -14,7 +14,7 @@ function compile(source, globals = {}) {
 const root = '../entry/src/main/ets/features/logs/';
 const body = compile(await readFile(new URL(root + 'LogDayBody.ets', import.meta.url), 'utf8'));
 const source = await readFile(new URL(root + 'components/BackupPanel.ets', import.meta.url), 'utf8');
-const start = source.indexOf('  private async restore():');
+const start = source.indexOf('  private async selectVersion(');
 assert.ok(start > 0);
 const method = source.slice(start, source.indexOf('\n  @Builder', start));
 class ApiError extends Error {
@@ -28,7 +28,7 @@ function subject(read) {
   const applied = [], busy = [], requests = [];
   const panel = new Panel();
   Object.assign(panel, { preview: { date, id: 'synthetic', currentVersion: 'v1',
-    backupVersion: 'history-v1', historicalContent: historical },
+    backupVersion: 'history-v1', currentContent: 'original', historicalContent: historical },
     lifecycle: 1, previewRevision: 1, webContentReady: true, conflict: false,
     busy: () => false, onBeforeRestore: async () => true,
     onBusyChange: value => busy.push(value), onRestored: async value => applied.push(value),
@@ -57,6 +57,7 @@ test('actual backup restore accepts only the matching readback and retains an un
   assert.equal(unknown.applied.length, 0);
   assert.equal(unknown.panel.restoreError, '恢复结果未确认，请检查连接后重试。');
   assert.equal(unknown.panel.restoring, false);
+  assert.equal(unknown.panel.conflict, true);
 });
 
 test('actual backup restore ignores verification arriving after its panel lifecycle ends', async () => {
@@ -68,4 +69,45 @@ test('actual backup restore ignores verification arriving after its panel lifecy
   resolve({ day: day(historical) });
   await pending;
   assert.equal(state.applied.length, 0);
+});
+
+test('a rejected restore cannot discard a draft even if another writer installed the same content', async () => {
+  const state = subject(async () => ({ day: day(historical) }));
+  state.panel.repository.restore = async () => { throw new ApiError(409); };
+  await state.panel.restore();
+  assert.equal(state.applied.length, 0);
+  assert.equal(state.panel.conflict, true);
+});
+
+test('a lost response cannot confirm a day that already matched the preview', async () => {
+  const state = subject(async () => ({ day: day(historical, 'v1') }));
+  state.panel.preview.currentContent = historical;
+  await state.panel.restore();
+  assert.equal(state.applied.length, 0);
+  assert.equal(state.panel.conflict, true);
+  await state.panel.restore();
+  assert.equal(state.requests.length, 1);
+});
+
+test('a mismatched success response and an unavailable read require a new preview', async () => {
+  const state = subject(async () => { throw new ApiError(503); });
+  state.panel.repository.restore = async () => ({ day: day('other content') });
+  await state.panel.restore();
+  assert.equal(state.applied.length, 0);
+  assert.equal(state.panel.conflict, true);
+});
+
+test('an incomplete preview cannot restore the previously selected backup and can be retried in place', async () => {
+  const { panel, requests } = subject();
+  panel.date = date;
+  const selected = { date, id: 'newer', kind: 'write', currentContent: 'current', backupVersion: 'a'.repeat(64) };
+  panel.repository.preview = async () => ({ preview: selected });
+  await panel.selectVersion(selected);
+  assert.match(panel.previewError, /格式异常/);
+  await panel.restore();
+  assert.equal(requests.length, 0);
+  panel.repository.preview = async () => ({ preview: { ...selected, historicalContent: historical } });
+  await panel.selectVersion(selected);
+  assert.equal(panel.previewError, '');
+  assert.equal(panel.preview.id, selected.id);
 });

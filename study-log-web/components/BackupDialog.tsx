@@ -6,6 +6,7 @@ import { ArchiveRestore, DatabaseBackup, Maximize2, Minimize2, RefreshCw, X } fr
 import { useEffect, useRef, useState } from "react";
 import { BackupDiffViewer } from "@/components/BackupDiffViewer";
 import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { restoreLogDay, type BackupPreview } from "@/lib/log-writes";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import type { DayEntry } from "@/lib/types";
 import "@/app/backup.css";
@@ -18,15 +19,6 @@ interface BackupVersion {
   fileName: string;
 }
 interface BackupOverview { write: BackupVersion[]; nextCursor: string | null }
-interface BackupPreview {
-  date: string;
-  kind: "write";
-  id: string;
-  historicalContent: string;
-  currentContent: string;
-  currentVersion: string | null;
-  backupVersion: string;
-}
 export interface BackupDialogProps {
   date: string;
   active?: boolean;
@@ -172,12 +164,16 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
     previewRequest.current?.abort();
     const controller = new AbortController();
     previewRequest.current = controller;
-    setSelected(version); setPreview(null); setPreviewLoading(true);
+    setSelected(version); setVersionsExpanded(false); setPreview(null); setPreviewLoading(true);
     setError(""); setConflict(false);
     try {
       const params = new URLSearchParams({ date, kind: "write", id: version.id });
       const { preview: result } = await requestJson<{ preview: BackupPreview }>(`/api/backups/preview?${params}`, { signal: controller.signal });
-      if (current(controller)) { setPreview(result); setVersionsExpanded(false); }
+      if (result?.date !== date || result.kind !== version.kind || result.id !== version.id ||
+          typeof result.currentContent !== "string" || typeof result.historicalContent !== "string") {
+        throw new Error("未能核对所选版本，请重试");
+      }
+      if (current(controller)) setPreview(result);
     } catch (previewError) {
       if (current(controller)) setError(previewError instanceof Error ? previewError.message : "读取历史版本失败");
     } finally {
@@ -195,10 +191,7 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
     try {
       if (!(await beforeRestore()) || !current(controller)) return;
       setBusy("restoring");
-      const { day } = await requestJson<{ day: DayEntry }>("/api/backups/restore", {
-        method: "POST", signal: controller.signal,
-        body: JSON.stringify({ date, kind: "write", id: selected.id, baseVersion: preview.currentVersion, backupVersion: preview.backupVersion })
-      });
+      const day = await restoreLogDay(preview, controller.signal);
       if (!current(controller)) return;
       latest.current.onRestored(day);
       closing.current = true;
@@ -218,7 +211,7 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
   if (!active) return null;
   return (
     <div ref={backdropRef} className="backup-dialog-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && closeDialog()}>
-      <section className={`backup-dialog${maximized ? " maximized" : ""}`} role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
+      <section className={`backup-dialog${maximized ? " maximized" : ""}`} data-picker={!selected && !maximized} role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
         <header className="backup-dialog-header">
           <div><span className="backup-dialog-icon"><DatabaseBackup size={20} /></span><div><h2 id="backup-dialog-title">日志历史版本</h2><p className="backup-version-date">{date} 的日志</p></div></div>
           <div className="backup-dialog-window-actions">
@@ -227,8 +220,8 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
           </div>
         </header>
         <div className="backup-dialog-content">
-          <InlineStatus show={Boolean(error)}><div className="backup-dialog-error" role="alert">{error}</div></InlineStatus>
-          {selected && <button className="button backup-version-toggle" type="button" aria-expanded={versionsExpanded} aria-controls="backup-versions" onClick={() => setVersionsExpanded(value => !value)}>
+          <InlineStatus show={Boolean(preview && error)}><div className="backup-dialog-error" role="alert">{error}</div></InlineStatus>
+          {selected && <button className="button backup-version-toggle" type="button" disabled={Boolean(busy)} aria-expanded={versionsExpanded} aria-controls="backup-versions" onClick={() => setVersionsExpanded(value => !value)}>
             <span>{versionLabel(selected, versions)}</span>
             <span>{versionsExpanded ? "收起列表" : "更换版本"}</span>
           </button>}
@@ -242,10 +235,10 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
             <section className="backup-preview-panel">
               {previewLoading ? <BackupState kind="loading" title="正在读取历史日志" /> : preview ? <>
                 <BackupDiffViewer key={`${preview.id}:${preview.currentVersion}:${preview.backupVersion}`} currentContent={preview.currentContent} historicalContent={preview.historicalContent} historicalLabel={selected ? versionLabel(selected, versions) : "历史版本"} />
-                <footer className="backup-dialog-actions"><p>{conflict ? "内容已变化，请重新预览并确认后再恢复。" : "仅恢复所选日期，其他日期保持不变。"}</p>
+                <footer className="backup-dialog-actions"><p>{conflict ? "重新预览只会更新对比内容，不会修改日志。" : "仅恢复所选日期，其他日期保持不变。"}</p>
                   {conflict ? <button className="button secondary" type="button" onClick={() => selected && void selectVersion(selected)}><RefreshCw size={16} />重新预览</button> : <button className="button primary" type="button" onClick={() => void restoreSelected()} disabled={Boolean(busy)}><ArchiveRestore size={16} />{busy === "confirming" ? "等待确认" : busy === "restoring" ? "恢复中" : "恢复此版本"}</button>}
                 </footer>
-              </> : selected && error ? <BackupState kind="error" title="未能读取历史日志" onRetry={() => void selectVersion(selected)} /> : <BackupState kind="empty" title="选择一个版本，查看历史内容" />}
+              </> : selected && error ? <BackupState kind="error" title={error} onRetry={() => void selectVersion(selected)} /> : <BackupState kind="empty" title="选择一个版本，查看历史内容" />}
             </section>
           </div>
         </div>

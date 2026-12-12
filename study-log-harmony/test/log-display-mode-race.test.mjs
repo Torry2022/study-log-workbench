@@ -17,7 +17,7 @@ const code = ts.transpileModule(`export class Reader {\n${method('switchMode')}\
 }).outputText;
 const module = { exports: {} };
 class FrameAction { constructor(callback) { this.callback = callback; } }
-runInNewContext(code, { module, exports: module.exports, FrameAction });
+runInNewContext(code, { module, exports: module.exports, FrameAction, activeInstance: { namespace: 'mode-test' } });
 
 test('reselecting source mode does not strand its covered transition', async () => {
   const frames = [];

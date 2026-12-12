@@ -165,6 +165,7 @@ test("real GET route authenticates cookie and Bearer, rejects long queries, and 
       if (name === "next/server") return { NextRequest, NextResponse };
       if (name === "node:crypto") return crypto;
       if (name in dependencies) return dependencies[name];
+      if (name === "./server-diagnostics") return { recordServerDiagnostic: () => {} };
       throw new Error(`Unexpected dependency: ${name}`);
     } });
     return module.exports;

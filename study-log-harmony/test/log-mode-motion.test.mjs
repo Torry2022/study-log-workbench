@@ -34,10 +34,13 @@ async function fixture(from = 'source', wide = true, options = {}) {
   const pageSource = await read('features/logs/LogsReaderPage');
   const names = ['switchMode', 'settleModeOnNextFrame'];
   const { Page } = compile('export class Page { ' + names.map(name => method(pageSource, name)).join('\n') + ' }', {
-    FrameAction: class { constructor(fn) { this.fn = fn; } }
+    FrameAction: class { constructor(fn) { this.fn = fn; } },
+    activeInstance: { namespace: 'mode-test' },
+    editorDrafts: { find: (scope, kind, date) => options.findDraft?.(scope, kind, date) }
   });
   const page = new Page(), day = { date: '2026-08-01' };
-  const session = { day, selectedDate: day.date, text: '原合成正文', editorDocumentKey: 'editor:1', editorPending: false };
+  const session = { day, selectedDate: day.date, baseline: '原合成正文', text: '原合成正文', editorDocumentKey: 'editor:1',
+    editorPending: false, isDirty() { return this.text !== this.baseline; }, resetEditor(body) { this.text = body; } };
   Object.assign(page, {
     sourceMode: from === 'source', splitMode: from === 'split', modeRequestRevision: 0, modeLayoutRevision: 0,
     editorLifecycleRevision: 0, continuation: { continuationBusy: false }, logSession: session, session,
@@ -104,4 +107,20 @@ test('a superseded snapshot failure cannot flash an error over the newer mode', 
   old.reject(Error('obsolete snapshot failure')); await first;
   assert.equal(f.session.text, '新合成正文'); assert.equal(f.page.splitMode, true);
   assert.equal(f.page.saveError, undefined); assert.equal(f.page.documents.errorMessage, undefined);
+});
+
+test('opening the original journal in split mode restores its unsaved body and base version', async () => {
+  const checked = [];
+  const f = await fixture('preview', true, { findDraft: (...target) => {
+    checked.push(target);
+    return { body: '本机未保存草稿', baseVersion: 'base-version' };
+  } });
+  f.session.day.version = 'base-version';
+  const pending = f.invoke('split');
+  await f.covered(); await pending; f.frame(); f.viewportReady();
+  assert.deepEqual(checked, [['mode-test', 'log', f.session.selectedDate]]);
+  assert.equal(f.page.splitMode, true);
+  assert.equal(f.session.text, '本机未保存草稿');
+  assert.equal(f.session.baseVersion, 'base-version');
+  assert.equal(f.session.isDirty(), true);
 });

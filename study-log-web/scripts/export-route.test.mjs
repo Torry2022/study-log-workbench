@@ -29,6 +29,7 @@ test("actual export route authenticates first, returns verified ZIP bytes/Chines
       if (name === "next/server") return next;
       if (name === "node:crypto") return crypto;
       if (name in dependencies) return dependencies[name];
+      if (name === "./server-diagnostics") return { recordServerDiagnostic: () => {} };
       throw new Error(`Unexpected dependency ${name}`);
     } });
     return module.exports;

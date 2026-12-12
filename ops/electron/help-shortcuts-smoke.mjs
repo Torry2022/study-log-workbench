@@ -22,17 +22,15 @@ async function exercise(page, name) {
     }, date);
     assert.equal(status, 200);
   }
-  await page.goto(base + '?date=2026-06-01'); await expect(page.locator('.markdown-preview h3')).toHaveText('合成学习记录 2026-06-01');
+  await page.goto(base + '?date=2026-06-01'); await expect(page.locator('.markdown-preview h3:not([inert] *)')).toHaveText('合成学习记录 2026-06-01');
   console.log(name, await page.evaluate(() => ({ width: innerWidth, height: innerHeight, help: document.querySelectorAll('[aria-label=使用帮助]').length })));
   const help = page.getByRole('dialog', { name: '使用帮助', exact: true });
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     const trigger = page.getByRole('button', { name: '使用帮助', exact: true });
     await trigger.click(); await expect(help).toBeVisible();
-    for (const [level, label] of [[3, '三级标题'], [4, '四级标题'], [5, '五级标题'], [6, '六级标题']]) {
-      const row = help.locator('dl > div').filter({ hasText: `Ctrl + Alt + ${level}` });
-      await expect(row).toContainText(label);
-    }
+    const headings = help.locator('dl > div').filter({ hasText: 'Ctrl + Alt + 3–6' });
+    await expect(headings).toContainText('设为三级至六级标题');
     await expect(help.getByRole('button', { name: '关闭帮助' })).toBeFocused();
     await page.keyboard.press('Tab'); await expect(help.getByRole('button', { name: '关闭帮助' })).toBeFocused();
     await page.keyboard.press('Control+Alt+q'); await page.keyboard.press('Control+Shift+F');
@@ -41,13 +39,13 @@ async function exercise(page, name) {
     await page.screenshot({ path: path.join(evidence, `${name}-${theme}-help.png`) });
     await page.keyboard.press('Escape'); await expect(help).toHaveCount(0); await expect(trigger).toBeFocused();
   }
-  await blur(page); await page.keyboard.press('ArrowLeft'); await expect(page.locator('.reader-toolbar-log .reader-heading-row h2')).toContainText('2026-06-02'); await expect(page.locator('.markdown-preview h3')).toHaveText('合成学习记录 2026-06-02');
-  await blur(page); await page.keyboard.press('ArrowRight'); await expect(page.locator('.reader-toolbar-log .reader-heading-row h2')).toContainText('2026-06-01'); await expect(page.locator('.markdown-preview h3')).toHaveText('合成学习记录 2026-06-01');
+  await blur(page); await page.keyboard.press('ArrowLeft'); await expect(page.locator('.reader-toolbar-log .reader-heading-row h2')).toContainText('2026-06-02'); await expect(page.locator('.markdown-preview h3:not([inert] *)')).toHaveText('合成学习记录 2026-06-02');
+  await blur(page); await page.keyboard.press('ArrowRight'); await expect(page.locator('.reader-toolbar-log .reader-heading-row h2')).toContainText('2026-06-01'); await expect(page.locator('.markdown-preview h3:not([inert] *)')).toHaveText('合成学习记录 2026-06-01');
   await page.keyboard.press('Control+g'); await expect(page.getByRole('dialog', { name: '跳转到指定日期' })).toBeVisible(); await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+F'); const search = page.getByRole('combobox', { name: '搜索全部日志' }); await expect(search).toBeFocused();
   await search.fill('没有匹配的合成词'); await page.keyboard.press('ArrowRight'); assert.ok(page.url().includes('2026-06-01')); await search.fill('');
   await page.getByRole('button', { name: '源码', exact: true }).filter({ visible: true }).click();
-  const editor = page.locator('.cm-content'); await editor.click();
+  const editor = page.locator('.cm-content[contenteditable=true]'); await editor.click();
   const original = await editor.innerText();
   await page.keyboard.press('Control+Home');
   for (const level of [4, 5, 6, 3]) {
@@ -71,7 +69,7 @@ async function exercise(page, name) {
   await confirm.getByRole('button', { name: '取消', exact: true }).click(); await expect(confirm).toHaveCount(0); await expect(editor).toContainText('未保存快捷键草稿');
   const saved = page.waitForResponse(r => r.url().endsWith('/api/logs/day') && r.request().method() === 'PUT');
   await editor.click(); await page.keyboard.press('Control+s'); assert.equal((await saved).status(), 200);
-  await page.getByRole('button', { name: '折叠左侧栏', exact: true }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: '折叠日志导航', exact: true }).filter({ visible: true }).click();
   await page.keyboard.press('Control+Alt+q'); await expect(page.locator('.view-qa')).toBeVisible();
   await blur(page); await page.keyboard.press('Control+Alt+n'); await expect(page.locator('.view-log')).toBeVisible(); await expect(page.getByLabel('新建指定日期')).toBeFocused();
   await blur(page); await page.evaluate(() => { const probe = document.createElement('div'); probe.id = 'shortcut-scroll'; probe.style.height = '3000px'; document.body.append(probe); window.scrollTo(0, 500); });
@@ -102,6 +100,9 @@ try {
     await expect(web.locator('.help-dialog').getByText('Shift + Enter', { exact: true })).toBeInViewport();
     await web.screenshot({ path: path.join(evidence, 'browser-mobile-help-bottom.png') });
     await web.keyboard.press('Escape'); await expect(web.locator('.help-dialog')).toHaveCount(0);
+    const settings = web.getByRole('dialog', { name: '应用设置' });
+    await expect(settings).toBeVisible();
+    await web.keyboard.press('Escape'); await expect(settings).toHaveCount(0);
     await blur(web); await web.keyboard.press('Control+Shift+F'); await expect(web.getByRole('combobox', { name: '搜索全部日志' })).toBeFocused();
     await web.keyboard.press('Escape'); await blur(web); await web.keyboard.press('Control+Alt+n'); await expect(web.getByLabel('新建指定日期')).toBeFocused();
     rows.push({ mobileHelpAndShortcuts: true });

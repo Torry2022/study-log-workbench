@@ -21,7 +21,7 @@ async function exercise(page, name) {
   }, body); assert.equal(status, 200);
   await page.goto(base + '?date=2026-06-03'); await expect(page.locator('.markdown-preview h3').first()).toHaveText('第1段');
   let writes = 0; page.on('request', request => { if (request.method() === 'PUT') writes++; });
-  const preview = page.locator('.markdown-preview'), editor = page.locator('.cm-content');
+  const preview = page.locator('.markdown-preview').filter({ visible: true }), editor = page.locator('.cm-content[contenteditable=true]');
   const mode = label => page.getByRole('button', { name: label, exact: true }).filter({ visible: true });
   await preview.locator('p').first().click(); await expect(preview).toBeVisible();
   await preview.locator('p').first().dblclick(); await expect(preview).toBeVisible(); assert.ok(await page.evaluate(() => Boolean(getSelection()?.toString())));
@@ -61,7 +61,7 @@ try {
     const cookies = await app.evaluate(async ({ webContents }) => webContents.getAllWebContents().find(c => /^http/.test(c.getURL())).session.cookies.get({ name: 'study_log_session' }));
     await context.addCookies(cookies.map(c => ({ name: c.name, value: c.value, url: new URL(page.url()).origin, httpOnly: true, sameSite: 'Lax' })));
     const web = await context.newPage(); await web.goto(page.url()); await exercise(web, 'browser');
-    await web.setViewportSize({ width: 420, height: 800 }); await web.locator('.markdown-preview p').first().click({ clickCount: 3 }); await expect(web.locator('.cm-content')).toBeFocused();
+    await web.setViewportSize({ width: 420, height: 800 }); await web.locator('.markdown-preview p').first().click({ clickCount: 3 }); await expect(web.locator('.cm-content[contenteditable=true]')).toBeFocused();
     await web.screenshot({ path: path.join(evidence, 'browser-narrow-source.png') });
   } finally { await browser.close(); }
   assert.deepEqual(errors, []); await fs.writeFile(path.join(evidence, 'report.json'), JSON.stringify({ passed: true, reports }, null, 2)); console.log(evidence);

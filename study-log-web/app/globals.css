@@ -309,7 +309,7 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 @keyframes result-surface-enter { from { opacity: 0.72; } to { opacity: 1; } }
 .result-surface-reveal { animation: result-surface-enter 140ms ease-out both; }
 @keyframes secondary-page-enter {
-  from { opacity: 0; transform: translateX(16px); }
+  from { opacity: 0; transform: translateX(12px); }
   to { opacity: 1; transform: translateX(0); }
 }
 .secondary-page-reveal { animation: secondary-page-enter 180ms ease-out both; }

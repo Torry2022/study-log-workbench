@@ -598,7 +598,6 @@
 
   .notes-composer-heading label {
     justify-content: space-between;
-    padding-left: 50px;
   }
 
   .notes-composer-heading input {
@@ -703,7 +702,7 @@
 
   .notes-composer {
     margin: 0 0 48px;
-    padding: 14px;
+    padding: 14px 0;
   }
 
   .notes-composer-heading {

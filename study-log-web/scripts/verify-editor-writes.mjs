@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect, webkit } from "@playwright/test";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "study-log-editor-writes-"));
 const portCheck = http.createServer();
@@ -37,6 +37,16 @@ try {
     await verify(page);
     await page.close();
   }
+  await browser.close();
+  browser = await webkit.launch();
+  const narrow = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  assert.ok((await narrow.request.post(url + "/api/auth/login", { data: { password } })).ok());
+  await narrow.goto(url + "?view=notes");
+  await narrow.locator(".notes-new-mobile").click();
+  await expect(narrow.locator(".notes-composer")).toBeVisible();
+  await narrow.evaluate(() => document.fonts.ready);
+  assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await expect(narrow.locator('.notes-composer input[type="datetime-local"]')).toBeInViewport({ ratio: 1 });
 } finally {
   await browser?.close();
   if (server.exitCode === null) {
@@ -246,7 +256,7 @@ async function verifyLoginExpiry(page) {
     await save.click();
     await expect.poll(draftIds).toEqual([]);
     await page.reload();
-    await expect(page.getByText(text, { exact: false }).first()).toBeVisible();
+    await expect(page.getByText(text, { exact: false }).filter({ visible: true }).first()).toBeVisible();
     await expect(button("保留草稿")).toBeHidden();
   }
 }

@@ -33,7 +33,10 @@ async function request(route, method = "GET", body) {
 }
 async function waitWeb() {
   for (let attempt = 0; attempt < 100; attempt++) {
-    try { if ((await fetch(base, { signal: AbortSignal.timeout(1000) })).ok) return; } catch {}
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1000);
+    try { if ((await fetch(base, { signal: controller.signal })).ok) return; } catch {}
+    finally { clearTimeout(timeout); }
     await delay(500);
   }
   throw new Error("Synthetic Docker Web did not become ready.");
@@ -109,9 +112,12 @@ try {
   await compose(["run", "--rm", "--no-deps", "tools", "ops/archive-cli.mjs", "restore", "/instances/synthetic.slarchive", "/instances/restored"]);
   const restored = path.join(root, "restored"), restoredSnapshot = await snapshot(restored);
   const taskDatabase = "data/state/rag-tasks.sqlite";
+  const diagnosticPrefix = "backups/.diagnostics/";
   assert.ok(beforeArchive[taskDatabase] && restoredSnapshot[taskDatabase]);
+  assert.ok(Object.keys(beforeArchive).some(name => name.startsWith(diagnosticPrefix)));
+  assert.ok(!Object.keys(restoredSnapshot).some(name => name.startsWith(diagnosticPrefix)));
   assert.deepEqual(Object.fromEntries(Object.entries(restoredSnapshot).filter(([name]) => name !== taskDatabase)),
-    Object.fromEntries(Object.entries(beforeArchive).filter(([name]) => name !== taskDatabase)));
+    Object.fromEntries(Object.entries(beforeArchive).filter(([name]) => name !== taskDatabase && !name.startsWith(diagnosticPrefix))));
   const inspectTasks = async directory => JSON.parse(await compose(["run", "--rm", "--no-deps", "tools", "--input-type=module", "-e",
     `const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync('/instances/${directory}/data/state/rag-tasks.sqlite',{readOnly:true});console.log(JSON.stringify({schema:db.prepare('PRAGMA user_version').get().user_version,check:db.prepare('PRAGMA quick_check').get().quick_check,tasks:db.prepare('SELECT * FROM tasks ORDER BY id').all(),leases:db.prepare('SELECT * FROM leases').all(),worker:db.prepare('SELECT * FROM worker').all()}));db.close();`]));
   const sourceTasks = await inspectTasks("instance"), restoredTasks = await inspectTasks("restored");
@@ -125,7 +131,7 @@ try {
   assert.equal((await (await request("/api/capabilities")).json()).instanceId, identity);
   assert.equal((await (await request("/api/logs/day?date=2026-01-01")).json()).day.content, saved.content);
   assert.equal((await (await request("/api/notes")).json()).notes.length, 1);
-  mark("same-version user-file byte equality, task database integrity/ownership reset, no overwrite, identity/auth/data usable after restore");
+  mark("same-version user-file byte equality, diagnostic exclusion, task ownership reset and usable authentication after restore");
   await fs.writeFile(path.join(root, "report.json"), JSON.stringify({ composeFile: process.env.TEST_COMPOSE_FILE || "compose.yaml", imageIds: JSON.parse(await docker(["image", "inspect", environment.WEB_IMAGE, environment.MCP_IMAGE, environment.TOOLS_IMAGE, "--format", "{{json .Id}}"] ).then(value => "[" + value.split(/\r?\n/).join(",") + "]")), project, root, passed, testedAt: new Date().toISOString(), limitation: "Synthetic maintainer-run acceptance; independent installation, real models and cross-version upgrade remain unverified." }, null, 2));
   console.log(JSON.stringify({ passed, report: path.join(root, "report.json") }));
 } finally {

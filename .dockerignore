@@ -10,6 +10,10 @@ study-log-web/test-results/
 study-log-web/playwright-report/
 !ops/
 !ops/instance.mjs
+!ops/ai-settings.mjs
+!ops/desktop/
+!ops/desktop/security.mjs
+!ops/desktop/windows-system.mjs
 !ops/welcome-log.md
 !ops/welcome-workspace-log.md
 !ops/service.mjs

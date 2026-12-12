@@ -15,6 +15,7 @@ export struct DiagnosticsPanel {
   @State private hours: number = 24;
   @State private recordCount: number = 0;
   @State private busy: boolean = false;
+  @State private confirmClear: boolean = false;
   @State private hoveredRange: number = -1;
   @State private issue: string = '';
   aboutToAppear(): void { this.refresh(); }
@@ -35,8 +36,14 @@ export struct DiagnosticsPanel {
     finally { this.busy = false; }
   }
   private clear(): void {
-    diagnostics.clear(); this.refresh();
-    appFeedback.show(diagnostics.limited ? '清空失败，请重试' : '诊断记录已清空', diagnostics.limited ? 'error' : 'success');
+    this.confirmClear = false;
+    diagnostics.clear();
+    if (diagnostics.limited) {
+      this.issue = '清空失败，请重试';
+      return;
+    }
+    this.recordCount = 0; this.issue = '';
+    appFeedback.show('诊断记录已清空', 'success');
   }
   build() {
     Column() {
@@ -52,22 +59,32 @@ export struct DiagnosticsPanel {
                 .borderRadius(8).clip(true)
                 .attributeModifier(new InteractiveSurface(this.hours === hours ? $r('app.color.canvas') : Color.Transparent, this.hoveredRange === hours))
                 .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredRange = hover ? hours : -1))
-                .enabled(!this.busy).onClick(() => { this.hours = hours; this.refresh(); })
+                .enabled(!this.busy && !this.confirmClear).onClick(() => { this.hours = hours; this.refresh(); })
             })
           }.width('100%').padding(4).backgroundColor($r('app.color.surface_soft')).borderRadius(10)
           Text(this.recordCount ? '所选范围内有 ' + this.recordCount + ' 条记录' : '所选范围内暂无记录')
             .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%').margin({ top: 18 })
-          Text('文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。')
-            .fontSize(13).lineHeight(20).fontColor($r('app.color.muted')).width('100%').margin({ top: 10 })
+          if (!this.confirmClear) {
+            Text('文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。')
+              .fontSize(13).lineHeight(20).fontColor($r('app.color.muted')).width('100%').margin({ top: 10 })
+          }
           InlineStatus({ text: this.issue, compact: true, error: true })
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 18, bottom: 18, left: this.embedded ? 16 : 20, right: this.embedded ? 16 : 20 }).constraintSize({ maxWidth: 600 })
       }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
+      if (this.confirmClear) {
+        Text('将清空本机保留的全部诊断记录，包括所选范围以外的记录。学习日志不受影响。')
+          .fontSize(14).lineHeight(21).fontColor($r('app.color.ink')).width('100%').padding({ left: 20, right: 20, top: 8, bottom: 12 })
+      }
       Row() {
-        ToolbarAction({ label: '清空记录', showIcon: false, segmented: true, controlHeight: 44,
-          available: !this.busy && this.recordCount > 0, onAction: () => this.clear() })
+        ToolbarAction({ label: this.confirmClear ? '取消' : '清空记录', showIcon: false, segmented: true, controlHeight: 44,
+          available: !this.busy && this.recordCount > 0, onAction: () => { this.confirmClear = !this.confirmClear; } })
         Blank()
-        ToolbarAction({ label: '导出日志', useSymbol: true, symbol: $r('sys.symbol.square_and_arrow_down'), primary: true, controlHeight: 44,
-          available: !this.busy && this.recordCount > 0, busy: this.busy, onAction: () => this.exportFile() })
+        if (this.confirmClear) {
+          ToolbarAction({ label: '确认清空', showIcon: false, danger: true, controlHeight: 44, onAction: () => this.clear() })
+        } else {
+          ToolbarAction({ label: '导出日志', useSymbol: true, symbol: $r('sys.symbol.square_and_arrow_down'), primary: true, controlHeight: 44,
+            available: !this.busy && this.recordCount > 0, busy: this.busy, onAction: () => this.exportFile() })
+        }
       }.width('100%').padding({ left: 20, right: 20, top: 12, bottom: 12 }).flexShrink(0)
         .border({ width: { top: 1 }, color: $r('app.color.hairline') })
     }.width('100%').height('100%')

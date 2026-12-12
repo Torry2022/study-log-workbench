@@ -20,7 +20,7 @@ function harness(saved, now=Date.now()) {
     {module,exports:module.exports,fileIo,util:{generateRandomUUID:randomUUID},bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},getBundleInfoForSelfSync:()=>({versionName:'0.3.0'})},
       Date:class extends Date{static now(){return clock}},setTimeout,clearTimeout,JSON,Number,Array,Error});
   const store=new module.exports.DiagnosticStore();store.initialize('/private');
-  return{store,files,advance:ms=>clock+=ms,load:()=>JSON.parse(store.export(0))};
+  return{store,files,fileIo,advance:ms=>clock+=ms,load:()=>JSON.parse(store.export(0))};
 }
 test('native storage sanitizes historical fields, paths, text and future records before persistence',()=>{
   const now=Date.now(), id=randomUUID(), old=[
@@ -58,4 +58,18 @@ test('native ranges, corrupt storage, oversized storage and clear retain usable 
   assert.ok(Buffer.byteLength(files.get('/private/technical-diagnostics-v1.json'))<=10*1024*1024);
   const oversized=harness('x'.repeat(10*1024*1024+1));assert.ok(oversized.load().records.length<=2);oversized.store.flush();
   store.flush();
+});
+
+test('failed native clear preserves the recorded events and the active flow',()=>{
+  const {store,load,fileIo}=harness();
+  store.record('navigation.found','logs');
+  const saved=load(),flow=store.currentFlow(),rename=fileIo.renameSync;
+  fileIo.renameSync=()=>{throw new Error('write failed')};
+  store.clear();assert.equal(store.limited,true);
+  fileIo.renameSync=rename;
+  assert.equal(store.currentFlow(),flow);
+  assert.deepEqual(load().records,saved.records);
+  store.clear();assert.equal(store.limited,false);
+  assert.notEqual(store.currentFlow(),flow);
+  assert.deepEqual(load().records,[]);
 });

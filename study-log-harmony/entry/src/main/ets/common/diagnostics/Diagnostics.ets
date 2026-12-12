@@ -51,7 +51,6 @@ export class DiagnosticStore {
   private flowId: string = util.generateRandomUUID();
   private path: string = '';
   private timer: number = -1;
-  private bytes: number = 2;
   limited: boolean = false;
 
   initialize(filesDir: string): void {
@@ -80,16 +79,16 @@ export class DiagnosticStore {
     value.requestId = requestId; value.status = status; value.code = code; value.durationMs = durationMs; value.count = count;
     const row = cleanDiagnostic(value);
     if (!row) return;
-    this.records.push(row); this.bytes += JSON.stringify(row).length + 1; this.prune();
+    this.records.push(row);
     if (this.timer === -1 && this.path) this.timer = setTimeout(() => this.flush(), 100);
   }
   private prune(): void {
     const now = Date.now();
     this.records = this.records.filter((r: DiagnosticRecord) => r.time >= now - AGE && r.time <= now + 60000);
-    this.bytes = JSON.stringify(this.records).length;
-    while (this.bytes > LIMIT && this.records.length) {
+    let bytes = JSON.stringify(this.records).length;
+    while (bytes > LIMIT && this.records.length) {
       const oldest = this.records.shift();
-      if (oldest) this.bytes -= JSON.stringify(oldest).length + 1;
+      if (oldest) bytes -= JSON.stringify(oldest).length + 1;
     }
   }
   flush(): void {
@@ -117,6 +116,14 @@ export class DiagnosticStore {
     if (preview) state.records = state.records.slice(-50);
     return JSON.stringify(state);
   }
-  clear(): void { this.records = []; this.newFlow(); this.flush(); }
+  clear(): void {
+    const previous = this.records;
+    const previousFlow = this.flowId;
+    this.records = []; this.newFlow(); this.flush();
+    if (this.limited) {
+      this.records = previous;
+      this.flowId = previousFlow;
+    }
+  }
 }
 export const diagnostics: DiagnosticStore = new DiagnosticStore();

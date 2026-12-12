@@ -54,7 +54,7 @@ export function DiagnosticsContent() {
           {ranges.map(([value, label]) => <button key={value} type="button" aria-pressed={hours === value} disabled={busy} onClick={() => setHours(value)}>{label}</button>)}
         </div></fieldset>
         <p className="diagnostics-count" role="status">{busy ? "正在读取记录" : recordCount ? `所选范围内有 ${recordCount} 条记录` : "所选范围内暂无记录"}</p>
-        <div className="diagnostics-privacy"><ShieldCheck size={16} /><p>文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。需要协助排查时，可将文件发给维护者。</p></div>
+        <div className="diagnostics-privacy"><ShieldCheck size={16} /><p>文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。</p></div>
         <InlineStatus show={Boolean(issue)}><p className="status-line warning" role="status">{issue}</p></InlineStatus>
       </div>
       <footer className="diagnostics-footer">

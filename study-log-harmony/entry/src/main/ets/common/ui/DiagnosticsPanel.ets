@@ -57,7 +57,7 @@ export struct DiagnosticsPanel {
           }.width('100%').padding(4).backgroundColor($r('app.color.surface_soft')).borderRadius(10)
           Text(this.recordCount ? '所选范围内有 ' + this.recordCount + ' 条记录' : '所选范围内暂无记录')
             .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%').margin({ top: 18 })
-          Text('文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。需要协助排查时，可将文件发给维护者。')
+          Text('文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。')
             .fontSize(13).lineHeight(20).fontColor($r('app.color.muted')).width('100%').margin({ top: 10 })
           InlineStatus({ text: this.issue, compact: true, error: true })
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 18, bottom: 18, left: this.embedded ? 16 : 20, right: this.embedded ? 16 : 20 }).constraintSize({ maxWidth: 600 })

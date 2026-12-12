@@ -15,8 +15,13 @@ async function fixture(t) {
   const runtime = (directory, execution) => { const value = new AiOperationRuntime(directory, execution); runtimes.push(value); return value; };
   return { root, space, runtime, runtimes };
 }
-const wait = async (read, accept) => {
-  for (let index = 0; index < 300; index++) { const value = read(); if (accept(value)) return value; await new Promise(resolve => setTimeout(resolve, 10)); }
+const wait = async (read, accept, timeout = 3000) => {
+  const deadline = performance.now() + timeout;
+  do {
+    const value = read();
+    if (accept(value)) return value;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  } while (performance.now() < deadline);
   assert.fail('Operation did not reach expected state');
 };
 const model = randomUUID();
@@ -58,7 +63,8 @@ test('lost result connection does not abort execution; failed settlement retries
   assert.equal(runtime.get(id).result.result.content, '**Synthetic** text');
   assert.equal(runtime.store.get(id).settlementPending, true);
   failSettlement = false;
-  await wait(() => runtime.store.get(id), value => !value.settlementPending);
+  // Allow for the settlement backoff and the next worker poll.
+  await wait(() => runtime.store.get(id), value => !value.settlementPending, 5000);
   assert.equal(calls, 1);
 });
 

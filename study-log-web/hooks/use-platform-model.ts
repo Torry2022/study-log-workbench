@@ -39,6 +39,6 @@ export function usePlatformModel(active: boolean) {
     try { return await requestAiOperation<T>(url, input, hosted ? selected : undefined, signal); }
     finally { void refresh(); }
   }
-  return { hosted, models, selected, select, remaining, issue, loading, refresh, request, ready: !hosted || !issue };
+  return { hosted, models, selected, select, remaining, issue, error, loading, refresh, request, ready: !hosted || !issue };
 }
 export type PlatformModelController = ReturnType<typeof usePlatformModel>;

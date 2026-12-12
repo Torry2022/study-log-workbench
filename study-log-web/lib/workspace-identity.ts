@@ -25,7 +25,7 @@ function identityRequest(request: NextRequest, action: string, body?: unknown) {
   });
 }
 
-export async function workspaceSession(request: NextRequest): Promise<{ workspace: string; onboardingComplete?: boolean } | null> {
+export async function workspaceSession(request: NextRequest): Promise<{ workspace: string; username?: string; onboardingComplete?: boolean } | null> {
   if (!request.cookies.has(cookie) && applicationAuthorization(request) === null) return null;
   const response = await identityRequest(request, "session");
   if (response.status === 401) return null;

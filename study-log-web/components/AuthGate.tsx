@@ -8,13 +8,14 @@ import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
 import { WorkspaceState } from "./WorkspaceState";
 import { LoginScreen } from "./LoginScreen";
 
-const SessionContext = createContext({ active: false, hosted: false, onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
+const SessionContext = createContext({ active: false, hosted: false, username: "", onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
 export const useSession = () => useContext(SessionContext);
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [accounts, setAccounts] = useState(false);
+  const [username, setUsername] = useState("");
   const [onboardingPending, setOnboardingPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [connectionError, setConnectionError] = useState("");
@@ -42,6 +43,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
         hosted = value.accounts === true;
         setAccounts(hosted);
+        setUsername(hosted && value.authenticated && typeof value.username === "string" ? value.username : "");
         setOnboardingPending(value.onboardingPending === true);
         recordDiagnostic(value.authenticated ? "auth.accepted" : "auth.rejected", { operation: "auth" });
         setAuthenticated(Boolean(value.authenticated));
@@ -76,7 +78,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (authenticated === null) {
     return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"} description={connectionError || undefined} layout="fullscreen" actions={connectionError ? <button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试连接</button> : undefined} /></main>;
   }
-  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, onboardingPending, finishOnboarding, logout }}>
+  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, username: authenticated ? username : "", onboardingPending, finishOnboarding, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
       recordDiagnostic("auth.accepted", { operation: "auth" });
       if (accounts) { window.location.reload(); return; }

@@ -8,6 +8,7 @@ import { withBasePath } from "@/lib/base-path";
 import { useMobileViewport } from "@/hooks/use-mobile-viewport";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { HelpDialog } from "./HelpDialog";
+import type { useExport } from "@/hooks/use-export";
 import { SettingsDialog, settingsSections, type SettingsSection } from "./SettingsDialog";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 import { BackToTop } from "./BackToTop";
@@ -24,6 +25,7 @@ import "@/app/workspace.css";
 import "@/app/writing-inspector.css";
 
 export interface WorkspaceChromeProps {
+  exporting: ReturnType<typeof useExport>;
   active: boolean;
   view: WorkspaceView;
   onView: (view: WorkspaceView) => Promise<boolean>;
@@ -73,7 +75,7 @@ const themes = [
 ] as const;
 
 /** Presentation and navigation only; authentication and document state belong to Workspace. */
-export function WorkspaceChrome({ active, view, onView, moduleNavigation, moduleSidebar, ragNavigation, inspector, openAiRequest = 0, inspectorTab, onInspectorTab, months, days, selectedMonth, selectedDate, dayQuery: query, onDayQueryChange: setQuery, selectedLogLabel, loading, error,
+export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigation, moduleSidebar, ragNavigation, inspector, openAiRequest = 0, inspectorTab, onInspectorTab, months, days, selectedMonth, selectedDate, dayQuery: query, onDayQueryChange: setQuery, selectedLogLabel, loading, error,
   monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onOpenGuide, onServiceInformation, onRetry, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
   const [compact, setCompact] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -448,7 +450,7 @@ export function WorkspaceChrome({ active, view, onView, moduleNavigation, module
       if (restore && helpOrigin === "quick" && compact) setPanel("account");
       setHelpOrigin(null);
     }} onOpenGuide={onOpenGuide} onServiceInformation={onServiceInformation} />}
-    {settingsOpen && active && <SettingsDialog initialPage={settingsPage} returnOnSave={settingsFromFeature} fromQuickMenu={settingsFromQuick} themePreference={themePreference} onTheme={onTheme} onClose={() => {
+    {settingsOpen && active && <SettingsDialog exporting={exporting} initialPage={settingsPage} returnOnSave={settingsFromFeature} fromQuickMenu={settingsFromQuick} themePreference={themePreference} onTheme={onTheme} onClose={() => {
       setSettingsOpen(false);
       if (settingsFromQuick && compact) setPanel("account");
     }} />}

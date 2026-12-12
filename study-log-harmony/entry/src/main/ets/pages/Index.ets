@@ -1046,7 +1046,7 @@ struct Index {
     try {
       this.connectionCanLeave();
       const accepted = await this.settingsConfirmation.ask('断开当前工作台',
-        '断开后需重新输入访问密码。工作台地址、日志和随记草稿保留在此设备。' +
+        '再次连接需重新登录。工作台地址、日志和随记草稿保留在此设备。' +
           ((this.modules.qaDirty || this.modules.qaPending || this.modules.qaEditDirty) ? '\n尚未提交或尚未保存的问答编辑将放弃，请确认已保留需要的内容。' : ''),
         '断开连接', '保持连接');
       if (!accepted || !current()) return;

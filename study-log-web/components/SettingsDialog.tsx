@@ -14,6 +14,8 @@ import { WorkspaceState } from "./WorkspaceState";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LocalAiSettings } from "./LocalAiSettings";
 import { RemoteAiSettings, type RemoteAiSummary } from "./RemoteAiSettings";
+import { useSession } from "./AuthGate";
+import type { useExport } from "@/hooks/use-export";
 import { usePlatformModel } from "@/hooks/use-platform-model";
 import "@/app/help.css";
 import "@/app/settings-dialog.css";
@@ -33,7 +35,7 @@ function AiMaintenanceHelp() {
   </details>;
 }
 
-export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = false, returnOnSave = false, themePreference, onTheme }: { onClose: () => void; initialPage?: Page; fromQuickMenu?: boolean; returnOnSave?: boolean; themePreference: "system" | "light" | "dark"; onTheme: (value: "system" | "light" | "dark") => void }) {
+export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQuickMenu = false, returnOnSave = false, themePreference, onTheme }: { exporting: ReturnType<typeof useExport>; onClose: () => void; initialPage?: Page; fromQuickMenu?: boolean; returnOnSave?: boolean; themePreference: "system" | "light" | "dark"; onTheme: (value: "system" | "light" | "dark") => void }) {
   const [content, setContent] = useState<Content>({ kind: "loading" });
   const [desktop, setDesktop] = useState<{ mode: "local" | "remote"; root: string; appVersion?: string } | null>(null);
   const [localConfig, setLocalConfig] = useState<DesktopAiConfiguration | null>(null);
@@ -43,6 +45,7 @@ export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = 
   const [confirmAction, setConfirmAction] = useState<"connection" | "backup" | "restore" | null>(null);
   const [attempt, setAttempt] = useState(0), [actionError, setActionError] = useState("");
   const currentPage = page === "menu" ? "records" : page;
+  const { username } = useSession();
   const platform = usePlatformModel(currentPage === "ai");
   const contentRef = useRef<HTMLDivElement>(null);
   const live = useRef(true);
@@ -105,7 +108,23 @@ export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = 
       </header>
       <div className="settings-dialog-layout"><nav className="settings-nav" aria-label="设置分类">{settingsSections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id || (id === "about" && currentPage === "diagnostics") ? "page" : undefined} onClick={() => setPage(id)}><Icon size={17} />{label}<span aria-hidden="true">›</span></button>)}</nav>
       <div ref={contentRef} className="help-dialog-content settings-dialog-content">
-        <section hidden={currentPage !== "records"}><h3>学习记录</h3><p className="settings-intro">{desktop?.mode === "local" ? "日志、随记和附件保存在这台电脑。" : "学习记录保存在当前工作台服务器上。"}</p>
+        <section hidden={currentPage !== "records"}><h3>学习记录</h3>
+          {desktop?.mode === "local" ? <p className="settings-intro">日志、随记和附件保存在这台电脑。</p> : <>
+            <dl className="settings-summary">
+              {username && <div><dt>当前账号</dt><dd>{username}</dd></div>}
+              <div><dt>保存位置</dt><dd>{window.location.origin}/study-log</dd></div>
+            </dl>
+            <div className="settings-exports">
+              <h4>导出到本机</h4>
+              <p>导出已保存的 Markdown 文件和引用的附件，不包含本机草稿。</p>
+              <div className="settings-action-list">
+                <button type="button" className="button secondary" disabled={exporting.busy} onClick={() => void exporting.run("all")}>导出全部日志</button>
+                <button type="button" className="button secondary" disabled={exporting.busy} onClick={() => void exporting.run("notes")}>导出全部随记</button>
+              </div>
+              {exporting.busy && <button type="button" className="button secondary settings-inline-action" onClick={exporting.cancel}>取消导出</button>}
+              {(exporting.error || exporting.status) && <p role="status">{exporting.error || exporting.status}</p>}
+            </div>
+          </>}
           {desktop?.mode === "local" && <><p className="settings-path">{desktop.root}</p><div className="settings-action-list"><button type="button" className="button secondary" onClick={() => void desktopAction("folder")}>打开保存文件夹</button><button type="button" className="button secondary" onClick={() => void desktopAction("backup")}>创建完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("restore")}>恢复完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("history")}>日志历史版本设置</button></div></>}
           {desktop && <button type="button" className="button secondary settings-inline-action" onClick={() => void desktopAction("connection")}>更换工作台</button>}{actionError && <p role="alert">{actionError}</p>}
         </section>

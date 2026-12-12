@@ -306,6 +306,14 @@ export struct SettingsPanel {
           Text('已连接').fontSize(12).fontColor($r('app.color.muted')).flexShrink(0)
         }.width('100%').padding(16)
         Divider().color($r('app.color.hairline'))
+        if (activeInstance.username) {
+          Row({ space: 12 }) {
+            Text('当前账号').fontSize(14).fontColor($r('app.color.ink')).flexShrink(0)
+            Text(activeInstance.username).fontSize(13).lineHeight(20).fontColor($r('app.color.muted'))
+              .layoutWeight(1).wordBreak(WordBreak.BREAK_ALL).textAlign(TextAlign.End)
+          }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 16, right: 16, top: 8, bottom: 8 })
+          Divider().color($r('app.color.hairline'))
+        }
         Row({ space: 12 }) {
           Text('服务器版本').fontSize(14).fontColor($r('app.color.ink')).layoutWeight(1)
           Text(activeInstance.capabilities?.serverVersion || '未提供').fontSize(13).fontColor($r('app.color.muted'))
@@ -315,7 +323,7 @@ export struct SettingsPanel {
       }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
         .border({ width: 1, color: $r('app.color.hairline') })
       Row({ space: 16 }) {
-        Column() { this.label('断开连接', '再次连接需输入访问密码，本机草稿会保留。') }.layoutWeight(1)
+        Column() { this.label('断开连接', '再次连接需重新登录，本机草稿会保留。') }.layoutWeight(1)
         ConnectionAction({ label: '断开', busy: this.disconnecting,
           onAction: () => this.onDisconnect() }).id('settings_disconnect')
       }.width('100%').padding(16).backgroundColor($r('app.color.surface_soft')).borderRadius(12)

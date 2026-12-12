@@ -80,6 +80,10 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-path { overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
 .settings-action-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .settings-form .settings-action-list { margin-top: 0; }
+.settings-exports { margin-top: 24px; }
+.settings-exports h4 { font-size: 15px; font-weight: 500; }
+.settings-exports p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.settings-exports .settings-action-list { margin-top: 14px; }
 .settings-inline-action { margin-top: 16px; }
 .settings-theme { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .settings-theme [aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }

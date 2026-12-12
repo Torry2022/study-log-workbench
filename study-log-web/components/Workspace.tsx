@@ -98,7 +98,7 @@ export function Workspace() {
   const draft = useLogDraft(logs.day, active, acceptSaved, draftScope);
 
   const logView = logs.selection.view === "log";
-  const exporting = useExport({ active: active && (logView || logs.selection.view === "notes"), contextKey: logs.selection.view, date: logs.selection.date, logDirty: draft.dirty, notesDirty: notes.dirty, onConfirm: confirm });
+  const exporting = useExport({ active, contextKey: logs.selection.view, date: logs.selection.date, logDirty: draft.dirty, notesDirty: notes.dirty, onConfirm: confirm });
   const [mode, setMode] = useState<WorkspaceMode>(() => (typeof window !== "undefined" && window.__studyLogReload?.active
     ? window.__studyLogReload.snapshot.mode : "preview") as WorkspaceMode);
   useEffect(() => {
@@ -326,7 +326,7 @@ export function Workspace() {
       if (attempt === sourceNavigation.current && navigationState.current.active && navigationState.current.revision === revision) setNavigationError(failure instanceof Error ? failure.message : "读取引用失败");
     }
   };
-  return <><WorkspaceChrome active={active} months={logs.months} days={logs.days}
+  return <><WorkspaceChrome active={active} exporting={exporting} months={logs.months} days={logs.days}
     dayOperationBusy={draft.busy || deleting}
     openAiRequest={openAiRequest}
     moduleSidebar={logs.selection.view === "favorites" ? { title: <><Star size={15} /><span>收藏导航</span></>, label: "收藏导航", icon: <Star size={18} />, filtered: favorites.filters.group !== "all" || favorites.filters.month !== "all", onReset: () => favorites.filter({ group: "all", month: "all" }) }

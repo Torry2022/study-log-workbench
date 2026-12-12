@@ -111,13 +111,19 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
       inspectorElement.style.setProperty("--inspector-available-height", `${(viewportHeight - visible) / scale}px`);
     };
     updateHeight();
-    const observer = new ResizeObserver(updateHeight);
+    // A short journal lets the inspector resize its parent during observer delivery.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateHeight);
+    });
     observer.observe(topbar);
     window.addEventListener("scroll", updateHeight, { passive: true });
     window.addEventListener("resize", updateHeight);
     visualViewport?.addEventListener("resize", updateHeight);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", updateHeight);
       window.removeEventListener("resize", updateHeight);
       visualViewport?.removeEventListener("resize", updateHeight);

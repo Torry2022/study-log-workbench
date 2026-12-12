@@ -65,9 +65,11 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
         await page.screenshot({ path: path.join(output, `${name}-${stage}.png`) });
       };
       const navigation = async open => {
-        if (width < 1024) await page.getByRole('button', { name: open ? '打开日志导航' : '关闭左侧导航', exact: true }).click();
+        if (width < 1024) await page.getByRole('button', { name: open ? '打开日志导航' : '关闭日志导航', exact: true }).click();
       };
       const reader = page.locator('.reader-content');
+      const main = page.getByRole('main');
+      const sourceEditor = main.locator('.source-workspace .cm-content');
       const ready = () => expect(page.locator('.markdown-preview')).toContainText('二月前一篇正文');
       const gate = async (stage, predicate) => {
         let release; const promise = new Promise(resolve => release = resolve);
@@ -78,7 +80,7 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
       await page.goto(`${base}?date=2024-02-09`);
       await page.getByLabel('访问密码').fill('synthetic-loading-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
-      await expect(reader.locator('.workspace-state-loading').first()).toBeVisible();
+      await expect(reader.locator('.preview-pane .workspace-state-loading').filter({ visible: true })).toBeVisible();
       await navigation(true);
       await expect(page.locator('[data-log-section="months"]')).toContainText('正在加载月份');
       await expect(page.getByRole('button',{name:'今天',exact:true})).toBeDisabled();
@@ -90,7 +92,7 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
       await expect(page.locator('[data-log-section="dates"]')).toContainText('正在读取日志目录');
       await screenshot('dates-pending'); await navigation(false);
       await releaseDates();
-      await expect(reader.locator('.workspace-state-loading').first()).toBeVisible();
+      await expect(reader.locator('.preview-pane .workspace-state-loading').filter({ visible: true })).toBeVisible();
       await expect(page.locator('.reader-log-identity h2')).toHaveText('2024-02-09');
       await screenshot('day-pending'); await releaseDay(); await ready();
       assert.deepEqual(await page.evaluate(() => { window.__watchLoading = false; return window.__loadingFrames; }), []);
@@ -157,26 +159,26 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
       // A selected date remains identifiable in source/split while refresh is pending or fails.
       for (const mode of width < 1024 ? ['源码'] : ['源码','分屏']) {
         await page.getByRole('button',{name:mode,exact:true}).filter({visible:true}).click();
-        await expect(page.locator('.cm-content')).toContainText('二月前一篇正文');
+        await expect(sourceEditor).toContainText('二月前一篇正文');
         if (mode === '分屏') {
-          const sourceBox = await rect(page.locator('.source-workspace'));
-          const previewBox = await rect(page.locator('.reader-preview-pane'));
-          assert.ok(sourceBox.x < previewBox.x, `split panes must place source before preview: ${JSON.stringify({sourceBox,previewBox})}`);
+          const sourceBox = await rect(main.locator('.source-workspace'));
+          const previewBox = await rect(main.locator('.reader-preview-pane'));
+          assert.ok(sourceBox.x >= previewBox.x + previewBox.width - 1, `wide split panes must show the preview to the left of the source: ${JSON.stringify({sourceBox,previewBox})}`);
         }
         const release = await gate('day');
         if (width < 1024) { await page.getByRole('button',{name:'更多日志操作',exact:true}).click(); await page.getByRole('dialog',{name:'日志操作'}).getByRole('button',{name:'刷新',exact:true}).click(); }
         else await page.getByRole('button',{name:'刷新',exact:true}).filter({visible:true}).click();
         await expect(page.locator('.reader-toolbar-container.pending')).toBeVisible();
-        await expect(page.locator('.source-workspace .cm-content')).toContainText('二月前一篇正文');
+        await expect(sourceEditor).toContainText('二月前一篇正文');
         await screenshot(`${mode}-pending`); await release();
-        await expect(page.locator('.cm-content')).toContainText('二月前一篇正文');
+        await expect(sourceEditor).toContainText('二月前一篇正文');
         await page.route(patterns.day, route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'合成正文错误'})}));
         if (width < 1024) { await page.getByRole('button',{name:'更多日志操作',exact:true}).click(); await page.getByRole('dialog',{name:'日志操作'}).getByRole('button',{name:'刷新',exact:true}).click(); }
         else await page.getByRole('button',{name:'刷新',exact:true}).filter({visible:true}).click();
-        await expect(page.locator('.source-workspace .cm-content')).toContainText('二月前一篇正文');
+        await expect(sourceEditor).toContainText('二月前一篇正文');
         await expect(page.locator('.toast.error')).toContainText('合成正文错误'); await screenshot(`${mode}-error`);
         await page.unroute(patterns.day); await page.locator('.toast.error').getByRole('button',{name:'重试',exact:true}).evaluate(button => button.click());
-        await expect(page.locator('.cm-content')).toContainText('二月前一篇正文');
+        await expect(sourceEditor).toContainText('二月前一篇正文');
       }
       await page.getByRole('button',{name:'浏览',exact:true}).filter({visible:true}).click();
       // Slow old month/date responses cannot override a later selection.
@@ -195,12 +197,14 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
       await expect(page.locator('.markdown-preview')).toContainText('二月后一篇正文');
       // Navigation cancellation keeps the unsaved draft; no write/model endpoint is permitted.
       await page.getByRole('button',{name:'源码',exact:true}).filter({visible:true}).click();
-      await page.locator('.cm-content').click(); await page.locator('.cm-content').press('Control+End'); await page.keyboard.insertText('\n未保存合成草稿');
+      await sourceEditor.click(); await sourceEditor.press('Control+End'); await page.keyboard.insertText('\n未保存合成草稿');
       await navigation(true); await page.locator('[data-log-section="months"] .nav-item').filter({hasText:'2024-01'}).click();
       await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click(); await navigation(false);
-      await expect(page.locator('.cm-content')).toContainText('未保存合成草稿'); await screenshot('draft-retained');
-      // Clean reload, then true-empty and no-heading states.
+      await expect(sourceEditor).toContainText('未保存合成草稿'); await screenshot('draft-retained');
+      // Discard only the synthetic draft before checking empty and no-heading states.
       page.once('dialog', dialog=>dialog.accept()); await page.reload(); await expect(page.locator('.markdown-preview')).toContainText('二月后一篇正文');
+      await page.getByRole('button',{name:'丢弃修改',exact:true}).click();
+      await expect(page.getByRole('button',{name:'保留草稿',exact:true})).not.toBeVisible();
       await page.route(patterns.months, route=>route.fulfill({status:200,contentType:'application/json',body:'{"months":[]}'}));
       await page.goto(base); await expect(reader).toContainText('暂无学习日志');
       await expect(page.getByRole('navigation',{name:'当前日志大纲'})).toHaveCount(0);

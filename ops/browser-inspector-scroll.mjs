@@ -11,7 +11,18 @@ for(const[engine,launcher]of Object.entries({chromium,webkit})){
  const browser=await launcher.launch();
  try{for(const theme of ['light','dark']){
   const page=await browser.newPage({viewport:{width:1440,height:700},colorScheme:theme});
-  await page.goto(`${base}?date=2024-02-10`);await page.getByLabel('访问密码').fill('synthetic-loading-password');await page.getByRole('button',{name:'登录',exact:true}).click();
+  const resizeErrors = [];
+  page.on('pageerror', error => resizeErrors.push(error.message));
+  await page.goto(`${base}?date=2024-02-09`);await page.getByLabel('访问密码').fill('synthetic-loading-password');await page.getByRole('button',{name:'登录',exact:true}).click();
+  await expect(page.locator('.markdown-preview')).toContainText('二月前一篇正文');
+  // A short log lets the inspector determine the height of the workspace.
+  for (const [width, height] of [[1920,1080],[1280,800],[1060,684],[1440,700]]) {
+   await page.setViewportSize({width,height});
+   await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('.writing-inspector').getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(1);
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  assert.deepEqual(resizeErrors, []);
+  await page.goto(`${base}?date=2024-02-10`);
   await expect(page.locator('.markdown-preview')).toContainText('二月后一篇正文');
   await page.getByRole('button',{name:'AI生成',exact:true}).filter({visible:true}).click();
   for (const width of [1181,1280,1440,1920]) {

@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { chromium, expect } from "@playwright/test";
+
+const root = await fs.mkdtemp(path.join(os.tmpdir(), "study-log-editor-writes-"));
+const portCheck = http.createServer();
+portCheck.listen(0, "127.0.0.1");
+await once(portCheck, "listening");
+const port = portCheck.address().port;
+await new Promise(resolve => portCheck.close(resolve));
+const url = "http://127.0.0.1:" + port + "/study-log";
+const data = path.join(root, "data");
+await fs.mkdir(data);
+await fs.writeFile(path.join(data, "2026-01_学习日志.md"),
+  "## 2026-01-15\n\n当天的正文\n\n---\n\n## 2026-01-16\n\n次日的正文\n");
+await fs.writeFile(path.join(data, ".instance.json"), JSON.stringify({ schemaVersion: 1, id: randomUUID() }));
+const password = randomUUID();
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
+  cwd: path.resolve(import.meta.dirname, ".."), windowsHide: true, stdio: "ignore",
+  env: { ...process.env, LOG_ROOT: data, BACKUP_ROOT: path.join(root, "backups"), APP_PASSWORD: password,
+    SESSION_SECRET: randomUUID(), COOKIE_SECURE: "false", WORKSPACE_IDENTITY_URL: "", AI_SETTINGS_ROOT: path.join(root, "settings") }
+});
+let browser;
+try {
+  await expect.poll(async () => (await fetch(url).catch(() => null))?.status, { timeout: 20000 }).toBe(200);
+  browser = await chromium.launch();
+  for (const verify of [verifyNoteWrites, verifyLogWrites]) {
+    const page = await browser.newPage();
+    const login = await page.request.post(url + "/api/auth/login", { data: { password } });
+    assert.ok(login.ok());
+    await verify(page);
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  if (server.exitCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
+  if (path.dirname(root) === path.resolve(os.tmpdir()) && path.basename(root).startsWith("study-log-editor-writes-")) {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+}
+
+async function verifyNoteWrites(page) {
+  const list = async () => (await (await page.request.get(url + "/api/notes")).json()).notes;
+  const create = page.getByRole("button", { name: "新建随记", exact: true }).first();
+  const body = page.locator(".notes-composer textarea").first();
+  const save = page.getByRole("button", { name: "保存随记" });
+  await page.goto(url + "?view=notes");
+  await create.click();
+  await body.fill("第一次记录");
+  const pending = Promise.withResolvers();
+  const writes = [];
+  await page.route("**/api/notes", async route => {
+    const method = route.request().method();
+    if (method === "GET") return route.continue();
+    writes.push(method);
+    const response = await route.fetch();
+    if (writes.length === 1) {
+      await pending.promise;
+      return route.abort();
+    }
+    await route.fulfill({ response });
+  });
+  await save.click();
+  await expect.poll(() => writes.length).toBe(1);
+  await body.fill("请求返回前继续输入");
+  pending.resolve();
+  await expect(save).toBeEnabled();
+  await expect(body).toHaveValue("请求返回前继续输入");
+  assert.deepEqual((await list()).map(note => note.body), ["第一次记录"]);
+  await save.click();
+  await expect(body).toBeHidden();
+  assert.deepEqual(writes, ["POST", "PATCH"]);
+  assert.deepEqual((await list()).map(note => note.body), ["请求返回前继续输入"]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".notes-new-mobile").click();
+  await body.fill("检查字段限制");
+  await page.locator(".notes-composer textarea").last().fill(Array.from({ length: 31 }, (_, i) => String(i)).join("\n"));
+  await save.click();
+  const warning = page.getByText(/来源最多可填写/).first();
+  await expect(warning).toBeInViewport();
+  await expect(body).toHaveValue("检查字段限制");
+  await expect(page.locator(".back-to-top-control")).toBeHidden();
+  assert.equal((await list()).length, 1);
+}
+
+async function verifyLogWrites(page) {
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  const editor = page.locator(".cm-content:visible").last();
+  const save = button("保存");
+  const read = async date => (await (await page.request.get(url + "/api/logs/day?date=" + date)).json()).day;
+  const append = async text => {
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText(text);
+    await expect(editor).toContainText(text);
+  };
+  const first = "2026-01-15";
+  const second = "2026-01-16";
+  await page.goto(url + "?view=log&date=" + first);
+  await button("源码").click();
+  await expect(editor).toContainText("当天的正文");
+  await append("保留的修改");
+  await page.waitForTimeout(650);
+  await page.goto(url + "?view=log&date=" + second);
+  await button("保留草稿").click();
+  await button("源码").click();
+  await expect(editor).toContainText("次日的正文");
+  await page.getByRole("button", { name: /^01-15/ }).first().click();
+  await expect(editor).toContainText("保留的修改");
+  const writes = [];
+  await page.route("**/api/logs/day*", async route => {
+    if (route.request().method() === "GET") return route.continue();
+    const response = await route.fetch();
+    writes.push(response.status());
+    if (writes.length === 1) return route.abort();
+    return route.fulfill({ response });
+  });
+  await save.click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(save).toBeDisabled();
+  await expect(editor).toContainText("保留的修改");
+  assert.match((await read(first)).content, /保留的修改/);
+
+  // Changing another day in a shared file must not force a manual merge.
+  const replace = async (date, content) => {
+    const previous = await read(date);
+    const response = await page.request.put(url + "/api/logs/day", {
+      headers: { origin: new URL(url).origin },
+      data: { date, content, baseVersion: previous.version }
+    });
+    assert.equal(response.status(), 200);
+  };
+  await replace(second, "另一处修改了次日");
+  await append("当天的第二次编辑");
+  await save.click();
+  await expect.poll(() => writes.length).toBe(3);
+  await expect(save).toBeDisabled();
+  assert.deepEqual(writes, [200, 409, 200]);
+  assert.match((await read(first)).content, /当天的第二次编辑/);
+  assert.match((await read(second)).content, /另一处修改了次日/);
+
+  await replace(first, "另一处修改了当天");
+  await append("本机的新修改");
+  await save.click();
+  await expect(page.getByText(/这篇日志已在别处修改/).first()).toBeVisible();
+  assert.deepEqual(writes, [200, 409, 200, 409]);
+  assert.match((await read(first)).content, /另一处修改了当天/);
+  await expect(editor).toContainText("本机的新修改");
+}

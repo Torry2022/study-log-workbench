@@ -15,7 +15,7 @@ import { useLogDraft } from "@/hooks/use-log-draft";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraftRecoveryDialog } from "./DraftRecoveryDialog";
-import { useDraftRecovery, useSavedDrafts } from "@/hooks/use-draft-recovery";
+import { useDraftRecovery, useLogDraftOnEntry } from "@/hooks/use-draft-recovery";
 import { workspaceStorageKey } from "@/lib/client-workspace";
 import type { LocalDraft } from "@/lib/local-drafts";
 import type { StudyNotesPayload } from "@/lib/notes-types";
@@ -105,25 +105,12 @@ export function Workspace() {
   useEffect(() => {
     if (recovery.drafts.length && !draft.dirty) setMode("preview");
   }, [recovery.drafts.length, draft.dirty]);
-  const { readTarget: readLogDraft } = useSavedDrafts(draftScope, false);
-  const modeRequest = useRef(0);
-  const editLocation = useRef({ day: logs.day, view: logs.selection.view, mode });
-  editLocation.current = { day: logs.day, view: logs.selection.view, mode };
-  const changeMode = useCallback(async (next: WorkspaceMode) => {
-    const request = ++modeRequest.current;
-    if (next === mode) return;
-    const day = logs.day;
-    const scope = scopeRef.current;
-    if (mode === "preview" && next !== "preview" && !draft.dirty && day) {
-      try {
-        const saved = await readLogDraft("log", day.date);
-        if (request !== modeRequest.current || scope !== scopeRef.current || editLocation.current.day !== day ||
-            editLocation.current.view !== "log" || editLocation.current.mode !== mode) return;
-        if (saved) await draft.recover(day, saved);
-      } catch { setDraftStorageError(true); }
-    }
-    if (request === modeRequest.current) runTransition("log-mode", () => setMode(next), { waitForReady: true });
-  }, [mode, runTransition, draft, logs.day, readLogDraft]);
+  useLogDraftOnEntry(draftScope, active && recovery.settled && logs.selection.view === "log" && mode !== "preview" &&
+    logs.day && logs.day.date === draft.draft?.date ? logs.day.date : "", draft.dirty, draft.whenSettled,
+    async saved => { if (logs.day) await draft.recover(logs.day, saved); }, () => setDraftStorageError(true));
+  const changeMode = useCallback((next: WorkspaceMode) => {
+    if (next !== mode) runTransition("log-mode", () => setMode(next), { waitForReady: true });
+  }, [mode, runTransition]);
   async function continueDraft(saved: LocalDraft) {
     if (saved.scope !== scopeRef.current) return false;
     if (saved.kind === "log") {
@@ -229,12 +216,14 @@ export function Workspace() {
     if (accepted && active) { draft.reset(); writing.discard(); }
     return accepted;
   };
-  const discardLog = async () => {
+  const confirmDiscardLog = async (reload = false) => {
     if (!active || draft.busy || deleting || backupOpen) return false;
     if (!draft.dirty) return true;
-    const accepted = await confirm({ title: "放弃未保存修改？", message: "当前日志有未保存修改，继续将丢弃这些修改。AI材料与生成草稿会保留。", confirmLabel: "放弃修改", tone: "danger" });
-    if (accepted) draft.reset();
-    return accepted;
+    return confirm({
+      title: reload ? "重新读取这篇日志？" : "放弃未保存修改？",
+      message: reload ? "重新读取会丢弃当前修改。请先复制需要保留的内容。" : "当前日志的修改将丢失。AI 材料和生成的草稿会保留。",
+      confirmLabel: reload ? "重新读取" : "放弃修改", tone: "danger"
+    });
   };
   useEffect(() => { if (!active) { resolveConfirmation(false); setBackupOpen(false); } }, [active, resolveConfirmation]);
   useEffect(() => { setOperationError(""); }, [logs.selection.date]);
@@ -250,7 +239,11 @@ export function Workspace() {
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
   }, [active, logView, draft.dirty, draft.save, logs.day, backupOpen, deleting]);
-  const reload = async () => { if (await discardLog()) { draft.reset(); logs.retry(); } };
+  const reload = async () => {
+    if (!(await confirmDiscardLog(true))) return;
+    if (draft.dirty) await draft.reload();
+    else logs.retry();
+  };
   const exit = async () => {
     if (closeDesktopWindow()) return;
     if (!(await beforeLeave.current())) return;
@@ -394,7 +387,7 @@ export function Workspace() {
       editing={{ mode, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
         busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error || (missingFavorite === logs.selection.date ? "原收藏小节未找到，已打开所属日期。" : ""), conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,
         onChange: draft.change, onSave: () => { if (!deleting && !backupOpen) void draft.save(); }, onReload: () => void reload(), onDismissError: () => { setOperationError(""); setMissingFavorite(null); draft.dismissError(); },
-        onDiscard: () => { void discardLog(); }, onDelete: () => void deleteCurrent(), onBackups: () => { if (!draft.busy && !deleting) setBackupOpen(true); } }} /></div>
+        onDiscard: async () => { if (await confirmDiscardLog()) draft.reset(); }, onDelete: () => void deleteCurrent(), onBackups: () => { if (!draft.busy && !deleting) setBackupOpen(true); } }} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "favorites"}><FavoritesModule onOpenLog={openLog} favorites={favorites} active={active && logs.selection.view === "favorites"} onOpen={async (date, heading, missing) => { const accepted = await selectDate(date, heading); if (accepted) { setMode("preview"); setReading(false); if (missing) setMissingFavorite(date); } return accepted; }} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "stats"}><StudyStatsPage onOpenLog={openLog} stats={stats} onOpenEntry={openStatsEntry} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "notes"}><NotesModule onOpenLog={openLog} notes={notesWithExtraction} themeMode={theme} onOpenLogTarget={openNotesLogTarget}

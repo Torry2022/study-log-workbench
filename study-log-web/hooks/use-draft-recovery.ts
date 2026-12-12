@@ -136,7 +136,8 @@ export function useDraftRecovery(scope: string, ready: boolean) {
     setPending(items => items.filter(item => item.id !== draft.id));
   }
 
-  return { drafts: pending.filter(item => item.scope === scope), dismiss, discard };
+  const drafts = pending.filter(item => item.scope === scope);
+  return { drafts, dismiss, discard, settled: queried.current === scope && !drafts.length };
 }
 
 export function useSavedDrafts(scope: string, showNewNotes: boolean, whenSettled?: () => Promise<void>) {
@@ -170,4 +171,21 @@ export function useSavedDrafts(scope: string, showNewNotes: boolean, whenSettled
   }, [scope, showNewNotes, whenSettled]);
 
   return { readTarget, newNotes: newNotes.filter(item => item.scope === scope) };
+}
+
+// Entering the editor also includes switching dates while source or split mode stays open.
+export function useLogDraftOnEntry(scope: string, date: string, dirty: boolean, whenSettled: () => Promise<void>,
+  recover: (draft: LocalDraft) => Promise<void>, onFailure: () => void) {
+  const { readTarget } = useSavedDrafts(scope, false);
+  const live = useRef({ date, dirty, recover, onFailure });
+  live.current = { date, dirty, recover, onFailure };
+  useEffect(() => {
+    if (!date || live.current.dirty) return;
+    let cancelled = false;
+    const current = () => !cancelled && live.current.date === date && !live.current.dirty;
+    void whenSettled().then(() => readTarget("log", date)).then(saved => {
+      if (saved && current()) return live.current.recover(saved);
+    }).catch(() => { if (current()) live.current.onFailure(); });
+    return () => { cancelled = true; };
+  }, [date, readTarget, whenSettled]);
 }

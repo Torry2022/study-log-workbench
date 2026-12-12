@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiRequestError, requestJson } from "@/lib/client-http";
+import { writeLogDay } from "@/lib/log-writes";
+import { ApiRequestError, requestJson, requestLogJson } from "@/lib/client-http";
 import { assertEditableDayBody, toEditableDayBody } from "@/lib/day-content";
 import type { DayEntry } from "@/lib/types";
 import { useDraftCapture } from "./use-draft-recovery";
@@ -59,24 +60,45 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
   }
   async function save() {
     const submitted = current.current;
-    if (!active || saving.current || !submitted) return;
+    if (!active || saving.current || !submitted || day?.date !== submitted.date) return;
     try { assertEditableDayBody(submitted.body); }
     catch (error) { setError(error instanceof Error ? error.message : "正文格式无效"); return; }
     saving.current = true; setBusy(true); setError(""); setConflict(false); setSaved(false);
     try {
-      const result = await requestJson<{ day: DayEntry }>("/api/logs/day", {
-        method: "PUT", body: JSON.stringify({ date: submitted.date, content: submitted.body, baseVersion: submitted.version })
+      const savedDay = await writeLogDay(day, submitted.body, submitted.version, async baseVersion => {
+        const result = await requestJson<{ day: DayEntry }>("/api/logs/day", {
+          method: "PUT", body: JSON.stringify({ date: submitted.date, content: submitted.body, baseVersion })
+        });
+        return result?.day;
       });
-      setDraft(previous => {
-        if (!previous || previous.date !== submitted.date) return previous;
-        const next = fromDay(result.day);
-        return { ...next, body: previous.body === submitted.body ? next.body : previous.body };
-      });
-      setSaved(true); onSaved(result.day);
+      const latest = current.current;
+      if (latest?.date !== submitted.date) return;
+      const next = fromDay(savedDay);
+      if (latest.body !== submitted.body) next.body = latest.body;
+      current.current = next;
+      setDraft(next);
+      setSaved(next.body === next.savedBody); onSaved(savedDay);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      setConflict(error instanceof ApiRequestError && error.status === 409);
-      setError(error instanceof Error ? error.message : "保存失败，请重试");
+      const changed = error instanceof ApiRequestError && error.code === "LOG_CONFLICT";
+      setConflict(changed);
+      setError(changed ? "这篇日志已在别处修改，当前草稿尚未保存" : error instanceof Error ? error.message : "保存失败，请重试");
+    } finally { saving.current = false; setBusy(false); }
+  }
+  async function reload() {
+    const submitted = current.current;
+    if (!active || saving.current || !submitted || day?.date !== submitted.date) return;
+    saving.current = true; setBusy(true); setError("");
+    try {
+      const { day: latest } = await requestLogJson<{ day: DayEntry }>("/api/logs/day?date=" + encodeURIComponent(submitted.date));
+      if (current.current !== submitted || latest.date !== submitted.date) {
+        setError("重新读取期间内容有改动，当前草稿已保留"); return;
+      }
+      acceptExternal(latest);
+      onSaved(latest);
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setError("重新读取失败，当前草稿已保留，请重试");
     } finally { saving.current = false; setBusy(false); }
   }
   async function recover(day: DayEntry, savedDraft: LocalDraft) {
@@ -90,5 +112,5 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
     if (day.version !== savedDraft.baseVersion) { setConflict(true); setError("原日志已有变化，本机草稿已保留"); }
   }
   function replaceBody(body: string) { change(body); setResetRevision(value => value + 1); }
-  return { draft, dirty, busy, error: error || (recoveredConflict ? "原日志已有变化，本机草稿已保留" : ""), conflict: conflict || recoveredConflict, saved, resetRevision, change, replaceBody, reset, acceptExternal, recover, save, dismissError: () => setError("") };
+  return { draft, dirty, busy, error: error || (recoveredConflict ? "原日志已有变化，本机草稿已保留" : ""), conflict: conflict || recoveredConflict, saved, resetRevision, whenSettled: capture.whenSettled, change, replaceBody, reset, acceptExternal, recover, save, reload, dismissError: () => setError("") };
 }

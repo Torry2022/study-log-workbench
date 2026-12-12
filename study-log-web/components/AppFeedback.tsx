@@ -56,7 +56,7 @@ export function AppFeedback({ feedback, onDismiss }: AppFeedbackProps) {
   }, [exiting, feedback?.action?.label, feedback?.message, feedback?.tone]);
   useEffect(() => () => { if (exitTimer.current) clearTimeout(exitTimer.current); }, []);
   if (!rendered) return null;
-  const { message, tone, action } = rendered;
+  const { message, tone, action } = feedback ?? rendered;
   const Icon = ICONS[tone];
   const persistent = tone === "warning" || tone === "error";
 
@@ -64,7 +64,7 @@ export function AppFeedback({ feedback, onDismiss }: AppFeedbackProps) {
     <div className={`toast ${tone}${exiting ? " exiting" : ""}`} role={persistent ? "alert" : "status"} aria-live={persistent ? "assertive" : "polite"}>
       <Icon size={16} aria-hidden="true" />
       <span>{message}</span>
-      {action && <button className="toast-action" type="button" onClick={action.onClick}>{action.label}</button>}
+      {action && <button className="toast-action" type="button" disabled={!feedback} onClick={action.onClick}>{action.label}</button>}
       {persistent && (
         <button type="button" onClick={onDismiss} aria-label="关闭提示">
           <X size={15} />

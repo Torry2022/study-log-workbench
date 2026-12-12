@@ -75,7 +75,8 @@ export struct HelpPanel {
     Column() {
       Text('搜索与阅读').width('100%').fontSize(12).fontWeight(FontWeight.Bold).fontColor($r('app.color.muted'))
         .margin({ bottom: 4 })
-      this.helpShortcut('↑ / ↓ · Enter', '选择并打开搜索结果')
+      this.helpShortcut('↑ / ↓', '选择搜索结果')
+      this.helpShortcut('Enter', '打开选中的搜索结果')
       this.helpShortcut('Alt + ← / →', '上一篇 / 下一篇日志', '浏览模式，输入框外')
       this.helpShortcut('Alt + ↑', '返回当前阅读区顶部', '输入框外')
       this.helpShortcut('Ctrl + S', '保存当前日志或随记')

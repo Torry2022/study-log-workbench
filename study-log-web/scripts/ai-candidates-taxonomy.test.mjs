@@ -54,7 +54,8 @@ test("candidate sources are actual document substrings with stable document/sect
   assert.equal(candidates.validateCandidateDocuments(docs), docs);
   const sources = candidates.buildCandidateSources(docs);
   assert.deepEqual(sources.map(source => source.id), ["D1S1P1", "D1S1P2", "D1S1P3", "D2S1P1"]);
-  assert.match(sources[0].label, /段落 7.*片段 1/); assert.match(sources[2].label, /段落 8$/);
+  assert.equal(sources[0].label, "synthetic.md（段落 7 的片段 1）");
+  assert.equal(sources[2].label, "synthetic.md（段落 8）");
   for (const source of sources) assert.ok(docs.some(doc => doc.text.includes(source.text)));
   for (const bad of [[], Array.from({ length: 6 }, () => document()), [{ ...document(), sections: [{ id: "S1", locator: "fake", text: "not in original" }] }], [document("x".repeat(160_001))], [{ ...document(), warnings: [null] }], [{ ...document(), fileType: "html" }]]) assert.throws(() => candidates.validateCandidateDocuments(bad), candidates.NoteCandidateInputError);
 });

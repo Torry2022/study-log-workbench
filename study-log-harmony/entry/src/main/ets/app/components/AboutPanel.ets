@@ -39,7 +39,7 @@ export struct AboutPanel {
 
   aboutToAppear(): void {
     const info = bundleManager.getBundleInfoForSelfSync(0);
-    this.version = `版本 ${info.versionName} · 构建号 ${info.versionCode}`;
+    this.version = `版本 ${info.versionName}（构建号 ${info.versionCode}）`;
   }
 
   aboutToDisappear(): void {

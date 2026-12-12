@@ -30,6 +30,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
     return [...result];
   }, [favorites.visible, favorites.filters.sort]);
   const groupsById = new Map(favorites.groups.map(group => [group.id, group.name]));
+  const groupName = favorites.filters.group === "ungrouped" ? "未分组" : groupsById.get(favorites.filters.group);
   function viewSwitch(className: string) {
     return <div className={`favorites-view-switch ${className} motion-segmented`} data-selected-index={favorites.view === "list" ? 0 : 1} style={{ "--segment-count": 2 } as CSSProperties} aria-label="收藏展示方式">
       <button className={favorites.view === "list" ? "active" : ""} type="button" onClick={() => favorites.setView("list")} aria-label="列表视图" aria-pressed={favorites.view === "list"}><LayoutList size={16} /></button>
@@ -56,7 +57,11 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
     <div className="reader-content reader-content-favorites"><div className="favorites-view">
       <InlineStatus show={Boolean(favorites.loaded && favorites.error)}><div className="favorites-error" role="alert">{favorites.error}<button className="button secondary" type="button" disabled={favorites.loading || favorites.busy} onClick={() => void favorites.reload()}>重试</button></div></InlineStatus>
       {!favorites.loaded ? favorites.error ? <WorkspaceState kind="error" title="收藏加载失败" description={favorites.error} className="favorites-empty-state" actions={<button className="button secondary" type="button" disabled={favorites.loading} onClick={() => void favorites.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载收藏" className="favorites-empty-state" /> : null : <div className="result-surface-reveal" key={`${favorites.view}:${favorites.filters.sort}:${favorites.filters.group}:${favorites.filters.month}:${favorites.filters.query}:${favorites.filters.headingsOnly}:${favorites.filters.ignoreCase}`}>
-        {favorites.favorites.length > 0 && <div className="favorites-results"><span>{favorites.visible.length} 条收藏{favorites.filters.group !== "all" && ` · ${favorites.filters.group === "ungrouped" ? "未分组" : groupsById.get(favorites.filters.group) || ""}`}{favorites.filters.query && ` · ${favorites.filters.query}`}</span></div>}
+        {favorites.favorites.length > 0 && <div className="favorites-results">
+          <span>{favorites.visible.length} 条收藏</span>
+          {groupName && <span>{favorites.filters.group === "ungrouped" ? groupName : `“${groupName}”分组`}</span>}
+          {favorites.filters.query && <span>搜索“{favorites.filters.query}”</span>}
+        </div>}
         {monthGroups.length ? <div className="favorites-groups">{monthGroups.map(([month, items]) => <section className="favorites-month-group" key={month}>
           {favorites.filters.sort === "log-date" && <div className="favorites-month-heading"><span>{month}</span><small>{items.length}</small></div>}
           <div className={`favorites-month-list ${favorites.view}`}>{items.map(favorite => <div key={favorite.id} className={`favorite-item favorite-item-center favorite-item-${favorites.view}${favorite.exists ? "" : " missing"}`}>

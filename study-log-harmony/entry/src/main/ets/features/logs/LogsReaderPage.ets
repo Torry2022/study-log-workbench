@@ -2274,7 +2274,7 @@ export struct LogsReaderPage {
         Column({ space: 1 }) {
           Text('日志大纲').fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
             .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
-          Text(`${this.session.selectedDate} · ${this.outlineHeadings().length} 个标题`)
+          Text(`${this.session.selectedDate}，共 ${this.outlineHeadings().length} 个标题`)
             .fontSize(11).fontColor($r('app.color.muted'))
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Button({ type: ButtonType.Normal }) {

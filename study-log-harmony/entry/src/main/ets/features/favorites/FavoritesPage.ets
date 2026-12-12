@@ -231,7 +231,7 @@ export struct FavoritesPage {
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           if (item.groupIds.length > 0) {
-            Text(item.groupIds.map((id: string) => this.groupName(id)).join(' · '))
+            Text(item.groupIds.map((id: string) => this.groupName(id)).join('、'))
               .fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               .constraintSize({ maxWidth: 160 }).padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -250,7 +250,7 @@ export struct FavoritesPage {
               .fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
               .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.renderedSortMode === 'saved_date' ?
-              `日志 ${item.date} · 收藏于 ${this.savedTime(item.createdAt)}` : item.date)
+              `${item.date} 的日志，收藏于 ${this.savedTime(item.createdAt)}` : item.date)
               .fontSize(12).fontColor($r('app.color.muted'))
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
           this.favoriteActions(item)
@@ -379,10 +379,10 @@ export struct FavoritesPage {
   }
 
   private filterText(): string {
-    const labels: string[] = [];
-    if (this.data.selectedGroup !== 'all') labels.push(this.groupName(this.data.selectedGroup));
-    if (this.query.trim()) labels.push(this.query.trim());
-    return labels.join(' · ');
+    const group = this.data.selectedGroup === 'all' ? '' : this.groupName(this.data.selectedGroup);
+    const query = this.query.trim();
+    if (!query) return group;
+    return group ? `在“${group}”中搜索“${query}”` : `搜索“${query}”`;
   }
 
   @Builder

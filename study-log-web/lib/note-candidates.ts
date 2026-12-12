@@ -174,7 +174,7 @@ function splitSourceFragments(text: string): SourceFragment[] {
     for (let offset = 0; offset < paragraph.length; offset += 800) {
       fragments.push({
         text: paragraph.slice(offset, offset + 800),
-        suffix: `段落 ${paragraphIndex + 1} · 片段 ${fragments.length + 1}`
+        suffix: `段落 ${paragraphIndex + 1} 的片段 ${fragments.length + 1}`
       });
     }
     return fragments;
@@ -188,7 +188,7 @@ function fragmentLabel(locator: string, suffix: string, fragmentCount: number): 
     const paragraph = Number(paragraphRange[1]) + Number(relativeParagraph[1]) - 1;
     return `段落 ${paragraph}${relativeParagraph[2]}`;
   }
-  return fragmentCount === 1 ? locator : `${locator} · ${suffix}`;
+  return fragmentCount === 1 ? locator : `${locator}，${suffix}`;
 }
 
 export function buildCandidateSources(documents: ExtractedDocument[]): CandidateSourceSection[] {
@@ -198,7 +198,7 @@ export function buildCandidateSources(documents: ExtractedDocument[]): Candidate
       return fragments.map((fragment, fragmentIndex) => ({
         id: `D${documentIndex + 1}S${sectionIndex + 1}P${fragmentIndex + 1}`,
         sourceName: document.fileName,
-        label: `${document.fileName} · ${fragmentLabel(section.locator, fragment.suffix, fragments.length)}`,
+        label: `${document.fileName}（${fragmentLabel(section.locator, fragment.suffix, fragments.length)}）`,
         text: fragment.text
       }));
     })

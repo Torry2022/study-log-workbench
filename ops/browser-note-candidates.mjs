@@ -32,7 +32,7 @@ try {
   await page.route("**/api/notes/candidates", async route => {
     calls++; const input = route.request().postDataJSON(); assert.equal(input.documents[0].fileName, material.name); assert.ok(input.documents[0].text.includes(materialText));
     latestIds = [1, 2].map(() => `b0200000-${randomUUID().slice(9)}`);
-    const result = { model: "synthetic-candidates-mock", warnings: ["合成材料提取提示"], documents: [{ fileName: material.name, fileType: "text", size: material.buffer.length, sectionCount: 1 }], candidates: latestIds.map((id, index) => ({ id, kind: index ? "inferred" : "explicit", title: `${prefix}候选${index + 1}`, body: `合成候选正文${index + 1}`, insight: "", sources: ["普通材料来源"], tags: [tag], newTags: [tag], evidence: [{ sourceId: "doc1:s1", sourceLabel: "合成材料 · 第1段", quote: materialText }] })) };
+    const result = { model: "synthetic-" + "x".repeat(110), warnings: ["合成材料提取提示"], documents: [{ fileName: material.name, fileType: "text", size: material.buffer.length, sectionCount: 1 }], candidates: latestIds.map((id, index) => ({ id, kind: index ? "inferred" : "explicit", title: `${prefix}候选${index + 1}`, body: `合成候选正文${index + 1}`, insight: "", sources: ["普通材料来源"], tags: [tag], newTags: [tag], evidence: [{ sourceId: "doc1:s1", sourceLabel: "合成材料（段落 1）", quote: materialText }] })) };
     if (emptyResult) { result.candidates = []; result.warnings = []; }
     const response = status === 200 ? { status, json: { result } } : { status, json: { error: status === 401 ? "Unauthorized" : "合成提取失败，旧候选保留" } };
     if (pending) { const gate = pending; gate.started(); await gate.promise; }
@@ -57,6 +57,12 @@ try {
   await expect(section.getByRole("button", { name: "提取随记", exact: true })).toBeEnabled();
   await expect(section.getByLabel("提取随记材料文件", { exact: true })).toBeEnabled();
   emptyResult = false; await extract();
+  const heading = section.locator(".notes-ai-results-heading");
+  await expect(heading).toContainText("共 2 条，已选择 2 条");
+  await page.setViewportSize({ width: 768, height: 940 });
+  await expect(heading.locator('input[type="datetime-local"]')).toBeInViewport({ ratio: 1 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await first.getByText("查看原文依据", { exact: true }).click(); await expect(first.locator("blockquote")).toBeVisible(); await expect(first.locator("blockquote")).toContainText(materialText); await expect(section).toContainText("合成材料提取提示");
   await first.getByLabel("标题", { exact: true }).fill(`${prefix}已编辑`); await first.getByLabel("正文", { exact: true }).fill("人工核对后的正文"); await first.getByLabel("个人理解", { exact: true }).fill("独立个人理解"); await first.getByLabel("来源", { exact: true }).fill("普通出处\nhttps://example.com/b20"); await first.getByLabel("标签", { exact: true }).fill(tag);
   await second.getByRole("checkbox").first().uncheck();

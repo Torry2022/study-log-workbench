@@ -47,7 +47,7 @@ test('current candidate extraction preserves file order, results and busy comple
   };
   await h.panel.extract();
   assert.equal(h.panel.activeId, 'new-result');
-  assert.equal(h.panel.resultSummary, '2 个文件，共 3 个内容区段。模型：synthetic');
+  assert.equal(h.panel.resultSummary, '2 个文件，共 3 个内容区段，使用 synthetic 提取');
   assert.equal(h.panel.loading, false);
   assert.deepEqual(h.busy, [true, false]);
 });

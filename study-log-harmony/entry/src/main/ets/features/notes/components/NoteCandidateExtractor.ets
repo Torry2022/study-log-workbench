@@ -248,7 +248,7 @@ export struct NoteCandidateExtractor {
       this.materialsExpanded = this.drafts.length === 0;
       this.evidenceExpanded = false;
       this.warning = response.result.warnings.join('；');
-      this.resultSummary = `${response.result.documents.length} 个文件，共 ${response.result.documents.reduce((sum, doc) => sum + doc.sectionCount, 0)} 个内容区段。模型：${response.result.model}`;
+      this.resultSummary = `${response.result.documents.length} 个文件，共 ${response.result.documents.reduce((sum, doc) => sum + doc.sectionCount, 0)} 个内容区段，使用 ${response.result.model} 提取`;
       if (this.drafts.length === 0 && !this.warning) this.message = '这次材料中没有适合保存为随记的内容。';
     } catch (error) {
       if (this.current(lifecycle, instance)) this.message = error instanceof ApiError ? error.message : 'AI提取失败，请稍后重试';
@@ -444,7 +444,7 @@ export struct NoteCandidateExtractor {
     Row({ space: 12 }) {
       Image($r('app.media.upload')).width(20).height(20).colorFilter(iconTint($r('app.color.primary')))
       Column({ space: 4 }) {
-        Text(this.drafts.length > 0 ? `学习材料 · ${this.files.length} 个文件` : '导入学习材料')
+        Text(this.drafts.length > 0 ? `已导入 ${this.files.length} 个文件` : '导入学习材料')
           .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
         if (this.materialsExpanded) {
           Text('支持 PDF、Word、PPT、Markdown 和 TXT；最多 5 个文件，每个不超过 20 MB。')
@@ -549,11 +549,11 @@ export struct NoteCandidateExtractor {
   @Builder
   private selectionHeader() {
     Row({ space: 8 }) {
-      Text(`候选随记 · ${this.drafts.length}`).fontSize(16).fontWeight(FontWeight.Medium)
+      Text(`${this.drafts.length} 条候选随记`).fontSize(16).fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.ink')).layoutWeight(1)
       Button('全选').height(40).fontSize(12).backgroundColor(Color.Transparent)
         .fontColor($r('app.color.body')).onClick(() => this.selectAll(true))
-      Button('清空').height(40).fontSize(12).backgroundColor(Color.Transparent)
+      Button('取消全选').height(40).fontSize(12).backgroundColor(Color.Transparent)
         .fontColor($r('app.color.body')).onClick(() => this.selectAll(false))
     }.width('100%').enabled(!this.saving)
   }
@@ -609,7 +609,7 @@ export struct NoteCandidateExtractor {
           this.candidates()
           Text(this.resultSummary).fontSize(12).fontColor($r('app.color.muted')).width('100%')
           Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center, justifyContent: FlexAlign.SpaceBetween }) {
-            Text(`已选 ${this.drafts.filter((draft: CandidateDraft) => draft.selected).length} / ${this.drafts.length} 条`)
+            Text(`已选择 ${this.drafts.filter((draft: CandidateDraft) => draft.selected).length} 条`)
               .fontSize(12).fontColor($r('app.color.muted'))
             Row({ space: 8 }) {
               ToolbarAction({ label: '取消', useSymbol: true, symbol: $r('sys.symbol.xmark'),

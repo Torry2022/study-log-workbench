@@ -21,6 +21,7 @@ export async function loadQaTasks(apiExports) {
   const cancellationModule = { exports: {} };
   runInNewContext(ts.transpileModule(cancellationSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { module: cancellationModule, exports: cancellationModule.exports, Error });
   dependencies['../../common/network/ReadCancellation'] = cancellationModule.exports;
+  dependencies['../../common/network/PlatformModelAccess'] = await load('../../common/network/PlatformModelAccess');
   const models = await load('QaTaskModels'); await load('QaHistory'); await load('QaStreamParser');
   const { QaTaskClient } = await load('QaTaskClient'), { QaSessionController } = await load('QaSessionController'), { QaNavigationController } = await load('QaNavigationController');
   return { QaTaskClient, QaSessionController, QaNavigationController, ApiError: network.ApiError, ...models };

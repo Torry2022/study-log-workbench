@@ -2,7 +2,8 @@ import { AiSettingsController } from '../AiSettingsController';
 import { ToolbarAction } from '../../common/ui/ToolbarAction';
 import { iconTint } from '../../common/ui/IconTint';
 import { expandSection } from '../../common/ui/WorkspaceMotion';
-import { PlatformAiController, PlatformModel } from '../../common/network/PlatformAiController';
+import { PlatformModel, modelIssue } from '../../common/network/PlatformModelAccess';
+import { PlatformAiController } from '../../common/network/PlatformAiController';
 import { apiClient } from '../../common/network/ApiClient';
 import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { workspaceLatinSerifFamily } from '../../common/ui/Typography';
@@ -45,7 +46,7 @@ export struct AiSettingsStatus {
       if (this.platform.hosted) {
         Column({ space: 8 }) {
           Row({ space: 12 }) {
-            Text('本月可用额度').fontSize(13).fontColor($r('app.color.muted')).layoutWeight(1)
+            Text('本月剩余额度').fontSize(13).fontColor($r('app.color.muted')).layoutWeight(1)
             ToolbarAction({ label: '刷新模型与额度', icon: $r('app.media.refresh_cw'), showLabel: false,
               controlHeight: 36, iconWidth: 36, available: !this.platform.loading,
               onAction: () => this.platform.load() }).id('settings_platform_reload')
@@ -53,13 +54,13 @@ export struct AiSettingsStatus {
           Text(this.platform.remaining < 0 ? '—' : formatPlatformCredit(this.platform.remaining))
             .fontFamily(workspaceLatinSerifFamily(this.breakpoint)).fontSize(36).fontWeight(FontWeight.Regular)
             .fontColor($r('app.color.ink')).width('100%').id('settings_platform_credit')
-          Text('额度由维护者分配，用于问答与材料整理').fontSize(12).lineHeight(18)
+          Text(this.platform.remaining === 0 ? '本月暂无可用额度，仍可记录和搜索' : '额度由管理员分配，用于问答与材料整理').fontSize(12).lineHeight(18)
             .fontColor($r('app.color.muted')).width('100%')
         }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
           .backgroundColor($r('app.color.surface_soft')).borderRadius(12)
           .border({ width: 1, color: $r('app.color.hairline') })
         Column({ space: 10 }) {
-          Text('可用模型').fontSize(13).fontColor($r('app.color.muted')).width('100%')
+          Text('已分配模型').fontSize(13).fontColor($r('app.color.muted')).width('100%')
           Column() {
             if (this.platform.loading && this.platform.models.length === 0) {
               Row({ space: 10 }) {
@@ -71,21 +72,25 @@ export struct AiSettingsStatus {
                 if (index > 0) Divider().color($r('app.color.hairline'))
                 Row({ space: 12 }) {
                   Image($r('app.media.sparkles')).width(20).height(20).colorFilter(iconTint($r('app.color.primary_active')))
-                  Text(model.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-                    .layoutWeight(1).wordBreak(WordBreak.BREAK_ALL)
+                  Column({ space: 4 }) {
+                    Text(model.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+                      .wordBreak(WordBreak.BREAK_ALL)
+                    if (model.blocked && this.platform.remaining > 0) {
+                      Text(modelIssue([model], model.id, this.platform.remaining)).fontSize(12).lineHeight(18)
+                        .fontColor($r('app.color.muted'))
+                    }
+                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                 }.width('100%').constraintSize({ minHeight: 60 }).padding(16)
-              }, (model: PlatformModel) => model.id + ':' + model.name)
+              }, (model: PlatformModel) => model.id + ':' + model.name + ':' + model.blocked + ':' + this.platform.remaining)
             } else {
-              Text(this.platform.error ? '模型列表待读取' : '暂未分配模型').fontSize(14)
+              Text(this.platform.issue()).fontSize(14)
                 .fontColor($r('app.color.muted')).width('100%').padding(16)
             }
           }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
             .border({ width: 1, color: $r('app.color.hairline') }).id('settings_platform_summary')
-          Text('在使用各项 AI 功能时选择模型').fontSize(12).lineHeight(18)
+          if (this.platform.models.length > 0) Text('在使用各项 AI 功能时选择模型').fontSize(12).lineHeight(18)
             .fontColor($r('app.color.muted')).width('100%').padding({ left: 4 })
         }.width('100%').alignItems(HorizontalAlign.Start)
-        if (this.platform.issue()) Text(this.platform.issue()).fontSize(13).lineHeight(20)
-          .fontColor($r('app.color.muted')).width('100%')
       } else if (this.data.loading) {
         Row({ space: 8 }) {
           LoadingProgress().width(16).height(16).color($r('app.color.primary'))

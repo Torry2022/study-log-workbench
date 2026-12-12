@@ -5,8 +5,7 @@ import { activeInstance } from './InstanceConfig';
 import { ReadCancellation } from './ReadCancellation';
 import { instanceStore } from '../storage/InstanceStore';
 
-export interface PlatformModel { id: string; name: string; }
-interface ModelAccess { models: PlatformModel[]; remainingMicroCny: number; }
+import { PlatformModel, ModelAccess, modelIssue, selectPlatformModel } from './PlatformModelAccess';
 interface OperationFailure { code: string; message: string; status: number; }
 interface Operation<T> { id: string; modelId: string; state: string; result: T | null; error: OperationFailure | null; }
 interface OperationResponse<T> { operation: Operation<T>; }
@@ -41,8 +40,7 @@ export class PlatformAiController {
   }
   issue(): string {
     if (!this.hosted) return '';
-    return this.error || (this.loading ? '正在读取模型与额度' : !this.models.length ? '暂无可用模型，请联系维护者分配' :
-      !this.models.some((model: PlatformModel) => model.id === this.selected) ? '请选择模型' : this.remaining === 0 ? '本月额度已用完' : '');
+    return this.error || (this.loading ? '正在读取模型与额度' : modelIssue(this.models, this.selected, this.remaining));
   }
   async load(): Promise<void> {
     this.hosted = activeInstance.capabilities?.authentication?.accounts === true;
@@ -55,7 +53,7 @@ export class PlatformAiController {
       if (!access || !Array.isArray(access.models) || !access.models.every((model: PlatformModel) => uuid(model.id) && typeof model.name === 'string') ||
         !Number.isSafeInteger(access.remainingMicroCny) || access.remainingMicroCny < 0) throw new Error('模型列表格式异常');
       this.models = access.models; this.remaining = access.remainingMicroCny; this.error = '';
-      if (!access.models.some((model: PlatformModel) => model.id === this.selected)) this.selected = access.models[0]?.id || '';
+      this.selected = selectPlatformModel(this.models, this.selected);
     } catch (error) {
       if (revision !== this.revision || binding !== this.transport.getConnectionBinding()) return;
       this.models = []; this.selected = ''; this.remaining = -1; this.error = '读取可用模型失败，请重试';

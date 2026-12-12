@@ -26,6 +26,7 @@ async function loadController() {
     '../../common/network/ApiClient': { ApiError: class extends Error {}, ApiStreamCancelledError: class extends Error {} },
     './QaStreamParser': { QaStreamParser },
     './QaTaskModels': taskModels,
+    '../../common/network/PlatformModelAccess': await load('../../common/network/PlatformModelAccess.ets', {}),
     './QaHistory': await load('QaHistory.ets', {}),
     '@kit.ArkTS': { util: { generateRandomUUID: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}` } }
   });

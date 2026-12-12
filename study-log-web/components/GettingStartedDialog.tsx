@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPlatformCredit } from "@/lib/platform-credit";
+import { formatPlatformCredit, creditIssue, type ModelAccess } from "@/lib/platform-credit";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -17,7 +17,6 @@ const steps = [
   { label: "检索与回顾", Icon: MessageSquareText, title: "让记录在需要时派上用场", description: "用搜索找回记过的内容，也可以向自己的日志提问。回答中的来源能够带你回到原文，继续阅读和核对。" }
 ];
 
-type ModelAccess = { models: Array<{ id: string; name: string }>; remainingMicroCny: number };
 export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose: () => void; onStart: () => void; onQuestion: () => void }) {
   const [step, setStep] = useState(0), [attempt, setAttempt] = useState(0);
   const [access, setAccess] = useState<ModelAccess | null>(null), [error, setError] = useState(false);
@@ -35,7 +34,7 @@ export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose
     return () => controller.abort();
   }, [step, attempt]);
   const current = steps[step];
-  const canAsk = access && access.models.length > 0 && access.remainingMicroCny > 0;
+  const canAsk = access?.models.some(model => !creditIssue(model, access.remainingMicroCny));
   return createPortal(<div ref={backdropRef} className="help-dialog-backdrop" onClick={close}>
     <section className="help-dialog getting-started-dialog" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" onClick={event => event.stopPropagation()}>
       <header className="help-dialog-header"><div><span className="help-dialog-icon"><FileText size={20} /></span><h2 id="getting-started-title">开始使用</h2></div><button type="button" aria-label="关闭引导" onClick={close}><X size={18} /></button></header>
@@ -45,7 +44,7 @@ export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose
           {step === 0 && <WelcomeJournalPreview />}
           {step === 1 && <div className="getting-started-editor" aria-label="源码与预览示例"><div><span>源码</span><pre>{"### 今天学到的内容\n\n用自己的话记下理解，\n留下尝试过的方法和结果。"}</pre></div><div><span>预览</span><h4>今天学到的内容</h4><p>用自己的话记下理解，留下尝试过的方法和结果。</p></div></div>}
           {step === 2 && <><div className="getting-started-search"><Search size={18} /><span>查找某个概念、一次实践或一段经历</span></div><div className="getting-started-model" aria-live="polite"><MessageSquareText size={22} /><div>
-            {error ? <><strong>模型信息暂时无法读取</strong><p>你可以先记录和搜索，稍后再检查问答。</p><button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试读取</button></> : !access ? <strong>正在读取可用模型与额度…</strong> : !access.models.length ? <><strong>问答模型待分配</strong><p>维护者分配模型和额度后，就能向自己的记录提问。现在可以开始记录和搜索。</p></> : <><strong>{access.models.map(model => model.name).join("、")}</strong><p>本月可用额度：{formatPlatformCredit(access.remainingMicroCny)}</p>{canAsk ? <button className="button secondary" type="button" onClick={() => requestExit(onQuestion)}>进入问答<ChevronRight size={16} /></button> : <p>可以先记录，获得额度后再提问。</p>}</>}
+            {error ? <><strong>模型信息暂时无法读取</strong><p>你可以先记录和搜索，稍后再检查问答。</p><button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试读取</button></> : !access ? <strong>正在读取可用模型与额度…</strong> : !access.models.length ? <><strong>问答模型待分配</strong><p>获得模型和额度后，就能向自己的记录提问。现在可以开始记录和搜索。</p></> : <><strong>{access.models.map(model => model.name).join("、")}</strong><p>本月可用额度：{formatPlatformCredit(access.remainingMicroCny)}</p>{canAsk ? <button className="button secondary" type="button" onClick={() => requestExit(onQuestion)}>进入问答<ChevronRight size={16} /></button> : <p>{creditIssue(access.models[0], access.remainingMicroCny)}，可以先记录和搜索。</p>}</>}
           </div></div></>}
         </div>
       </div>

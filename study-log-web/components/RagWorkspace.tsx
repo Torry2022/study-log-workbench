@@ -58,7 +58,7 @@ interface RagWorkspaceProps {
   stage: string;
   generating: boolean;
   themeMode: "light" | "dark";
-  modelPicker?: { remaining: number | null; refresh: () => void; models: Array<{ id: string; name: string }>; selected: string; change: (id: string) => void; error: string };
+  modelPicker?: { remaining: number | null; refresh: () => void; models: Array<{ id: string; name: string }>; selected: string; change: (id: string) => void; issue: string; error: string };
   answerMode: RagAnswerMode;
   focusRequestToken: number;
   sessionNavigationToken: number;
@@ -553,11 +553,12 @@ export function RagWorkspace({
           onFocus={() => setComposerHidden(false)}
         />
         <div className={modelPicker ? "rag-hosted-controls" : "rag-local-controls"}>
-        {modelPicker && <select aria-label="问答模型" onFocus={modelPicker.refresh} value={modelPicker.selected} onChange={event => modelPicker.change(event.target.value)} disabled={generating || !modelPicker.models.length}>
+        {modelPicker && <select aria-label="问答模型" value={modelPicker.selected} onChange={event => modelPicker.change(event.target.value)} disabled={generating || !modelPicker.models.length}>
           {modelPicker.models.length ? modelPicker.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)
             : <option value="">{modelPicker.error || "暂无可用模型"}</option>}
         </select>}
-        {modelPicker && modelPicker.remaining !== null && <span className="rag-model-balance">本月可用额度：{formatPlatformCredit(modelPicker.remaining)}</span>}
+        {modelPicker && <button type="button" className="button icon-only" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={generating} onClick={modelPicker.refresh}><RotateCcw size={16} /></button>}
+        {modelPicker && modelPicker.remaining !== null && <span className="rag-model-balance" role="status">{modelPicker.issue || "本月可用额度：" + formatPlatformCredit(modelPicker.remaining)}</span>}
         <div className="rag-answer-mode" role="group" aria-label="回答知识范围">
           <button
             type="button"

@@ -12,6 +12,9 @@ test('platform grants and quota gate new questions while preserving the draft an
   controller.platformAccounts=true;controller.question='保留的合成草稿';
   await controller.loadPlatformModels();assert.equal(controller.platformModelId,a.id);assert.equal(controller.canSendModel(),true);
   controller.platformModelId=b.id;await controller.loadPlatformModels();assert.equal(controller.platformModelId,b.id);
+  access={models:[{...a,blocked:'member'},{...b,blocked:'site'}],remainingMicroCny:1};
+  await controller.loadPlatformModels();assert.match(controller.platformIssue(),/服务额度/);
+  controller.platformModelId=a.id;assert.match(controller.platformIssue(),/剩余额度/);
   access={models:[a],remainingMicroCny:0};await controller.loadPlatformModels();
   assert.equal(controller.platformModelId,a.id);assert.equal(controller.canSendModel(),false);
   await controller.sendTask();assert.equal(controller.question,'保留的合成草稿');

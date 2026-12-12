@@ -1,4 +1,5 @@
-import { PlatformAiController, PlatformModel } from '../network/PlatformAiController';
+import { PlatformModel } from '../network/PlatformModelAccess';
+import { PlatformAiController } from '../network/PlatformAiController';
 import { ToolbarAction } from './ToolbarAction';
 import { workspaceSansFamily } from './Typography';
 import { WorkspaceBreakpoint } from '../AppConfig';

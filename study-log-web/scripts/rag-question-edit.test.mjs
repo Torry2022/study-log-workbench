@@ -1,3 +1,4 @@
+import * as credit from '../lib/platform-credit.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -70,7 +71,7 @@ function fixture({ newSession = false, taskSupported = true } = {}) {
   const settingsModule = { exports: {} };
   runInNewContext(ts.transpileModule(settingsSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
     { module: settingsModule, exports: settingsModule.exports, require: () => react, window });
-  const dependencies = { './use-ai-settings-refresh': settingsModule.exports, react, '@/lib/rag-history': history, '@/lib/client-http': { ApiRequestError, requestJson },
+  const dependencies = { '@/lib/platform-credit': credit, './use-ai-settings-refresh': settingsModule.exports, react, '@/lib/rag-history': history, '@/lib/client-http': { ApiRequestError, requestJson },
     '@/lib/rag-client': { clientUuid: () => { const value = randomUUID(); allocatedIds.push(value); return value; }, async requestRagStream(input) { assert.equal(taskSupported, false, 'task-capable servers must not use legacy generation'); legacyRequests.push(clone(input)); } },
     '@/lib/rag-task-client': { ...taskHelpers, RagTaskClient: Client }, '@/lib/rag-answer-versions': versions,
     '@/lib/rag-task-types': taskTypes, '@/lib/rag-message-time': times };

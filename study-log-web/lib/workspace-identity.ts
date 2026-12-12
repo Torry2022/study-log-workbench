@@ -56,7 +56,7 @@ export async function workspaceServiceInformation(request: NextRequest) {
 export async function workspaceModels(request: NextRequest) {
   const response = await identityRequest(request, "session/models");
   if (!response.ok) throw new Error("Workspace models unavailable");
-  return await response.json() as { models: Array<{ id: string; name: string }>; remainingMicroCny: number };
+  return await response.json() as import("./platform-credit").ModelAccess;
 }
 
 export async function checkInvitation(request: NextRequest, token: string) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { creditIssue, selectModel, type PlatformModel, type ModelAccess } from "@/lib/platform-credit";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -44,22 +45,24 @@ function validSession(value: unknown): value is RagSession {
       message && typeof message.id === "string" && typeof message.content === "string" && ["user", "assistant"].includes(message.role)));
 }
 export function useRag(options: Options) {
-  const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
+  const [models, setModels] = useState<PlatformModel[]>([]);
   const [modelId, setModelId] = useState("");
   const [remainingMicroCny, setRemainingMicroCny] = useState<number | null>(null);
   const [modelRevision, setModelRevision] = useState(0);
   const [modelError, setModelError] = useState("");
+  const modelIssue = creditIssue(models.find(model => model.id === modelId), remainingMicroCny);
+  const modelBlocked = options.hosted && (!modelId || Boolean(modelIssue));
   useEffect(() => {
     if (!options.hosted || !options.active || !options.visible) return;
     const controller = new AbortController();
     let revision = 0;
     const refresh = () => {
       const expected = ++revision;
-      void requestJson<{ models: Array<{ id: string; name: string }>; remainingMicroCny: number }>("/api/rag/models", { signal: controller.signal }).then(result => {
+      void requestJson<ModelAccess>("/api/rag/models", { signal: controller.signal }).then(result => {
         if (controller.signal.aborted || revision !== expected) return;
         setModels(result.models); setRemainingMicroCny(result.remainingMicroCny);
         setModelError("");
-        setModelId(previous => result.models.some(model => model.id === previous) ? previous : result.models[0]?.id || "");
+        setModelId(previous => selectModel(result.models, previous));
       }).catch(() => {
         if (controller.signal.aborted || revision !== expected) return;
         setModels([]); setRemainingMicroCny(null); setModelId(""); setModelError("读取可用模型失败");
@@ -212,6 +215,8 @@ export function useRag(options: Options) {
           if (owner.pendingTask && owner.pendingTask.submissionId !== task.submissionId) { notify(); return; }
           const latest = newestRagTask(taskSnapshots.current.values(), owner.id);
           if (latest?.id !== task.id) { notify(); return; }
+          if (live.current.hosted && !ragTaskActive(task) && (previous && ragTaskActive(previous) || owner.pendingTask))
+            setModelRevision(value => value + 1);
           owner.task = task; owner.pendingTask = null; owner.generating = ragTaskActive(task); owner.unsaved = false;
           if (!ragTaskActive(task) && task.state !== "succeeded" && submittedTasks.current.delete(task.submissionId)) rememberTitleOwners();
           owner.answerMode = task.mode; owner.createdAt = task.createdAt; owner.error = "";
@@ -606,7 +611,7 @@ export function useRag(options: Options) {
   }
   async function sendQuestionEdit() {
     const owner = states.current.get(selectedId.current)!, id = owner.editingId, draft = owner.edits.get(id);
-    if (!draft || !taskCapability?.questionEditing || !taskClientReady || taskScope.current !== taskCapability.instanceId || !taskClient.current || !live.current.active || !live.current.visible || !configured ||
+    if (modelBlocked || !draft || !taskCapability?.questionEditing || !taskClientReady || taskScope.current !== taskCapability.instanceId || !taskClient.current || !live.current.active || !live.current.visible || !configured ||
       owner.generating || owner.saving || owner.pendingTask || owner.pendingSave || owner.awaitingSession || initializing || answerProjection(owner).historical) return;
     const text = draft.body.trim();
     if (!text || text.length > 2000) return;
@@ -619,7 +624,7 @@ export function useRag(options: Options) {
   }
   async function submit(regenerate = false) {
     const state = states.current.get(selectedId.current)!, client = taskClient.current;
-    if (!live.current.active || !live.current.visible || !configured || !taskClientReady || state.generating || initializing || state.saving || state.pendingSave || state.awaitingSession || state.editingId) return;
+    if (modelBlocked || !live.current.active || !live.current.visible || !configured || !taskClientReady || state.generating || initializing || state.saving || state.pendingSave || state.awaitingSession || state.editingId) return;
     if (state.task && state.task.id !== newestRagTask(taskSnapshots.current.values(), state.id)?.id || [...taskSnapshots.current.values()].some(task => task.applicable !== false && task.sessionId === state.id && ragTaskActive(task) && task.id !== state.task?.id)) return;
     if (regenerate && (answerProjection(state).historical || state.question.trim())) return;
     if (!taskCapability?.supported && !await completeForWrite(state)) return;
@@ -761,7 +766,7 @@ export function useRag(options: Options) {
   const editOrphaned = deletedSessions.current.has(state.id) || Boolean(state.session && !state.session.messages.some(message => message.role === "user" && message.id === state.editingId));
   const editRecoveryError = questionEdit && !editOrphaned ? questionEdit.error || state.saveError ||
     (state.awaitingSession ? "回答状态尚未确认，请重试读取会话。" : !questionEdit.baseVersion || questionEdit.baseVersion !== state.session?.version ? "会话版本尚未确认，请重试后继续编辑。" : "") : "";
-  return { models, remainingMicroCny, refreshModels: () => setModelRevision(value => value + 1), modelId, setModelId, modelError, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: visibleRagHistory(displayMessages, session), question, setQuestion,
+  return { models, remainingMicroCny, modelIssue, refreshModels: () => setModelRevision(value => value + 1), modelId, setModelId, modelError, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: visibleRagHistory(displayMessages, session), question, setQuestion,
     answerMode, setAnswerMode, query, setQuery, loading, historyError, retryHistory: () => setHistoryRevision(value => value + 1),
     taskConnectionError, retryTaskConnection: () => { void taskClient.current?.refresh(); },
     questionEditing: taskCapability?.questionEditing === true && !projection.historical,
@@ -770,7 +775,7 @@ export function useRag(options: Options) {
       orphaned: editOrphaned } : null,
     beginQuestionEdit, changeQuestionEdit, cancelQuestionEdit, sendQuestionEdit, reloadQuestionEdit,
     messageTimes: new Map([...Object.entries(state.questionTimes), ...originalRagMessageTimes([...taskSnapshots.current.values()].filter(task => task.sessionId === state.id))]),
-    initializing, generating, saving, stage, error: navigationError || error || editRecoveryError, saveError, serverTask: Boolean(state.task), savingSelection: Boolean(state.selectionSave), submissionBlocked: initializing || !taskClientReady || state.awaitingSession || historicalTask || otherActive, canRetrySave: Boolean(state.pendingSave) || state.task?.saveState !== "conflict", configured, configurationError, focusToken, navigationToken, answerStartToken, dirty,
+    initializing, generating, saving, stage, error: navigationError || error || editRecoveryError, saveError, serverTask: Boolean(state.task), savingSelection: Boolean(state.selectionSave), submissionBlocked: modelBlocked || initializing || !taskClientReady || state.awaitingSession || historicalTask || otherActive, canRetrySave: Boolean(state.pendingSave) || state.task?.saveState !== "conflict", configured, configurationError, focusToken, navigationToken, answerStartToken, dirty,
     viewingPreviousAnswer: Boolean(selectedParent && selectedParent.id !== state.session?.messages.at(-1)?.id), selectAnswerVersion, saveAnswer, discardAnswer,
     beforeLeave, confirmExit, refreshConfiguration, refreshList, reloadSession, submit: () => submit(), regenerate: (answerId?: string) => { if (answerId) { const answer = answerProjection(states.current.get(selectedId.current)!).messages.find(message => message.id === answerId); if (!answer?.canRegenerate && !answer?.canRetry) return; } return submit(true); }, stop: () => {
       const owner = states.current.get(selectedId.current)!;

@@ -1,6 +1,7 @@
 import { QaHistoryWindow, visibleQaHistory, retainQaHistory } from './QaHistory';
 import { ApiClient, ApiError, ApiStreamCancelledError } from '../../common/network/ApiClient';
-import { QaPlatformModel, QaModelAccess, RagChatMessage, RagCitation, RagDeltaEvent, RagDoneEvent, RagErrorEvent, RagHistoryMessage, RagQueryRequest, RagSession, RagSessionResponse, RagSessionsResponse, RagSessionSummary, RagSessionWriteRequest, RagSourceRef, RagSourcesEvent, RagStatusEvent } from './QaModels';
+import { PlatformModel as QaPlatformModel, ModelAccess as QaModelAccess, modelIssue, selectPlatformModel } from '../../common/network/PlatformModelAccess';
+import { RagChatMessage, RagCitation, RagDeltaEvent, RagDoneEvent, RagErrorEvent, RagHistoryMessage, RagQueryRequest, RagSession, RagSessionResponse, RagSessionsResponse, RagSessionSummary, RagSessionWriteRequest, RagSourceRef, RagSourcesEvent, RagStatusEvent } from './QaModels';
 import { QaStreamParser } from './QaStreamParser';
 import { QaTaskClient } from './QaTaskClient';
 import { QaTask, QaTaskSubmission, QaAnswerMessage, latestTask, taskActive, taskRetained, taskMessages } from './QaTaskModels';
@@ -59,10 +60,7 @@ export class QaSessionController {
     if (!this.platformAccounts) return '';
     if (this.platformLoading) return '正在读取模型与额度…';
     if (this.platformError) return this.platformError;
-    if (!this.platformModels.length) return '暂无可用模型，请联系维护者分配';
-    if (!this.platformModels.some((model: QaPlatformModel) => model.id === this.platformModelId)) return '请选择问答模型';
-    if (this.platformRemaining <= 0) return '本月额度已用完，可以继续查看历史';
-    return '';
+    return modelIssue(this.platformModels, this.platformModelId, this.platformRemaining);
   }
 
   canSendModel(): boolean { return this.platformIssue() === ''; }
@@ -78,7 +76,7 @@ export class QaSessionController {
         access.models.some((model: QaPlatformModel) => !model || typeof model.id !== 'string' ||
           !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(model.id) || typeof model.name !== 'string' || !model.name.trim())) throw new Error('模型目录格式异常');
       this.platformModels = access.models; this.platformRemaining = access.remainingMicroCny;
-      if (!access.models.some((model: QaPlatformModel) => model.id === this.platformModelId)) this.platformModelId = access.models[0]?.id || '';
+      this.platformModelId = selectPlatformModel(this.platformModels, this.platformModelId);
     } catch (_) {
       if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformError = '读取模型与额度失败，请重试';
     } finally { if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformLoading = false; }

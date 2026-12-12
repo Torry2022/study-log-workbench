@@ -19,6 +19,7 @@ export async function loadPlatformAi(activeInstance = { namespace: 'owner' }, st
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd: () => { const hash = createHash('sha256'); return {
       update: async ({ data }) => { hash.update(data); }, digest: async () => ({ data: new Uint8Array(hash.digest()) })
     }; } } },
+    './PlatformModelAccess': await load('../entry/src/main/ets/common/network/PlatformModelAccess.ets', {}),
     './ApiClient': { ApiError }, './InstanceConfig': { activeInstance }, './ReadCancellation': { ReadCancellation }, '../storage/InstanceStore': { instanceStore: storage }
   })).PlatformAiController;
 }

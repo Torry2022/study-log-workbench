@@ -66,3 +66,14 @@ test('owner servers retain their synchronous native AI contract', async () => {
   const c = new Controller({ post: async (path, body) => ({ path, body }) });
   assert.equal(c.hosted, false); assert.equal((await c.request('/ai/generate', { material: 'Owner' })).body.material, 'Owner');
 });
+
+test('platform operations respect model-specific credit limits before submission',async()=>{
+  const {controller,transport,model}=await fixture();
+  const other=randomUUID();
+  transport.get=async()=>({models:[{id:model,name:'模型 A',blocked:'site'},{id:other,name:'模型 B'}],remainingMicroCny:10});
+  await controller.load();
+  assert.match(controller.issue(),/服务额度/);
+  controller.selected='';await controller.load();
+  assert.equal(controller.selected,other);
+  assert.equal(controller.issue(),'');
+});

@@ -1,8 +1,7 @@
 "use client";
 
-import { formatPlatformCredit } from "@/lib/platform-credit";
+import { creditIssue, formatPlatformCredit } from "@/lib/platform-credit";
 
-import { InlineStatus } from "@/components/InlineStatus";
 
 import { DiagnosticsContent } from "./DiagnosticsPanel";
 import { useEffect, useRef, useState } from "react";
@@ -112,11 +111,17 @@ export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = 
         </section>
         <section className="settings-ai" hidden={currentPage !== "ai"}><h3 id="settings-ai-title">AI 服务</h3>{!platform.hosted && <p className="settings-intro">{desktop?.mode === "local" ? "用于整理学习材料和回顾记录。" : "连接这个工作台的设备共用 AI 服务配置。"}</p>}
           {platform.hosted ? <div className="settings-account-ai">
-            <div className="settings-account-credit"><div><span>本月可用额度</span><button className="button icon-only" type="button" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={platform.loading} onClick={() => void platform.refresh()}><RotateCw size={16} /></button></div>
+            <div className="settings-account-credit"><div><span>本月剩余额度</span><button className="button icon-only" type="button" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={platform.loading} onClick={() => void platform.refresh()}><RotateCw size={16} /></button></div>
               <p>{platform.remaining === null ? "—" : formatPlatformCredit(platform.remaining)}</p>
-              <small>额度由维护者分配，用于问答与材料整理</small></div>
-            <div className="settings-account-models"><h4>可用模型</h4><ul>{platform.models.length ? platform.models.map(model => <li key={model.id}><Sparkles size={20} /><span>{model.name}</span></li>) : <li className="settings-account-empty">{platform.loading ? "正在读取模型" : platform.remaining === null ? "模型列表待读取" : "暂未分配模型"}</li>}</ul><small>在使用各项 AI 功能时选择模型</small></div>
-            <InlineStatus show={Boolean(platform.issue)}><p className="status-line warning" role="status">{platform.issue}</p></InlineStatus>
+              <small>{platform.remaining === 0 ? "本月暂无可用额度，仍可记录和搜索" : "额度由管理员分配，用于问答与材料整理"}</small></div>
+            <div className="settings-account-models">
+              <h4>已分配模型</h4>
+              <ul>{platform.models.length ? platform.models.map(model => {
+                const issue = platform.remaining !== 0 && creditIssue(model, platform.remaining);
+                return <li key={model.id}><Sparkles size={20} /><span>{model.name}{issue && <small>{issue}</small>}</span></li>;
+              }) : <li className="settings-account-empty">{platform.issue}</li>}</ul>
+              {platform.models.length > 0 && <small>在使用各项 AI 功能时选择模型</small>}
+            </div>
           </div> : localConfig ? <LocalAiSettings initial={localConfig} onDirty={setDirty} onSaved={savedConfiguration} /> : <>
           {content.kind === "loading" && <WorkspaceState kind="loading" layout="compact" title="正在读取设置" />}
           {content.kind === "error" && <WorkspaceState kind="error" layout="compact" title="无法读取设置" description="请检查连接后重试。" actions={<button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试</button>} />}

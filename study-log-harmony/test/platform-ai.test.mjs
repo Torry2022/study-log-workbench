@@ -77,3 +77,21 @@ test('platform operations respect model-specific credit limits before submission
   assert.equal(controller.selected,other);
   assert.equal(controller.issue(),'');
 });
+
+test('model refresh does not silently switch an operation after failure or removal', async () => {
+  const { controller, transport, model, submitted } = await fixture();
+  const a = { id: randomUUID(), name: '模型 A' }, b = { id: model, name: '模型 B' };
+  transport.get = async () => { throw Error('offline'); };
+  await controller.load();
+  await assert.rejects(controller.request('/ai/generate', { material: '合成输入' }), /读取/);
+  transport.get = async () => ({ models: [a,b], remainingMicroCny: 100000 });
+  await controller.load();
+  assert.equal(controller.selected, b.id);
+  transport.get = async () => ({ models: [a], remainingMicroCny: 100000 });
+  await controller.load();
+  await controller.load();
+  await assert.rejects(controller.request('/ai/generate', { material: '合成输入' }), /重新选择/);
+  assert.equal(submitted.length, 0);
+  controller.selected = a.id;
+  assert.equal(controller.issue(), '');
+});

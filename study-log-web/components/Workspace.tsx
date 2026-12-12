@@ -362,7 +362,7 @@ export function Workspace() {
         else setFeedback(null);
       }} />
     <div className="workspace-view" hidden={logs.selection.view !== "qa"}>
-      <RagWorkspace modelPicker={hosted ? { models: rag.models, remaining: rag.remainingMicroCny, refresh: rag.refreshModels, selected: rag.modelId, change: rag.setModelId, error: rag.modelError, issue: rag.modelIssue } : undefined} history={rag.history} noLogs={!logs.navigationLoading && !logs.navigationError && !logs.months.length} onOpenLog={openLog} active={active} visible={logs.selection.view === "qa"} disabled={!rag.configured || rag.saving || rag.submissionBlocked || Boolean(rag.saveError)} answerActionBusy={rag.saving} messages={rag.messages} initializing={rag.initializing}
+      <RagWorkspace modelPicker={hosted ? rag.platform : undefined} history={rag.history} noLogs={!logs.navigationLoading && !logs.navigationError && !logs.months.length} onOpenLog={openLog} active={active} visible={logs.selection.view === "qa"} disabled={!rag.configured || rag.saving || rag.submissionBlocked || Boolean(rag.saveError)} answerActionBusy={rag.saving} messages={rag.messages} initializing={rag.initializing}
         messageTimes={rag.messageTimes} questionEditing={rag.questionEditing} editableQuestionIds={rag.editableQuestionIds} questionEdit={rag.questionEdit}
         historyUnavailable={Boolean(rag.error)}
         onBeginQuestionEdit={rag.beginQuestionEdit} onQuestionEditChange={rag.changeQuestionEdit} onCancelQuestionEdit={rag.cancelQuestionEdit}

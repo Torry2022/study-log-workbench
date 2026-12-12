@@ -16,7 +16,7 @@ export struct PlatformModelPicker {
         Text('模型').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.muted')).width('100%')
         Row({ space: 8 }) {
           Select(this.model.models.length ? this.model.models.map((model: PlatformModel): SelectOption => ({ value: model.name })) : [{ value: this.model.loading ? '正在读取' : '暂无可用模型' }])
-            .selected(Math.max(0, this.model.models.findIndex((model: PlatformModel) => model.id === this.model.selected)))
+            .selected(this.model.models.findIndex((model: PlatformModel) => model.id === this.model.selected))
             .value(this.model.models.find((model: PlatformModel) => model.id === this.model.selected)?.name || '选择模型')
             .layoutWeight(1).height(40).font({ size: 14, family: workspaceSansFamily(this.workspaceBreakpoint) }).fontColor($r('app.color.body'))
             .backgroundColor($r('app.color.surface_soft')).borderRadius(8).optionWidth(OptionWidthMode.FIT_TRIGGER)

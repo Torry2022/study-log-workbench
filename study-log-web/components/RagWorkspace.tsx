@@ -1,6 +1,7 @@
 "use client";
 
 import { formatPlatformCredit } from "@/lib/platform-credit";
+import type { PlatformModelController } from "@/hooks/use-platform-model";
 import { RagHistoryNavigation, type RagHistoryControl } from "./RagHistoryNavigation";
 
 import "@/app/rag-workspace.css";
@@ -58,7 +59,7 @@ interface RagWorkspaceProps {
   stage: string;
   generating: boolean;
   themeMode: "light" | "dark";
-  modelPicker?: { remaining: number | null; refresh: () => void; models: Array<{ id: string; name: string }>; selected: string; change: (id: string) => void; issue: string; error: string };
+  modelPicker?: PlatformModelController;
   answerMode: RagAnswerMode;
   focusRequestToken: number;
   sessionNavigationToken: number;
@@ -554,11 +555,12 @@ export function RagWorkspace({
           onFocus={() => setComposerHidden(false)}
         />
         <div className={modelPicker ? "rag-hosted-controls" : "rag-local-controls"}>
-        {modelPicker && <select aria-label="问答模型" value={modelPicker.selected} onChange={event => modelPicker.change(event.target.value)} disabled={generating || !modelPicker.models.length}>
+        {modelPicker && <select aria-label="问答模型" value={modelPicker.selected} onChange={event => modelPicker.select(event.target.value)} disabled={generating || modelPicker.loading || !modelPicker.models.length}>
+          {!modelPicker.selected && modelPicker.models.length > 0 && <option value="" disabled>选择模型</option>}
           {modelPicker.models.length ? modelPicker.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)
-            : <option value="">{modelPicker.error || "暂无可用模型"}</option>}
+            : <option value="">{modelPicker.loading ? "正在读取" : modelPicker.error || "暂无可用模型"}</option>}
         </select>}
-        {modelPicker && <button type="button" className="button icon-only" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={generating} onClick={modelPicker.refresh}><RotateCcw size={16} /></button>}
+        {modelPicker && <button type="button" className="button icon-only" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={generating || modelPicker.loading} onClick={modelPicker.refresh}><RotateCcw size={16} /></button>}
         {modelPicker && modelPicker.remaining !== null && <span className="rag-model-balance" role="status">{modelPicker.issue || "本月可用额度：" + formatPlatformCredit(modelPicker.remaining)}</span>}
         <div className="rag-answer-mode" role="group" aria-label="回答知识范围">
           <button

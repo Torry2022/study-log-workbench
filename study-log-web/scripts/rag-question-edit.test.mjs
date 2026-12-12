@@ -12,10 +12,11 @@ import * as taskTypes from '../lib/rag-task-types.ts';
 import * as times from '../lib/rag-message-time.ts';
 
 const settingsSource = await fs.readFile(new URL('../hooks/use-ai-settings-refresh.ts', import.meta.url), 'utf8');
+const platformSource = await fs.readFile(new URL('../hooks/use-platform-model.ts', import.meta.url), 'utf8');
 const source = await fs.readFile(new URL('../hooks/use-rag.ts', import.meta.url), 'utf8');
 
 // Run the actual retained-view hook. Layout/focus remain browser acceptance gates.
-function fixture({ newSession = false, taskSupported = true } = {}) {
+function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
   const id = randomUUID(), requests = [], removed = [], clients = [], routes = [], allocatedIds = [], legacyRequests = [], slots = [], effects = new Map();
   let instanceId = randomUUID();
   let capabilityReads = 0;
@@ -26,7 +27,7 @@ function fixture({ newSession = false, taskSupported = true } = {}) {
   const clone = value => JSON.parse(JSON.stringify(value));
   const storage = () => { const values = new Map(); return { getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }; };
-  const options = { active: true, visible: true, routeSessionId: newSession ? '' : id, routeToken: 1,
+  const options = { hosted: Boolean(catalogue), active: true, visible: true, routeSessionId: newSession ? '' : id, routeToken: 1,
     onConfirm: async () => true, onRoute: value => { routes.push(value); options.routeSessionId = value; } };
   const memo = (run, deps, effect) => {
     const index = cursor++, old = slots[index];
@@ -49,6 +50,7 @@ function fixture({ newSession = false, taskSupported = true } = {}) {
     async submit(input) { requests.push(clone(input)); this.callbacks.pending(input); }
   }
   const requestJson = async path => {
+    if (path === '/api/rag/models' && catalogue) return catalogue();
     if (path === '/api/capabilities') {
       capabilityReads++;
       const gate = capabilityGate; capabilityGate = undefined;
@@ -71,10 +73,15 @@ function fixture({ newSession = false, taskSupported = true } = {}) {
   const settingsModule = { exports: {} };
   runInNewContext(ts.transpileModule(settingsSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
     { module: settingsModule, exports: settingsModule.exports, require: () => react, window });
-  const dependencies = { '@/lib/platform-credit': credit, './use-ai-settings-refresh': settingsModule.exports, react, '@/lib/rag-history': history, '@/lib/client-http': { ApiRequestError, requestJson },
+  const platformModule = { exports: {} };
+  const dependencies = { '@/lib/platform-credit': credit, './use-ai-settings-refresh': settingsModule.exports,
+    '@/components/AuthGate': { useSession: () => ({ hosted: options.hosted }) }, '@/lib/client-ai-operation': {},
+    './use-platform-model': platformModule.exports, react, '@/lib/rag-history': history, '@/lib/client-http': { ApiRequestError, requestJson },
     '@/lib/rag-client': { clientUuid: () => { const value = randomUUID(); allocatedIds.push(value); return value; }, async requestRagStream(input) { assert.equal(taskSupported, false, 'task-capable servers must not use legacy generation'); legacyRequests.push(clone(input)); } },
     '@/lib/rag-task-client': { ...taskHelpers, RagTaskClient: Client }, '@/lib/rag-answer-versions': versions,
     '@/lib/rag-task-types': taskTypes, '@/lib/rag-message-time': times };
+  runInNewContext(ts.transpileModule(platformSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { module: platformModule, exports: platformModule.exports, require: name => dependencies[name], window, AbortController });
   const module = { exports: {} };
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { module, exports: module.exports, require: name => { if (!(name in dependencies)) throw Error(name); return dependencies[name]; },
@@ -440,4 +447,32 @@ test('confirmed settings refresh active Q&A without replacing its draft and deta
   assert.equal(f.ui.question, '保存设置期间保留的问题草稿');
   f.options.visible = false; await f.settle(); const hidden = f.capabilityReads;
   f.settingsSaved(); await f.settle(); assert.equal(f.capabilityReads, hidden);
+});
+
+test('question editing waits for current credit and never sends an edit to a replacement model', async t => {
+  const a = { id: randomUUID(), name: '模型 A' }, b = { id: randomUUID(), name: '模型 B' };
+  let access = { models: [a, b], remainingMicroCny: 80000 };
+  const f = fixture({ catalogue: () => access });
+  t.after(f.dispose);
+  await f.settle();
+  f.ui.platform.select(b.id);
+  f.ui.beginQuestionEdit('question'); f.render(); f.ui.changeQuestionEdit('改写草稿'); f.render();
+  const loading = f.ui.platform.refresh();
+  assert.equal(f.render().submissionBlocked, true);
+  await loading; await f.settle();
+  access = { models: [a,b], remainingMicroCny: '0' };
+  await f.ui.platform.refresh();
+  assert.equal(f.render().submissionBlocked, true);
+  access = { models: [a,b], remainingMicroCny: 80000 };
+  await f.ui.platform.refresh();
+  assert.equal(f.render().platform.selected, b.id);
+  access = { models: [a], remainingMicroCny: 80000 };
+  await f.ui.platform.refresh(); await f.ui.platform.refresh(); f.render();
+  assert.equal(f.ui.platform.selected, '');
+  assert.equal(f.ui.submissionBlocked, true);
+  await f.ui.sendQuestionEdit();
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.ui.questionEdit.body, '改写草稿');
+  f.ui.platform.select(a.id); f.render(); await f.ui.sendQuestionEdit();
+  assert.equal(f.requests[0].modelId, a.id);
 });

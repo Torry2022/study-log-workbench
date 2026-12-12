@@ -650,7 +650,7 @@ export struct QaPage {
                 if (this.data.platformAccounts) {
                   Row({ space: 8 }) {
                     Select(this.data.platformModels.map((model: QaPlatformModel): SelectOption => ({ value: model.name })))
-                      .selected(Math.max(0, this.data.platformModels.findIndex((model: QaPlatformModel) => model.id === this.data.platformModelId)))
+                      .selected(this.data.platformModels.findIndex((model: QaPlatformModel) => model.id === this.data.platformModelId))
                       .value(this.data.platformModels.find((model: QaPlatformModel) => model.id === this.data.platformModelId)?.name || '选择模型')
                       .controlSize(ControlSize.SMALL).font({ size: 12, family: workspaceSansFamily(this.workspaceBreakpoint) }).layoutWeight(1)
                       .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
@@ -662,8 +662,10 @@ export struct QaPage {
                       .enabled(!this.data.platformLoading && !this.data.sending && this.data.platformModels.length > 0)
                       .onSelect((index: number) => { this.data.platformModelId = this.data.platformModels[index]?.id || ''; })
                       .id('qa_platform_model')
-                    Text('本月可用额度：' + formatPlatformCredit(this.data.platformRemaining))
-                      .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
+                    if (this.data.platformRemaining >= 0) {
+                      Text('本月可用额度：' + formatPlatformCredit(this.data.platformRemaining))
+                        .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
+                    }
                     ToolbarAction({ label: '刷新', showIcon: false, controlHeight: 32, available: !this.data.platformLoading,
                       onAction: () => { void this.data.loadPlatformModels(); } })
                   }.width('100%')

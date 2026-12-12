@@ -7,6 +7,7 @@ test("model selection respects reservation limits without silently replacing an 
   assert.equal(selectModel(models, ""), "third");
   assert.equal(selectModel(models, "second"), "second");
   assert.equal(selectModel([], "second"), "");
+  assert.equal(selectModel([models[2]], "second"), "");
   assert.match(creditIssue(models[0], 1), /服务额度/);
   assert.match(creditIssue(models[1], 1), /剩余额度/);
   assert.match(creditIssue(models[2], 0), /暂无可用额度/);

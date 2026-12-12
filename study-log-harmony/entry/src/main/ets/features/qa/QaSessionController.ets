@@ -1,6 +1,6 @@
 import { QaHistoryWindow, visibleQaHistory, retainQaHistory } from './QaHistory';
 import { ApiClient, ApiError, ApiStreamCancelledError } from '../../common/network/ApiClient';
-import { PlatformModel as QaPlatformModel, ModelAccess as QaModelAccess, modelIssue, selectPlatformModel } from '../../common/network/PlatformModelAccess';
+import { PlatformModel as QaPlatformModel, ModelAccess as QaModelAccess, modelIssue, selectPlatformModel, validModelAccess } from '../../common/network/PlatformModelAccess';
 import { RagChatMessage, RagCitation, RagDeltaEvent, RagDoneEvent, RagErrorEvent, RagHistoryMessage, RagQueryRequest, RagSession, RagSessionResponse, RagSessionsResponse, RagSessionSummary, RagSessionWriteRequest, RagSourceRef, RagSourcesEvent, RagStatusEvent } from './QaModels';
 import { QaStreamParser } from './QaStreamParser';
 import { QaTaskClient } from './QaTaskClient';
@@ -50,7 +50,8 @@ export class QaSessionController {
   platformAccounts: boolean = false;
   platformModels: QaPlatformModel[] = [];
   platformModelId: string = '';
-  platformRemaining: number = 0;
+  private unavailableModel: string = '';
+  platformRemaining: number = -1;
   platformLoading: boolean = false;
   platformError: string = '';
   private modelAccessRevision: number = 0;
@@ -72,13 +73,15 @@ export class QaSessionController {
     try {
       const access = await this.transport.get<QaModelAccess>('/rag/models');
       if (this.pageDisposed || revision !== this.modelAccessRevision) return;
-      if (!access || !Array.isArray(access.models) || !Number.isSafeInteger(access.remainingMicroCny) || access.remainingMicroCny < 0 ||
-        access.models.some((model: QaPlatformModel) => !model || typeof model.id !== 'string' ||
-          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(model.id) || typeof model.name !== 'string' || !model.name.trim())) throw new Error('模型目录格式异常');
+      if (!validModelAccess(access)) throw new Error('模型目录格式异常');
       this.platformModels = access.models; this.platformRemaining = access.remainingMicroCny;
-      this.platformModelId = selectPlatformModel(this.platformModels, this.platformModelId);
+      const preferred = this.platformModelId || this.unavailableModel;
+      this.platformModelId = selectPlatformModel(this.platformModels, preferred);
+      this.unavailableModel = this.platformModelId ? '' : preferred;
     } catch (_) {
-      if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformError = '读取模型与额度失败，请重试';
+      if (!this.pageDisposed && revision === this.modelAccessRevision) {
+        this.platformModels = []; this.platformRemaining = -1; this.platformError = '读取模型与额度失败，请重试';
+      }
     } finally { if (!this.pageDisposed && revision === this.modelAccessRevision) this.platformLoading = false; }
   }
 

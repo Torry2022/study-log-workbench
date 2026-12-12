@@ -56,3 +56,31 @@ test('uncertain submissions and cancellation retain the captured model through c
   assert.equal(submissions[0].body.submissionId,pending.submissionId);
   assert.equal([...f.tasks.values()][0].state,'cancelled');
 });
+
+test('a refresh keeps the chosen model through errors and requires consent to use a replacement', async () => {
+  const { QaSessionController } = await loadQaTasks();
+  const a = { id: randomUUID(), name: '模型 A' }, b = { id: randomUUID(), name: '模型 B' };
+  let access = { models: [a,b], remainingMicroCny: 50000 };
+  const controller = new QaSessionController({ get: async () => access }, qaView());
+  controller.platformAccounts = true;
+  controller.question = '准备继续编辑的问题';
+  await controller.loadPlatformModels();
+  controller.platformModelId = b.id;
+  access = { models: [a,b], remainingMicroCny: '0' };
+  await controller.loadPlatformModels();
+  assert.equal(controller.canSendModel(), false);
+  assert.equal(controller.platformRemaining, -1);
+  access = { models: [a,b], remainingMicroCny: 50000 };
+  await controller.loadPlatformModels();
+  assert.equal(controller.platformModelId, b.id);
+  access = { models: [a], remainingMicroCny: 50000 };
+  await controller.loadPlatformModels();
+  await controller.loadPlatformModels();
+  assert.equal(controller.platformModelId, '');
+  assert.match(controller.platformIssue(), /重新选择/);
+  await controller.sendTask();
+  assert.equal(controller.question, '准备继续编辑的问题');
+  controller.platformModelId = a.id;
+  assert.equal(controller.canSendModel(), true);
+  controller.dispose();
+});

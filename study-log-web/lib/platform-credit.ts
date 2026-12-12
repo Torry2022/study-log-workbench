@@ -15,5 +15,6 @@ export function creditIssue(model: PlatformModel | undefined, remaining: number 
 }
 
 export function selectModel(models: PlatformModel[], previous: string) {
-  return models.find(item => item.id === previous)?.id ?? models.find(item => !item.blocked)?.id ?? models[0]?.id ?? "";
+  if (previous) return models.find(item => item.id === previous)?.id ?? "";
+  return models.find(item => !item.blocked)?.id ?? models[0]?.id ?? "";
 }

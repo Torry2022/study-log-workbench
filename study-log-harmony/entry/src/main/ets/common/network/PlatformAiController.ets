@@ -5,7 +5,7 @@ import { activeInstance } from './InstanceConfig';
 import { ReadCancellation } from './ReadCancellation';
 import { instanceStore } from '../storage/InstanceStore';
 
-import { PlatformModel, ModelAccess, modelIssue, selectPlatformModel } from './PlatformModelAccess';
+import { PlatformModel, ModelAccess, modelIssue, selectPlatformModel, validModelAccess } from './PlatformModelAccess';
 interface OperationFailure { code: string; message: string; status: number; }
 interface Operation<T> { id: string; modelId: string; state: string; result: T | null; error: OperationFailure | null; }
 interface OperationResponse<T> { operation: Operation<T>; }
@@ -22,6 +22,7 @@ export class PlatformAiController {
   hosted: boolean = false;
   models: PlatformModel[] = [];
   selected: string = '';
+  private unavailableModel: string = '';
   remaining: number = -1;
   loading: boolean = false;
   error: string = '';
@@ -46,17 +47,18 @@ export class PlatformAiController {
     this.hosted = activeInstance.capabilities?.authentication?.accounts === true;
     if (!this.hosted) return;
     const revision = ++this.revision, binding = this.transport.getConnectionBinding();
-    this.loading = true;
+    this.loading = true; this.error = '';
     try {
       const access = await this.transport.get<ModelAccess>('/rag/models');
       if (revision !== this.revision || binding !== this.transport.getConnectionBinding()) return;
-      if (!access || !Array.isArray(access.models) || !access.models.every((model: PlatformModel) => uuid(model.id) && typeof model.name === 'string') ||
-        !Number.isSafeInteger(access.remainingMicroCny) || access.remainingMicroCny < 0) throw new Error('模型列表格式异常');
+      if (!validModelAccess(access)) throw new Error('模型列表格式异常');
       this.models = access.models; this.remaining = access.remainingMicroCny; this.error = '';
-      this.selected = selectPlatformModel(this.models, this.selected);
+      const preferred = this.selected || this.unavailableModel;
+      this.selected = selectPlatformModel(this.models, preferred);
+      this.unavailableModel = this.selected ? '' : preferred;
     } catch (error) {
       if (revision !== this.revision || binding !== this.transport.getConnectionBinding()) return;
-      this.models = []; this.selected = ''; this.remaining = -1; this.error = '读取可用模型失败，请重试';
+      this.models = []; this.remaining = -1; this.error = '读取可用模型失败，请重试';
     } finally { if (revision === this.revision) this.loading = false; }
   }
   dispose(): void { this.revision++; this.reading?.cancel(); this.reading = undefined; this.loading = false; this.running = false; this.runningId = ''; }

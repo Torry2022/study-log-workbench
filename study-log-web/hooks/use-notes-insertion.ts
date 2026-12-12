@@ -8,7 +8,7 @@ import { markdownChange, type MarkdownEdit } from "@/lib/markdown-edit";
 
 type Field = "body" | "insight";
 interface Options {
-  active: boolean; revision: number;
+  active: boolean; revision: number; saving: boolean;
   getDraft: () => NoteDraft; getRevision: () => number;
   updateDraft: (patch: Partial<NoteDraft>) => void;
 }
@@ -34,20 +34,22 @@ export function useNotesInsertion(options: Options) {
     const input = textarea(field);
     return input ? { field, from: input.selectionStart, to: input.selectionEnd, valid: true } : null;
   }
-  function focus(field: Field, from: number, to = from) {
+  function insert(selection: NoteInsertion, text: string, restoreFocus = true) {
+    if (!selection.valid || !live.current.active) return;
+    const { field, from, to } = selection;
+    const input = textarea(field);
     const revision = live.current.getRevision();
+    const value = live.current.getDraft()[field];
+    const next = value.slice(0, from) + text + value.slice(to);
+    const map = (position: number) => position < from ? position : Math.max(position, to) + text.length - (to - from);
+    const start = !restoreFocus && input ? map(input.selectionStart) : from + text.length;
+    const end = !restoreFocus && input ? map(input.selectionEnd) : start;
+    live.current.updateDraft({ [field]: next });
     requestAnimationFrame(() => {
-      const input = textarea(field);
-      if (!live.current.active || live.current.getRevision() !== revision || !input?.isConnected || input.closest("[inert]")) return;
-      input.focus(); input.setSelectionRange(from, to);
+      if (!live.current.active || live.current.getRevision() !== revision || !input?.isConnected || input.value !== next || input.closest("[inert]")) return;
+      if (restoreFocus) input.focus();
+      if (document.activeElement === input) input.setSelectionRange(start, end);
     });
-  }
-  function insert(selection: NoteInsertion, text: string, selectedFrom = text.length, selectedTo = selectedFrom) {
-    if (!selection.valid || !live.current.active) return false;
-    const value = live.current.getDraft()[selection.field];
-    live.current.updateDraft({ [selection.field]: value.slice(0, selection.from) + text + value.slice(selection.to) });
-    focus(selection.field, selection.from + selectedFrom, selection.from + selectedTo);
-    return true;
   }
   function track(patch: Partial<NoteDraft>) {
     const upload = pending.current;
@@ -80,6 +82,7 @@ export function useNotesInsertion(options: Options) {
   }
   async function uploadFiles(files: File[], field = activeField.current) {
     if (!live.current.active || pending.current || !files.length) return;
+    if (live.current.saving) { setFailed(true); setStatus("随记正在保存，请稍后再插入图片。"); return; }
     setFailed(false); setStatus("");
     if (files.length > MAX_IMAGE_COUNT || files.some(file => !imageExtension(file) || !file.size || file.size > MAX_IMAGE_BYTES)) {
       setFailed(true); setStatus("请选择不超过 10 张 PNG、JPEG、WebP、GIF、BMP 或 SVG 图片，每张不超过 20 MiB。"); return;
@@ -96,7 +99,7 @@ export function useNotesInsertion(options: Options) {
       const value = live.current.getDraft()[field], { from, to } = operation.range;
       const before = value.slice(0, from), after = value.slice(to);
       const markdown = `${before && !before.endsWith("\n") ? "\n" : ""}${payload.assets.map(asset => asset.markdown).join("\n")}${after && !after.startsWith("\n") ? "\n" : ""}`;
-      insert(operation.range, markdown);
+      insert(operation.range, markdown, false);
       setStatus(`已插入 ${payload.assets.length} 张图片，保存随记后生效`);
     } catch (error) {
       if (pending.current === operation && !operation.controller.signal.aborted) { setFailed(true); setStatus(error instanceof Error ? error.message : "图片上传失败，请重试"); }

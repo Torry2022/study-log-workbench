@@ -30,7 +30,7 @@ let browser;
 try {
   await expect.poll(async () => (await fetch(url).catch(() => null))?.status, { timeout: 20000 }).toBe(200);
   browser = await chromium.launch();
-  for (const verify of [verifyNoteWrites, verifyLogWrites, verifyLoginExpiry]) {
+  for (const verify of [verifyNoteWrites, verifyNoteImages, verifyLogWrites, verifyLoginExpiry]) {
     const page = await browser.newPage();
     const login = await page.request.post(url + "/api/auth/login", { data: { password } });
     assert.ok(login.ok());
@@ -91,6 +91,51 @@ async function verifyNoteWrites(page) {
   await expect(body).toHaveValue("检查字段限制");
   await expect(page.locator(".back-to-top-control")).toBeHidden();
   assert.equal((await list()).length, 1);
+}
+
+async function verifyNoteImages(page) {
+  await page.goto(url + "?view=notes");
+  await page.getByRole("button", { name: "新建随记", exact: true }).first().click();
+  const fields = page.locator(".notes-composer textarea");
+  const body = fields.first(), insight = fields.nth(1);
+  const save = page.getByRole("button", { name: "保存随记", exact: true });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>';
+  const pending = Promise.withResolvers();
+  let uploading = false;
+  await page.route("**/api/assets/upload", async route => {
+    uploading = true;
+    await pending.promise;
+    await route.continue();
+  }, { times: 1 });
+  await body.fill("原文");
+  await body.press("End");
+  await page.locator('.notes-composer input[type="file"]').setInputFiles({
+    name: "attachment.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg)
+  });
+  await expect.poll(() => uploading).toBe(true);
+  await body.pressSequentially("123");
+  await insight.fill("编辑时切换输入框");
+  await expect(save).toBeDisabled();
+  pending.resolve();
+  await expect(body).toHaveValue(/原文123\n!\[.*assets\/notes\//);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(insight).toBeFocused();
+
+  await body.focus();
+  await insight.evaluate((element, image) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([image], "drop.svg", { type: "image/svg+xml" }));
+    element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  }, svg);
+  await expect(insight).toHaveValue(/assets\/notes\//);
+  await expect(body).toBeFocused();
+  await save.click();
+  await expect(body).toBeHidden();
+  const { notes } = await (await page.request.get(url + "/api/notes")).json();
+  const saved = notes.find(row => row.body.startsWith("原文123"));
+  assert.equal(saved.body.match(/assets\/notes\//g).length, 1);
+  assert.match(saved.insight, /编辑时切换输入框/);
+  assert.match(saved.insight, /assets\/notes\//);
 }
 
 async function verifyLogWrites(page) {

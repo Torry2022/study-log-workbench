@@ -58,7 +58,7 @@ export function useNotes({ active, visible, scope, routeNoteId = "", routeToken 
   const [focusedNoteId, setFocusedNoteId] = useState("");
   const [focusRevision, setFocusRevision] = useState(0);
   const handledRoute = useRef("");
-  const insertions = useNotesInsertion({ active: active && visible && editorOpen, revision,
+  const insertions = useNotesInsertion({ active: active && visible && editorOpen, revision, saving,
     getDraft: () => current.current, getRevision: () => generation.current, updateDraft });
   const dirty = editorOpen && draftFingerprint(draft) !== baseline.current;
   const capture = useDraftCapture(active ? scope : "", editorOpen ? draft.id || "new:" + revision : "", dirty ? {

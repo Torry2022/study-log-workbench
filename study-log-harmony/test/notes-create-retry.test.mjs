@@ -163,11 +163,14 @@ test('new note retry reuses one client identity after a lost response', async ()
       assert.equal(route, '/notes/batch');
       const item = request.notes[0];
       assert.equal(item.clientId, firstClientId);
-      if (!remote.has(item.clientId)) remote.set(item.clientId, { id: item.clientId, version: 'v1' });
+      if (!remote.has(item.clientId)) remote.set(item.clientId, { ...item, id: item.clientId, version: 'v1' });
       if (++writes === 1) throw new ApiError('响应丢失', 502);
       return { notes: [remote.get(item.clientId)] };
     },
-    get: async () => ({ notes: [...remote.values()], years: [], tags: [] })
+    get: async () => {
+      if (writes === 1) throw new ApiError('读取失败', 502);
+      return { notes: [...remote.values()], years: [], tags: [] };
+    }
   };
   const success = [];
   const view = { blocked: () => false, uploading: () => false, navigationChanged: () => {},

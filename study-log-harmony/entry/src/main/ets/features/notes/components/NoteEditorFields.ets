@@ -134,10 +134,16 @@ export struct NoteEditorFields {
 
   private addTag(value: string): void {
     const tags = this.tags();
-    value = value.trim();
-    if (value && !tags.some((tag: string) => this.tagKey(tag) === this.tagKey(value)) && tags.length < 20) {
-      this.change('tagsText', tags.concat([value]).join('，'));
+    const originalLength = tags.length;
+    for (const part of value.split(/[，,、\n]/)) {
+      const candidate = part.trim();
+      if (candidate && !tags.some((tag: string) => this.tagKey(tag) === this.tagKey(candidate))) tags.push(candidate);
     }
+    if (tags.length > 20) {
+      appFeedback.show('每条随记最多可添加 20 个标签', 'warning');
+      return;
+    }
+    if (tags.length !== originalLength) this.change('tagsText', tags.join('，'));
     this.tagQuery = '';
   }
 

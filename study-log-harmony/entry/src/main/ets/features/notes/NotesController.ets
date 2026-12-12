@@ -122,7 +122,7 @@ export class NotesController {
         response = { note: result.notes[0] };
       }
       if (lifetime !== this.lifetime || revision !== this.editor.revision) return;
-      if (!response || !response.note || response.note.id !== expectedId) {
+      if (!response || !response.note || response.note.id !== expectedId || !this.matchesSaved(response.note, body)) {
         this.errorMessage = '未能确认保存结果，草稿仍保留，请重试';
         return;
       }
@@ -133,20 +133,23 @@ export class NotesController {
       if (this.editor.value() === snapshot) this.editor.editing = false;
       this.applyLocalNotes([response.note, ...this.notes.filter((note: StudyNote) => note.id !== response.note.id)]);
       await this.load();
-      if (lifetime === this.lifetime && revision === this.editor.revision) this.view.success(id ? '随记已更新' : '随记已保存');
+      if (lifetime === this.lifetime && revision === this.editor.revision) this.view.success(
+        this.editor.editing ? '已保存上次提交的内容，后续修改尚未保存' : id ? '随记已更新' : '随记已保存');
     } catch (error) {
       if (lifetime !== this.lifetime || revision !== this.editor.revision) return;
-      if (id && this.maybeCompleted(error)) {
+      if (this.maybeCompleted(error)) {
         try {
           const current = await this.transport.get<StudyNotesPayload>('/notes');
-          const saved = current.notes.find((note: StudyNote) => note.id === id);
+          const saved = current.notes.find((note: StudyNote) => note.id === expectedId);
           if (saved && this.matchesSaved(saved, body) && lifetime === this.lifetime && revision === this.editor.revision) {
+            this.editor.editingId = saved.id;
             this.editor.baseVersion = saved.version;
             this.editor.baseline = snapshot;
             if (this.editor.value() === snapshot) this.editor.editing = false;
             this.applyLocalNotes([saved, ...this.notes.filter((note: StudyNote) => note.id !== saved.id)]);
             await this.load();
-            if (lifetime === this.lifetime && revision === this.editor.revision) this.view.success('随记已更新');
+            if (lifetime === this.lifetime && revision === this.editor.revision) this.view.success(
+              this.editor.editing ? '已保存上次提交的内容，后续修改尚未保存' : id ? '随记已更新' : '随记已保存');
             return;
           }
           if (error instanceof ApiError && error.statusCode === 409 && lifetime === this.lifetime &&
@@ -216,8 +219,11 @@ export class NotesController {
   private matchesSaved(note: StudyNote, request: StudyNoteRequest): boolean {
     const normalized = (values: string[]): string[] => Array.from(new Set(values.map((value: string) =>
       value.replace(/\s+/g, ' ').trim()).filter((value: string) => value.length > 0)));
-    return note.title === request.title.replace(/\s+/g, ' ').trim() && note.body === request.body.replace(/\r\n/g, '\n').trim() &&
-      note.insight === request.insight.replace(/\r\n/g, '\n').trim() && note.recordedAt === request.recordedAt &&
+    const timestamp = (value: string): string => value.trim().replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?:\+08:00)?$/, '$1:00+08:00')
+      .replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/, '$1+08:00');
+    return typeof note.version === 'string' && note.version.trim().length > 0 &&
+      note.title === request.title.replace(/\s+/g, ' ').trim() && note.body === request.body.replace(/\r\n/g, '\n').trim() &&
+      note.insight === request.insight.replace(/\r\n/g, '\n').trim() && note.recordedAt === timestamp(request.recordedAt) &&
       JSON.stringify(note.sources) === JSON.stringify(normalized(request.sources)) &&
       JSON.stringify(note.tags) === JSON.stringify(normalized(request.tags));
   }

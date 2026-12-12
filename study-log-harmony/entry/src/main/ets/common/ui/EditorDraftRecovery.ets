@@ -45,7 +45,7 @@ export struct EditorDraftRecovery {
     Stack() {
       AppModalScrim({ onDismiss: this.onKeep })
       if (this.drafts.length > 0) {
-        Column({ space: 18 }) {
+        Column({ space: 14 }) {
           Row() {
             Text(this.drafts.length === 1 ? this.draftType(this.current()) : '有未保存的草稿').fontSize(20).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.ink')).layoutWeight(1)
@@ -66,6 +66,8 @@ export struct EditorDraftRecovery {
               Text(this.dateLabel(this.current())).fontSize(12).fontColor($r('app.color.muted'))
             }
           }.width('100%').alignItems(HorizontalAlign.Start)
+            .padding({ top: 10, bottom: 10, left: 12, right: 12 })
+            .borderRadius(8).backgroundColor($r('app.color.surface_soft'))
           Text(this.returnHint(this.current())).fontSize(13).lineHeight(20).fontColor($r('app.color.muted'))
           if (this.panelWidth >= 300) {
             Row({ space: 8 }) {

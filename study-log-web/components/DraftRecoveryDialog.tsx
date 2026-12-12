@@ -55,11 +55,9 @@ export function DraftRecoveryDialog({ drafts, onKeep, onResume, onDiscard }: {
     <div className="draft-recovery-record">
       {drafts.length > 1 ? <label className="draft-recovery-choice">草稿<select value={selected.id} disabled={busy}
         onChange={event => { setId(event.target.value); setError(""); }}>
-        {drafts.map(draft => <option key={draft.id} value={draft.id}>{draftType(draft)}：{draft.label}，{timestamp(draft)}</option>)}
-      </select></label> : <>
-        <strong>{selected.label}</strong>
-        <small>{timestamp(selected)}</small>
-      </>}
+        {drafts.map(draft => <option key={draft.id} value={draft.id}>{draftType(draft)}：{draft.label}</option>)}
+      </select></label> : <strong>{selected.label}</strong>}
+      <small>{timestamp(selected)}</small>
     </div>
     <p className="draft-recovery-hint">{returnHint}</p>
     {error && <p role="alert" className="draft-recovery-error">{error}</p>}

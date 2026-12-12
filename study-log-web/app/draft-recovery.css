@@ -1,5 +1,13 @@
 .confirmation-with-discard .confirmation-discard { margin-right: auto; color: var(--error); }
-.draft-recovery-record { display: grid; gap: 5px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.draft-recovery-record {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  overflow-wrap: anywhere;
+}
 .draft-recovery-record small, .draft-recovery-hint { color: var(--muted); }
 .draft-recovery-choice { display: grid; gap: 6px; }
 .draft-recovery-choice select { max-width: 100%; }

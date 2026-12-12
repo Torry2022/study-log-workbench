@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { channel } from "node:diagnostics_channel";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -29,9 +30,21 @@ try {
     const require = createRequire(path.join(location, "package.json"));
     require("next");
     const { startServer } = require("next/dist/server/lib/start-server");
-    await startServer({ dir: location, isDev: false, config, hostname: "127.0.0.1", port: Number(process.env.PORT), allowRetry: false });
+    const port = Number(process.env.PORT);
+    const connections = new Set();
+    channel("net.server.socket").subscribe(({ socket }) => {
+      if (socket.localPort !== port) return;
+      connections.add(socket);
+      socket.once("close", () => connections.delete(socket));
+    });
+    await startServer({ dir: location, isDev: false, config, hostname: "127.0.0.1", port, allowRetry: false });
     if (!process.listenerCount("SIGTERM")) throw new Error("Next graceful shutdown handler is unavailable");
-    close = async () => { process.emit("SIGTERM"); };
+    close = () => {
+      process.emit("SIGTERM");
+      // Next drains requests, but Chromium can leave an unused preconnection
+      // open until the desktop exits. Never cut off a request in progress.
+      for (const socket of connections) if (socket.bytesRead === 0) socket.destroy();
+    };
     // Listening can precede a failed Next initialization. Only report readiness
     // after the actual entry page is available, including instrumentation.
     const response = await fetch(`http://127.0.0.1:${process.env.PORT}/study-log`, { redirect: "error", signal: AbortSignal.timeout(10000) });

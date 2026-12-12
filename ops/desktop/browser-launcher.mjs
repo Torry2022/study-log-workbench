@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import net from "node:net";
+import { once } from "node:events";
 import os from "node:os";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -118,7 +120,18 @@ try {
   assert.equal((await manager.configuration()).lightModel, "synthetic-light");
   assert.equal((await page.request.get(await page.locator("#open").getAttribute("href"))).status(), 200);
   await shot("wide-dark-running");
-  await page.locator("#start").click(); await expect(page.locator("#state")).toHaveText("未运行", { timeout: 60000 });
+  // Chromium may open a connection for the next resource without sending a request.
+  const target = new URL(manager.url);
+  const idle = net.createConnection({ host: target.hostname, port: Number(target.port) });
+  try {
+    await once(idle, "connect");
+    idle.resume();
+    await page.locator("#start").click();
+    await expect.poll(() => idle.destroyed, { timeout: 10000 }).toBe(true);
+    await expect(page.locator("#state")).toHaveText("未运行", { timeout: 60000 });
+  } finally {
+    idle.destroy();
+  }
   await expect(page.locator("#stop, #exit")).toHaveCount(0); await expect(page.locator("#run-notice")).toBeHidden();
   await expect(page.locator("#start")).toBeEnabled(); await shot("wide-dark-ready");
   assert.equal(await fs.stat(path.join(selectedRoot, "data", ".instance-operation.lock")).catch(() => null), null);

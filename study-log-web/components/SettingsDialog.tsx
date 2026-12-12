@@ -96,9 +96,16 @@ export function SettingsDialog({ onClose, initialPage = "menu", fromQuickMenu = 
 
   return createPortal(<><div ref={backdropRef} className="help-dialog-backdrop settings-dialog-backdrop" onClick={close}>
     <section className="help-dialog settings-dialog" data-page={page} data-quick={fromQuickMenu || undefined} role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title" onClick={event => event.stopPropagation()}>
-      <header className="help-dialog-header"><div><span className="help-dialog-icon"><Settings size={20} /></span><div><h2 id="settings-dialog-title">设置</h2><p>当前工作台</p></div></div><button type="button" aria-label="关闭设置" onClick={close}><X size={18} /></button></header>
+      <header className="help-dialog-header">
+        <div>
+          {page !== "menu" && <button className="settings-back" type="button" aria-label="返回" onClick={back}><ArrowLeft size={18} /></button>}
+          <span className="help-dialog-icon" aria-hidden="true"><Settings size={20} /></span>
+          <h2 id="settings-dialog-title">设置</h2>
+        </div>
+        <button type="button" aria-label="关闭设置" onClick={close}><X size={18} /></button>
+      </header>
       <div className="settings-dialog-layout"><nav className="settings-nav" aria-label="设置分类">{settingsSections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id || (id === "about" && currentPage === "diagnostics") ? "page" : undefined} onClick={() => setPage(id)}><Icon size={17} />{label}<span aria-hidden="true">›</span></button>)}</nav>
-      <div ref={contentRef} className="help-dialog-content settings-dialog-content"><button className="settings-back button secondary" type="button" onClick={back}><ArrowLeft size={16} />{page === "diagnostics" ? "返回关于" : fromQuickMenu ? "返回快捷设置" : "返回设置"}</button>
+      <div ref={contentRef} className="help-dialog-content settings-dialog-content">
         <section hidden={currentPage !== "records"}><h3>学习记录</h3><p className="settings-intro">{desktop?.mode === "local" ? "日志、随记和附件保存在这台电脑。" : "学习记录保存在当前工作台服务器上。"}</p>
           {desktop?.mode === "local" && <><p className="settings-path">{desktop.root}</p><div className="settings-action-list"><button type="button" className="button secondary" onClick={() => void desktopAction("folder")}>打开保存文件夹</button><button type="button" className="button secondary" onClick={() => void desktopAction("backup")}>创建完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("restore")}>恢复完整备份</button><button type="button" className="button secondary" onClick={() => void desktopAction("history")}>日志历史版本设置</button></div></>}
           {desktop && <button type="button" className="button secondary settings-inline-action" onClick={() => void desktopAction("connection")}>更换工作台</button>}{actionError && <p role="alert">{actionError}</p>}

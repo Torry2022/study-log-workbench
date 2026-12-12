@@ -1,17 +1,28 @@
 .settings-dialog-backdrop { z-index: 115; }
 body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
-.settings-dialog { width: min(1000px, calc(100vw - 48px)); height: min(720px, calc(100dvh - 48px)); container-type: inline-size; }
-.settings-dialog-layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 0; }
+.settings-dialog { width: min(840px, calc(100vw - 64px)); height: min(500px, calc(100dvh - 80px)); container-type: inline-size; }
+.settings-dialog .help-dialog-header { padding-block: 14px; }
+.settings-dialog-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 0; }
 .settings-nav { padding: 16px 12px; border-right: 1px solid var(--hairline); }
 .settings-nav button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: var(--radius-md); color: var(--ink); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .settings-nav button[aria-current="page"] { background: var(--surface-soft); color: var(--primary); }
 .settings-nav button span { display: none; margin-left: auto; }
-.settings-back { display: none; }
+.settings-back {
+  display: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--muted);
+  cursor: pointer;
+}
+.settings-back:hover { color: var(--ink); }
 .settings-dialog[data-quick] { width: min(540px, 100%); }
 .settings-dialog[data-quick] .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
 .settings-dialog[data-quick] .settings-nav { display: none; }
-.settings-dialog[data-quick] .settings-back { display: inline-flex; margin-bottom: 16px; }
-.settings-dialog[data-page="diagnostics"] .settings-back { display: inline-flex; margin-bottom: 16px; }
 .settings-diagnostic-content .diagnostics-body { padding: 16px 0; }
 .settings-diagnostic-content .diagnostics-footer { padding-inline: 0; }
 .settings-dialog-content { display: block; padding: 24px; }
@@ -61,19 +72,21 @@ body:has(.settings-dialog-backdrop) .confirmation-backdrop { z-index: 120; }
 .settings-password h3 { margin: 0; }.settings-password p { color: var(--muted); }.settings-password label { display: grid; gap: 8px; }
 .settings-password input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: var(--canvas); color: var(--ink); font: inherit; }
 .settings-password .settings-actions { margin-top: 20px; }
-@container (max-width: 839px) {
+@container (max-width: 719px) {
   .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
   .settings-nav { border-right: 0; }
   .settings-nav button span { display: inline; }
   .settings-nav button[aria-current="page"] { background: transparent; color: var(--ink); }
   .settings-dialog:not([data-page="menu"]) .settings-nav { display: none; }
   .settings-dialog[data-page="menu"] .settings-dialog-content { display: none; }
-  .settings-back { display: inline-flex; margin-bottom: 20px; }
+  .settings-back { display: inline-grid; }
+  .settings-back + .help-dialog-icon { display: none; }
 }
 @media (max-width: 700px) {
   .settings-dialog-backdrop { padding: max(16px, var(--safe-area-top)) max(12px, var(--safe-area-right)) max(16px, var(--safe-area-bottom)) max(12px, var(--safe-area-left)); }
-  .settings-dialog { width: min(100%, 540px); height: min(580px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); max-height: calc(var(--mobile-viewport-height, 100dvh) - 32px); border-radius: var(--radius-lg); }
+  .settings-dialog { width: min(100%, 540px); height: min(480px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); max-height: calc(var(--mobile-viewport-height, 100dvh) - 48px); border-radius: var(--radius-lg); }
+  .settings-dialog:is([data-page="menu"], [data-page="about"], [data-page="appearance"], [data-page="diagnostics"]) { height: auto; }
   .settings-dialog-content { padding: 18px; }
   .settings-summary > div { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
 }
-.settings-dialog[data-quick]:is([data-page="about"], [data-page="appearance"]) { height: auto; max-height: min(580px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); }
+.settings-dialog[data-quick]:is([data-page="about"], [data-page="appearance"], [data-page="diagnostics"]) { height: auto; max-height: min(480px, calc(var(--mobile-viewport-height, 100dvh) - 48px)); }

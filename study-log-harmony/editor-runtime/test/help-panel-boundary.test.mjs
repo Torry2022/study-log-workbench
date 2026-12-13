@@ -7,15 +7,15 @@ const read = path => readFile(new URL(`../../entry/src/main/ets/${path}.ets`, im
 test('help owns presentation while shell retains visibility, closing and transitions', async () => {
   const shell = await read('pages/Index');
   const panel = await read('app/components/HelpPanel');
-  assert.match(shell, /HelpPanel\(\{ onClose: \(\) => this.helpOpen = false \}\)\.zIndex\(100\)/);
+  assert.match(shell, /HelpPanel\(\{ onClose: \(\) => this.closeHelp\(\) \}\)\.zIndex\(100\)/);
   assert.doesNotMatch(shell, /private (helpAction|desktopHelpDialog|compactHelpDialog|helpShortcut)\(/);
   assert.match(panel, /@Consume\('workspaceBreakpoint'\)/);
   assert.match(panel, /onClose: \(\) => void/);
   assert.match(panel, /AppModalScrim\(\{ onDismiss: this.onClose \}\)/);
   assert.doesNotMatch(panel, /apiClient|AppStorage|preferences|@Storage|@Link|closeHelp|floatingSurfaceTransition/);
   assert.equal((panel.match(/key\('help_close_button'\)/g) || []).length, 2);
-  assert.match(panel, /width\('76%'\)\.height\('84%'\)\.constraintSize\(\{ maxWidth: 980, maxHeight: 780 \}\)/);
-  assert.match(panel, /width\('88%'\)\.height\('84%'\)\.constraintSize\(\{ maxHeight: 780 \}\)/);
+  assert.match(panel, /width\('76%'\)\.height\('84%'\)\.constraintSize\(\{ maxWidth: 760, maxHeight: 780 \}\)/);
+  assert.match(panel, /width\('94%'\)\.height\('90%'\)\.constraintSize\(\{ maxWidth: 540, maxHeight: 640 \}\)/);
 });
 
 test('help groups only enabled shortcuts by workspace context', async () => {

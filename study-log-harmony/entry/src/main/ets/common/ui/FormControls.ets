@@ -130,6 +130,7 @@ export struct SearchField {
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.headingOnly ? $r('app.color.primary_active') : $r('app.color.muted'))
             }
+              .id(this.focusKey ? `${this.focusKey}_heading` : '')
               .width(28).height(28).justifyContent(FlexAlign.Center)
               .backgroundColor(this.headingOnly ? $r('app.color.search_toggle_active_background') : $r('app.color.canvas'))
               .border({ width: 1, color: this.headingOnly ? $r('app.color.search_toggle_active_border') : $r('app.color.hairline') })
@@ -145,6 +146,7 @@ export struct SearchField {
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.caseSensitive ? $r('app.color.primary_active') : $r('app.color.muted'))
             }
+              .id(this.focusKey ? `${this.focusKey}_case` : '')
               .width(28).height(28).justifyContent(FlexAlign.Center)
               .backgroundColor(this.caseSensitive ? $r('app.color.search_toggle_active_background') : $r('app.color.canvas'))
               .border({ width: 1, color: this.caseSensitive ? $r('app.color.search_toggle_active_border') : $r('app.color.hairline') })
@@ -157,6 +159,7 @@ export struct SearchField {
               Image($r('app.media.calendar_days')).width(14).height(14).objectFit(ImageFit.Contain)
                 .colorFilter(iconTint(this.dateActive ? $r('app.color.primary_active') : $r('app.color.muted')))
             }
+              .id(this.focusKey ? `${this.focusKey}_calendar` : '')
               .width(28).height(28).justifyContent(FlexAlign.Center)
               .backgroundColor(this.dateActive ? $r('app.color.search_toggle_active_background') : $r('app.color.canvas'))
               .border({ width: 1, color: this.dateActive ? $r('app.color.search_toggle_active_border') : $r('app.color.hairline') })
@@ -175,6 +178,7 @@ export struct SearchField {
                     $r('app.color.primary_active') : $r('app.color.muted_soft')))
               }
             }
+            .id(this.focusKey ? `${this.focusKey}_submit` : '')
             .width(28)
             .height(28)
             .padding(0)

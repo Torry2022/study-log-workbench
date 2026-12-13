@@ -138,3 +138,21 @@ test('the login background is outside the clipped form and the desktop inset fol
   assert.match(modal, /desktopWindowChrome \? DESKTOP_TITLE_HEIGHT : 0/);
   assert.match(modal, /bottom: keyboardFrameInset\(/);
 });
+
+test('note actions stay outside the scrolling form when the keyboard resizes its window', async () => {
+  const notes = await source('features/notes/NotesPage.ets');
+  const editor = notes.slice(notes.indexOf('  private editor()'), notes.indexOf("id('note_save')"));
+  assert.match(editor, /Scroll\(this\.editorScroller\)[\s\S]*?\.id\('note_editor_scroll'\)\.layoutWeight\(1\)/);
+  assert.match(editor, /Number\(oldArea\.width\) === Number\(newArea\.width\)\) return;/);
+  assert.match(editor, /\.onAreaChange\([\s\S]*?this\.editorActions\(\)/);
+  assert.match(notes, /id\('note_editor_actions'\)[\s\S]{0,220}\.flexShrink\(0\)/);
+});
+
+test('link search keeps its calendar in the search field, including in narrow windows', async () => {
+  const picker = await source('common/editor/EditorLinkPicker.ets');
+  assert.match(picker, /showDateToggle: true, dateActive: this\.date\.length > 0/);
+  assert.match(picker, /onDateToggle: \(\) => this\.chooseDate\(\)/);
+  assert.doesNotMatch(picker, /this\.calendarButton\(/);
+  assert.match(picker, /if \(this\.narrow\)[\s\S]*?this\.searchInput\(\)\s*this\.dateFilter\(\)/);
+  assert.match(picker, /id\('editor_link_date_filter'\)[\s\S]{0,260}this\.date = ''; this\.search\(true\)/);
+});

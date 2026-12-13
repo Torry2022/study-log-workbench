@@ -282,6 +282,7 @@ export struct NotesPage {
     else if (field === 'insight') this.noteEditor.insight = value;
     else if (field === 'sourcesText') this.noteEditor.sourcesText = value;
     else if (field === 'tagsText') this.noteEditor.tagsText = value;
+    else if (field === 'recordedAt') this.noteEditor.recordedAt = value;
     this.reportDirty();
   }
 
@@ -354,23 +355,22 @@ export struct NotesPage {
           backAvailable: !this.data.saving && !this.imageUploading, onBack: () => this.closeEditor() })
       }
       Column({ space: 8 }) {
-      if (this.workspaceBreakpoint !== WorkspaceBreakpoint.COMPACT) {
-      Row({ space: 12 }) {
-        ToolbarAction({ label: '返回随记', useSymbol: true, symbol: $r('sys.symbol.chevron_backward'),
-          showLabel: false, available: !this.data.saving && !this.imageUploading, onAction: () => this.closeEditor() }).id('note_editor_back')
-        Column({ space: 1 }) {
-          Text(this.noteEditor.editingId ? '编辑随记' : this.editingNewDraft ? '编辑随记草稿' : '新建随记')
-            .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-        NoteRecordedAt({ value: this.noteEditor.recordedAt, editable: !this.data.saving && !this.imageUploading,
-          onChange: (value: string) => { this.noteEditor.recordedAt = value; this.reportDirty(); } })
-      }
-      .width('100%').height(40)
-      }
-      if (this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT) {
-        NoteRecordedAt({ value: this.noteEditor.recordedAt, editable: !this.data.saving && !this.imageUploading,
-          onChange: (value: string) => { this.noteEditor.recordedAt = value; this.reportDirty(); } })
-      }
+        if (this.workspaceBreakpoint !== WorkspaceBreakpoint.COMPACT) {
+          Row({ space: 12 }) {
+            ToolbarAction({ label: '返回随记', useSymbol: true, symbol: $r('sys.symbol.chevron_backward'),
+              showLabel: false, available: !this.data.saving && !this.imageUploading, onAction: () => this.closeEditor() }).id('note_editor_back')
+            Column({ space: 1 }) {
+              Text(this.noteEditor.editingId ? '编辑随记' : this.editingNewDraft ? '编辑随记草稿' : '新建随记')
+                .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+            NoteRecordedAt({ value: this.noteEditor.recordedAt, editable: !this.data.saving && !this.imageUploading,
+              onChange: (value: string) => this.changeField('recordedAt', value) })
+          }
+          .width('100%').height(40)
+        } else {
+          NoteRecordedAt({ value: this.noteEditor.recordedAt, editable: !this.data.saving && !this.imageUploading,
+            onChange: (value: string) => this.changeField('recordedAt', value) })
+        }
       }
       .width('100%').padding({ top: 10, bottom: 10,
         left: this.isLargeWorkspace() ? 24 : 16, right: this.isLargeWorkspace() ? 24 : 16 })
@@ -380,13 +380,12 @@ export struct NotesPage {
 
       Scroll(this.editorScroller) {
         Column({ space: 16 }) {
-        NoteEditorFields({ title: this.noteEditor.title, body: this.noteEditor.body, insight: this.noteEditor.insight,
-          sourcesText: this.noteEditor.sourcesText, tagsText: this.noteEditor.tagsText, editable: !this.data.saving,
-          recordedAt: this.noteEditor.recordedAt, tagOptions: this.data.availableTags, markdownTools: true,
-          onUploadBusyChange: (busy: boolean) => { this.imageUploading = busy; this.onEditorBusyChange(busy); },
-          bodyHeight: 224,
-          onFieldChange: (field: string, value: string) => this.changeField(field, value) })
-
+          NoteEditorFields({ title: this.noteEditor.title, body: this.noteEditor.body, insight: this.noteEditor.insight,
+            sourcesText: this.noteEditor.sourcesText, tagsText: this.noteEditor.tagsText, editable: !this.data.saving,
+            recordedAt: this.noteEditor.recordedAt, tagOptions: this.data.availableTags, markdownTools: true,
+            onUploadBusyChange: (busy: boolean) => { this.imageUploading = busy; this.onEditorBusyChange(busy); },
+            bodyHeight: 224,
+            onFieldChange: (field: string, value: string) => this.changeField(field, value) })
         }.width('100%').padding(this.isLargeWorkspace() ? 24 : 16)
       }
       .id('note_editor_scroll').layoutWeight(1).width('100%').scrollBar(BarState.Auto).align(Alignment.TopStart)
@@ -413,16 +412,23 @@ export struct NotesPage {
           this.editorScrollOffset = restoreOffset;
         }, 0);
       })
-        Row({ space: 8 }) {
-          Blank().layoutWeight(1)
-          ToolbarAction({ label: '取消', useSymbol: true, symbol: $r('sys.symbol.xmark'),
-            available: !this.data.saving && !this.imageUploading, onAction: () => this.closeEditor() })
-          ToolbarAction({ label: '保存随记', icon: $r('app.media.save'), primary: true, busy: this.data.saving,
-            available: this.noteEditor.body.trim().length > 0 && !this.imageUploading,
-            disabledReason: '请先填写正文', onAction: () => this.save() }).id('note_save')
-        }.width('100%').padding({ left: this.isLargeWorkspace() ? 24 : 16, right: this.isLargeWorkspace() ? 24 : 16, top: 10, bottom: 10 }).flexShrink(0)
+      this.editorActions()
     }
     .width('100%').height('100%').backgroundColor($r('app.color.canvas'))
+  }
+
+  @Builder
+  private editorActions() {
+    Row({ space: 8 }) {
+      Blank().layoutWeight(1)
+      ToolbarAction({ label: '取消', useSymbol: true, symbol: $r('sys.symbol.xmark'),
+        available: !this.data.saving && !this.imageUploading, onAction: () => this.closeEditor() })
+      ToolbarAction({ label: '保存随记', icon: $r('app.media.save'), primary: true, busy: this.data.saving,
+        available: this.noteEditor.body.trim().length > 0 && !this.imageUploading,
+        disabledReason: '请先填写正文', onAction: () => this.save() }).id('note_save')
+    }.id('note_editor_actions').width('100%')
+      .padding({ left: this.isLargeWorkspace() ? 24 : 16, right: this.isLargeWorkspace() ? 24 : 16,
+        top: 10, bottom: 10 }).flexShrink(0)
   }
 
   @Builder

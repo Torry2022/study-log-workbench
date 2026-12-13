@@ -17,6 +17,7 @@ export struct EditorLinkPicker {
   onClose: () => void = () => {};
   @State private query: string = '';
   @State private alias: string = '';
+  @State private aliasFocused: boolean = false;
   @State private results: EditorLinkCandidate[] = [];
   @State private loading: boolean = true;
   @State private loadingMore: boolean = false;
@@ -183,15 +184,14 @@ export struct EditorLinkPicker {
 
   @Builder
   private searchInput() {
-      SearchField({ value: this.query, placeholder: '搜索日期、小节标题或正文', loading: this.loading,
+      SearchField({ value: this.query, placeholder: this.headingsOnly ? '搜索小节标题' : '搜索日期、标题或正文', loading: this.loading,
         compact: true, showSubmit: true, allowEmptySubmit: true, focusKey: 'editor_link_search',
         showHeadingToggle: true, headingOnly: this.headingsOnly,
         showCaseToggle: true, caseSensitive: this.caseSensitive,
         showDateToggle: true, dateActive: this.date.length > 0,
         onSearchKey: (event: KeyEvent) => this.searchKey(event),
-        onChange: (value: string) => { this.query = value; this.search(); }, onSubmit: () => {
-          this.search(true);
-        },
+        onChange: (value: string) => { this.query = value; this.search(); },
+        onSubmit: () => this.search(true),
         onClear: () => { this.query = ''; this.search(true); },
         onHeadingToggle: () => { this.headingsOnly = !this.headingsOnly; this.search(true); },
         onCaseToggle: () => { this.caseSensitive = !this.caseSensitive; this.search(true); },
@@ -200,12 +200,19 @@ export struct EditorLinkPicker {
 
   @Builder
   private aliasInput() {
+    Row() {
       TextInput({ text: this.alias, placeholder: '自定义显示文字（可选）' })
         .monopolizeEvents(true)
-        .id('editor_link_alias').height(40).fontSize(13).fontColor($r('app.color.ink'))
+        .id('editor_link_alias').layoutWeight(1).height(36).padding(0).fontSize(13).fontColor($r('app.color.ink'))
+        .accessibilityText('自定义链接文字（留空使用所选日志或小节的标题）')
         .placeholderFont({ size: 13 }).placeholderColor($r('app.color.muted'))
-        .backgroundColor($r('app.color.surface_soft')).border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+        .backgroundColor(Color.Transparent).border({ width: 0 })
         .onChange((value: string) => this.alias = value)
+        .onFocus(() => this.aliasFocused = true).onBlur(() => this.aliasFocused = false)
+    }.id('editor_link_alias_region').width('100%').height(40).padding({ left: 12, right: 12 })
+      .backgroundColor($r('app.color.surface_soft'))
+      .border({ width: 1, color: this.aliasFocused ? $r('app.color.primary') : $r('app.color.hairline') })
+      .borderRadius(8).clip(true)
   }
 
   @Builder
@@ -217,11 +224,34 @@ export struct EditorLinkPicker {
         Text(this.date).fontSize(12).fontColor($r('app.color.primary_active'))
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.xmark')).fontSize(11).fontColor([$r('app.color.muted')])
-        }.width(22).height(22).padding(0).backgroundColor(Color.Transparent).borderRadius(11)
+        }.id('editor_link_date_filter').width(28).height(28).padding(0).backgroundColor(Color.Transparent).borderRadius(11)
           .accessibilityText('清除日期筛选').onClick(() => { this.date = ''; this.search(true); })
       }.height(30).padding({ left: 9, right: 4 })
         .backgroundColor($r('app.color.search_toggle_active_background'))
         .border({ width: 1, color: $r('app.color.search_toggle_active_border') }).borderRadius(7)
+    }
+  }
+
+  @Builder
+  private searchFields() {
+    if (this.narrow) {
+      Column({ space: 10 }) {
+        Column({ space: 8 }) {
+          this.searchInput()
+          this.dateFilter()
+        }.id('editor_link_search_region').width('100%')
+        if (!this.initialAlias) { this.aliasInput() }
+      }.width('100%')
+    } else {
+      Row({ space: 10 }) {
+        Column({ space: 8 }) {
+          this.searchInput()
+          this.dateFilter()
+        }.id('editor_link_search_region').layoutWeight(1)
+        if (!this.initialAlias) {
+          Column() { this.aliasInput() }.width('35%')
+        }
+      }.width('100%').alignItems(VerticalAlign.Top)
     }
   }
 
@@ -279,25 +309,7 @@ export struct EditorLinkPicker {
           .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
         }
         Column({ space: 8 }) {
-          if (this.narrow) {
-            Column({ space: 10 }) {
-              Column({ space: 8 }) {
-                this.searchInput()
-                this.dateFilter()
-              }.width('100%')
-              if (!this.initialAlias) { this.aliasInput() }
-            }.width('100%')
-          } else {
-            Row({ space: 10 }) {
-              Column({ space: 8 }) {
-                this.searchInput()
-                this.dateFilter()
-              }.layoutWeight(1)
-              if (!this.initialAlias) {
-                Column() { this.aliasInput() }.width('35%')
-              }
-            }.width('100%').alignItems(VerticalAlign.Top)
-          }
+          this.searchFields()
           if (this.breakpoint === WorkspaceBreakpoint.COMPACT) { this.resultFooter() }
         }.width('100%')
           .padding({ left: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 16 : 20,
@@ -351,7 +363,7 @@ export struct EditorLinkPicker {
       }.layoutWeight(1).width('100%').padding(8).scrollBar(BarState.Auto).id('editor_link_results')
         .onReachEnd(() => this.loadMore())
       if (this.breakpoint !== WorkspaceBreakpoint.COMPACT) { this.resultFooter() }
-      }.width('100%').height('100%')
+      }.id('editor_link_panel').width('100%').height('100%')
         .backgroundColor($r('app.color.canvas')).border({ width: 1, color: $r('app.color.hairline') })
         .borderRadius({ topLeft: 12, topRight: 12,
           bottomLeft: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12,

@@ -165,7 +165,6 @@ export struct LogsReaderPage {
   @State private previewText: string = '';
   @State private deleting: boolean = false;
   @State private backupOpen: boolean = false;
-  @State private backupMaximized: boolean = false;
   @State private backupBusy: boolean = false;
   @State private linkOpen: boolean = false;
   @State private linkOpening: boolean = false;
@@ -1120,7 +1119,7 @@ export struct LogsReaderPage {
     }
   }
 
-  private async beforeRestore(): Promise<boolean> {
+  private async beforeRestore(version: string): Promise<boolean> {
     if (!this.session.day || !this.backupOpen) return false;
     if (this.editorReady) {
       const snapshot = await this.editor.command('snapshot');
@@ -1131,7 +1130,7 @@ export struct LogsReaderPage {
     }
     return new Promise<boolean>((resolve) => {
       AlertDialog.show({ title: '恢复此版本', autoCancel: false,
-        message: `仅恢复 ${this.session.selectedDate} 日志，恢复前会再次保留现有文件。` +
+        message: '将 ' + this.session.selectedDate + ' 的日志恢复到 ' + version + '。恢复前会先备份当前内容。' +
           (this.session.isDirty() ? '\n当前编辑器有未保存修改，恢复会放弃这些修改。' : ''),
         primaryButton: { value: '取消', action: () => resolve(false) },
         secondaryButton: { value: '恢复', action: () => resolve(true) },
@@ -2073,14 +2072,13 @@ export struct LogsReaderPage {
   private closeBackup(): void {
     if (this.backupBusy) return;
     this.backupOpen = false;
-    this.backupMaximized = false;
   }
 
   @Builder
-  private backupSheet(registerBack: (back: () => void) => void = () => {}) {
-    BackupPanel({ onRegisterBack: registerBack, date: this.session.day?.date || '', maximized: $backupMaximized, themePreference: this.themePreference,
+  private backupDialogContent(registerBack: (back: () => void) => void = () => {}) {
+    BackupPanel({ onRegisterBack: registerBack, date: this.session.day?.date || '', themePreference: this.themePreference,
       onClose: () => this.closeBackup(),
-      onBeforeRestore: () => this.beforeRestore(),
+      onBeforeRestore: (version: string) => this.beforeRestore(version),
       onRestored: (day: DayEntry) => this.applyRestoredDay(day),
       onBusyChange: (busy: boolean) => this.backupBusy = busy })
   }
@@ -2088,20 +2086,6 @@ export struct LogsReaderPage {
   @Builder
   private backupDialog() {
     AppModalFrame({ content: (): void => this.backupDialogContent() })
-  }
-
-  @Builder
-  private backupDialogContent() {
-    Stack({ alignContent: Alignment.Center }) {
-      AppModalScrim({ onDismiss: () => this.closeBackup() })
-      Column() { this.backupSheet() }
-        .width(this.backupMaximized ? '100%' : '92%')
-        .constraintSize({ maxWidth: this.backupMaximized ? '100%' : 1120 })
-        .height(this.backupMaximized ? '100%' : '85%')
-        .border({ width: this.backupMaximized ? 0 : 1, color: $r('app.color.hairline') })
-        .borderRadius(this.backupMaximized ? 0 : 12).clip(true)
-        .id('backup_dialog_surface')
-    }.width('100%').height('100%').id('backup_dialog_viewport')
   }
 
   private statsReturnChanged(): void { this.updateToolbarWidth(this.headerWidth); }
@@ -2160,7 +2144,7 @@ export struct LogsReaderPage {
     } else {
       CompactLogHeader({ returnButton: (): void => this.statsReturnButton(), selectedDate: this.session.selectedDate, workspaceBreakpoint: this.workspaceBreakpoint,
         desktopWindowChrome: this.desktopWindowChrome,
-        backupRestoring: this.backupBusy, backupOpen: $backupOpen, backupSheet: (registerBack: (back: () => void) => void): void => this.backupSheet(registerBack),
+        backupRestoring: this.backupBusy, backupOpen: $backupOpen, backupSheet: (registerBack: (back: () => void) => void): void => this.backupDialogContent(registerBack),
         sourceMode: this.sourceMode, saving: this.documents.saving, dirty: this.editorReady && this.session.isDirty(),
         moreOpen: $moreOpen, moreActionsPanel: (): void => this.compactMoreActionsPanel(),
         onActionsDisappear: () => this.handleActionsDisappear(),

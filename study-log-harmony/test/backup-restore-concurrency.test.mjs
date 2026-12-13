@@ -30,7 +30,8 @@ function subject(read) {
   Object.assign(panel, { preview: { date, id: 'synthetic', currentVersion: 'v1',
     backupVersion: 'history-v1', currentContent: 'original', historicalContent: historical },
     lifecycle: 1, previewRevision: 1, webContentReady: true, conflict: false,
-    busy: () => false, onBeforeRestore: async () => true,
+    selected: { id: 'synthetic', createdAt: '2026-02-05T00:00:00Z' },
+    versionTime: value => value.createdAt, busy: () => false, onBeforeRestore: async () => true,
     onBusyChange: value => busy.push(value), onRestored: async value => applied.push(value),
     repository: { restore: async request => { requests.push(request); throw new ApiError(502); }, day: read } });
   return { panel, applied, busy, requests };
@@ -79,14 +80,36 @@ test('a rejected restore cannot discard a draft even if another writer installed
   assert.equal(state.panel.conflict, true);
 });
 
-test('a lost response cannot confirm a day that already matched the preview', async () => {
+test('an identical preview neither asks to discard edits nor writes a restore', async () => {
   const state = subject(async () => ({ day: day(historical, 'v1') }));
   state.panel.preview.currentContent = historical;
+  let confirmations = 0;
+  state.panel.onBeforeRestore = async () => { confirmations++; return true; };
+  await state.panel.restore();
+  assert.equal(confirmations, 0);
+  assert.equal(state.applied.length, 0);
+  assert.equal(state.requests.length, 0);
+  assert.deepEqual(state.busy, []);
+});
+
+test('a lost response cannot confirm a write on line endings alone', async () => {
+  const state = subject(async () => ({ day: day(historical, 'v1') }));
+  state.panel.preview.currentContent = historical.replaceAll('\n', '\r\n');
   await state.panel.restore();
   assert.equal(state.applied.length, 0);
   assert.equal(state.panel.conflict, true);
   await state.panel.restore();
   assert.equal(state.requests.length, 1);
+});
+
+test('cancelling a restore identifies the selected backup without writing', async () => {
+  const state = subject();
+  const prompts = [];
+  state.panel.onBeforeRestore = async version => { prompts.push(version); return false; };
+  await state.panel.restore();
+  assert.deepEqual(prompts, [state.panel.selected.createdAt]);
+  assert.equal(state.requests.length, 0);
+  assert.deepEqual(state.busy, [true, false]);
 });
 
 test('a mismatched success response and an unavailable read require a new preview', async () => {

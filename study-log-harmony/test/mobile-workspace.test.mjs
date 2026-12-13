@@ -161,7 +161,7 @@ test('compact secondary pages use native covers while preserving the mounted wor
 test('history Back cancels a narrow preview before leaving the version list and protects restore', async () => {
   const Host = await methods('features/logs/components/BackupPanel.ets', ['requestBack']);
   let closed = 0, locked = false;
-  const h = Object.assign(new Host(), { backRevision: 1, panelWidth: 400, selected: { id: 'old' },
+  const h = Object.assign(new Host(), { backRevision: 1, split: false, selected: { id: 'old' },
     preview: { id: 'old' }, previewLoading: true, previewRevision: 4, revision: 4,
     restoring: false, busy: () => locked, onClose: () => closed++ });
   h.requestBack();
@@ -171,16 +171,21 @@ test('history Back cancels a narrow preview before leaving the version list and 
   h.requestBack(); assert.equal(closed, 1);
   locked = true; h.restoring = true; h.selected = { id: 'keep' };
   h.requestBack(); assert.equal(h.selected.id, 'keep'); assert.equal(closed, 1);
+  locked = false; h.restoring = false; h.split = true;
+  h.requestBack(); assert.equal(h.selected.id, 'keep'); assert.equal(closed, 2);
 });
 
-test('history narrow navigation is a native cover with a full-height list and explicit detail step', async () => {
+test('history keeps the narrow list and full-height comparison in one native cover', async () => {
   const header = await readFile(new URL('features/logs/components/CompactLogHeader.ets', base), 'utf8');
   assert.match(header, /bindContentCover\(\$\$this.backupOpen/);
   assert.doesNotMatch(header, /bindSheet\(\$\$this.backupOpen/);
   const panel = await readFile(new URL('features/logs/components/BackupPanel.ets', base), 'utf8');
-  assert.match(panel, /else if \(this.selected\)/);
-  assert.doesNotMatch(panel, /this.panelHeight \* 0.32/);
-  assert.match(panel, /id\(`backup_side_\$\{side\}`\)/);
+  const shell = await readFile(new URL('features/logs/components/BackupWindow.ets', base), 'utf8');
+  assert.match(panel, /comparing: !!this.selected/);
+  assert.match(shell, /if \(this.comparing\) \{[\s\S]*this.comparison\(\)[\s\S]*\} else \{\s*this.list\(\)/);
+  assert.match(shell, /\.height\(this.comparing \? '100%' : LayoutPolicy.wrapContent\)/);
+  assert.doesNotMatch(shell, /this.panelHeight \* 0.32/);
+  assert.match(shell, /id\(`backup_side_\$\{side\}`\)/);
 });
 
 
@@ -190,7 +195,7 @@ test('a preview arriving after Back cannot reopen the history detail', async () 
   const Host = await methods('features/logs/components/BackupPanel.ets', ['selectVersion', 'requestBack'], {
     apiClient: { get: () => pending }, backupTiming() {}
   });
-  const h = Object.assign(new Host(), { panelWidth: 400, revision: 0, lifecycle: 0, previewRevision: 0,
+  const h = Object.assign(new Host(), { split: false, revision: 0, lifecycle: 0, previewRevision: 0,
     restoring: false, busy: () => false, date: '2026-01-02',
     repository: { preview: () => pending }, onClose() {},
     renderPreview() { assert.fail('obsolete preview must not render'); } });

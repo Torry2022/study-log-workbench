@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/components/BackupPanel.ets', import.meta.url), 'utf8');
-const methods = ['aboutToAppear', 'aboutToDisappear', 'renderPreview', 'time', 'versionTime', 'selectVersion', 'requestBack'].map(name => {
+const methods = ['aboutToAppear', 'aboutToDisappear', 'renderPreview', 'time', 'versionOrder', 'versionTime', 'selectVersion', 'requestBack'].map(name => {
   const match = new RegExp(`^  (?:private )?(?:async )?${name}\\(`, 'm').exec(source);
   assert.ok(match);
   const end = source.slice(match.index + 1).search(/^  (?:private |aboutTo|@Builder|build\()/m);
@@ -77,7 +77,7 @@ test('switching backup versions keeps the previous preview covered until the nex
 
 
 test('the registered system Back clears a narrow preview before pending paint can reveal it', async () => {
-  const { panel, frames } = subject(); panel.panelWidth = 400;
+  const { panel, frames } = subject(); panel.split = false;
   await panel.renderPreview(); panel.systemBack();
   frames.shift()(); frames.shift()();
   assert.equal(panel.selected, undefined); assert.equal(panel.preview, undefined);
@@ -92,6 +92,7 @@ test('backup labels preserve Shanghai dates and distinguish writes in the same s
     { kind: 'write', id: 'c', createdAt: '2026-12-31T15:59:59.982Z' }
   ];
   panel.versions = versions;
+  assert.deepEqual(versions.map(item => panel.versionOrder(item)), ['第 1 份', '第 2 份', '']);
   assert.deepEqual(versions.map(item => panel.versionTime(item)), [
     '2027-01-01 00:00:01（第 1 份）',
     '2027-01-01 00:00:01（第 2 份）',

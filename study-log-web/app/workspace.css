@@ -878,8 +878,6 @@
     box-shadow: var(--popover-shadow);
   }
 
-
-
   .mobile-sheet-header {
     min-height: 48px;
     display: flex;
@@ -915,63 +913,11 @@
     background: var(--surface-soft);
     color: var(--body);
   }
-
-  .mobile-theme-options button,
-.mobile-logout {
-    min-height: 44px;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-md);
-    background: var(--canvas);
-    color: var(--body);
-    font-size: 12px;
-  }
-
-  .mobile-theme-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .mobile-theme-options button,
-.mobile-logout {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-  }
-
-  .mobile-theme-options button.active {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 10%, var(--canvas));
-    color: var(--primary-active);
-  }
-
-  .mobile-logout {
-    width: 100%;
-    margin-top: 14px;
-    color: var(--error);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none !important;
-  }
-}
-@media (max-width: 760px) {
-
-  .mobile-account-sheet .mobile-logout {
-    width: 100%;
-    min-height: 46px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 14px;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-md);
-    background: var(--surface-soft);
-    color: var(--body);
-    font: inherit;
   }
 }
 

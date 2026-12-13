@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, CalendarDays, CircleHelp, ChevronLeft, ChevronRight, FileText, Highlighter, Lightbulb, LogOut, Menu, MessageSquareText, Monitor, Moon, MoreHorizontal, PanelRightOpen, Plus, Search, Settings, Star, Sun, Wand2, X } from "lucide-react";
 import type { WorkspaceView } from "@/hooks/use-log-workspace";
 import type { DaySummary, MonthSummary } from "@/lib/types";
@@ -9,6 +9,7 @@ import { useMobileViewport } from "@/hooks/use-mobile-viewport";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { HelpDialog } from "./HelpDialog";
 import type { useExport } from "@/hooks/use-export";
+import { QuickSettings, QuickSettingsLink } from "./QuickSettings";
 import { SettingsDialog, settingsSections, type SettingsSection } from "./SettingsDialog";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 import { BackToTop } from "./BackToTop";
@@ -313,6 +314,14 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
     if (!compact) themeButton.current?.focus();
   }
 
+  function openQuickSettings(page: SettingsSection) {
+    setPanel(null);
+    setSettingsFromQuick(true);
+    setSettingsFromFeature(false);
+    setSettingsPage(page);
+    setSettingsOpen(true);
+  }
+
   const switchView = async (next: WorkspaceView) => { if (await onView(next)) setPanel(null); };
   const viewLabel = { log: "学习日志", notes: "随记", favorites: "收藏中心", stats: "学习统计", qa: "知识问答" }[view];
   const sidebarLabel = { log: "日志导航", notes: "随记导航", favorites: "收藏导航", stats: "统计导航", qa: "问答历史" }[view];
@@ -438,19 +447,13 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
     </nav>
     {compact && (panel === "navigation" || panel === "writing") && <div className="mobile-overlay-backdrop" aria-hidden="true" onClick={() => setPanel(null)} />}
     {compact && panel === "account" && <div className="mobile-sheet-backdrop" onClick={() => setPanel(null)}><section ref={account} className="mobile-action-sheet mobile-account-sheet" role="dialog" aria-modal="true" aria-label="应用设置" onClick={event => event.stopPropagation()}>
-      <div className="mobile-sheet-header"><strong>应用设置</strong><button type="button" onClick={() => setPanel(null)} aria-label="关闭应用设置"><X size={18} /></button></div>
-      <div className="mobile-theme-options" role="group" aria-label="主题模式">{themes.map(({ value, label, Icon }) => <button key={value} className={themePreference === value ? "active" : ""} type="button" aria-pressed={themePreference === value} onClick={() => chooseTheme(value)}><Icon size={18} />{label.replace("模式", "")}</button>)}</div>
-      {settingsSections.map(({ id, label, Icon }) => (
-        <Fragment key={id}>
-          {id === "about" && <>
-            {hasInspector && <button className="button secondary full" type="button" onClick={() => openPanel("writing")}><PanelRightOpen size={18} />AI 工具</button>}
-            <button className="button secondary full" type="button" onClick={() => { setPanel(null); setHelpOrigin("quick"); }}><CircleHelp size={18} />使用帮助</button>
-          </>}
-          <button className="button secondary full" type="button"
-            onClick={() => { setPanel(null); setSettingsFromQuick(true); setSettingsFromFeature(false); setSettingsPage(id); setSettingsOpen(true); }}><Icon size={18} />{label}</button>
-        </Fragment>
-      ))}
-      <button className="mobile-logout" type="button" onClick={() => { setPanel(null); onLogout(); }}><LogOut size={18} />退出登录</button>
+      <QuickSettings theme={themePreference} onTheme={chooseTheme} onClose={() => setPanel(null)}
+        onHelp={() => { setPanel(null); setHelpOrigin("quick"); }}
+        onAbout={() => openQuickSettings("about")} onLogout={() => { setPanel(null); onLogout(); }}>
+        {settingsSections.map(({ id, label, Icon }) => id !== "appearance" && id !== "about" &&
+          <QuickSettingsLink key={id} icon={Icon} label={label} onClick={() => openQuickSettings(id)} />)}
+        {hasInspector && <QuickSettingsLink icon={PanelRightOpen} label="AI 工具" onClick={() => openPanel("writing")} />}
+      </QuickSettings>
     </section></div>}
     {helpOrigin && active && <HelpDialog fromQuickMenu={helpOrigin === "quick"} onClose={(restore = true) => {
       if (restore && helpOrigin === "quick" && compact) setPanel("account");

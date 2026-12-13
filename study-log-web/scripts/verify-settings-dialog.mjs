@@ -64,16 +64,27 @@ try {
           await route.fulfill({ json: { instanceId: route.request().headers()['x-study-log-instance'], provider: 'custom', hasEndpoint: true, endpointDisplay: 'https://example.invalid', model: 'synthetic-model', hasKey: true, lightModel: '', source: 'config' } });
         });
         const open = async () => {
-          if (mobile) { await page.getByRole('button', { name: '更多设置' }).click(); await page.getByRole('button', { name: '设置', exact: true }).click(); }
-          else await page.getByRole('button', { name: '打开设置' }).click();
           const dialog = page.getByRole('dialog', { name: '设置', exact: true });
-          if (!mobile) {
-            await expect(dialog.getByRole('button', { name: '学习记录', exact: true })).toHaveAttribute('aria-current', 'page');
-            await expect(dialog.getByRole('heading', { name: '学习记录', exact: true })).toBeVisible();
+          if (mobile) {
+            const sheet = page.getByRole('dialog', { name: '应用设置' });
+            if (!await sheet.isVisible()) await page.getByRole('button', { name: '更多设置' }).click();
+            await expect(sheet.getByRole('group', { name: '主题模式' }).getByRole('button')).toHaveCount(3);
+            await expect(sheet.getByRole('button', { name: '外观', exact: true })).toHaveCount(0);
+            await sheet.getByRole('button', { name: '关于', exact: true }).click();
+            await expect(dialog).toContainText(`${new URL(url).origin}/study-log`);
+            await dialog.getByRole('button', { name: '诊断日志' }).click();
+            await expect(dialog.getByRole('button', { name: '导出日志' })).toBeVisible();
+            await dialog.getByRole('button', { name: '返回', exact: true }).click();
+            await expect(dialog.getByRole('button', { name: '诊断日志' })).toBeVisible();
+            await dialog.getByRole('button', { name: '返回', exact: true }).click();
+            await sheet.getByRole('button', { name: 'AI 服务' }).click();
+            return dialog;
           }
-          await dialog.getByRole('button', { name: '关于与连接详情', exact: true }).click();
+          await page.getByRole('button', { name: '打开设置' }).click();
+          await expect(dialog.getByRole('button', { name: '学习记录', exact: true })).toHaveAttribute('aria-current', 'page');
+          await expect(dialog.getByRole('heading', { name: '学习记录', exact: true })).toBeVisible();
+          await dialog.getByRole('button', { name: '关于', exact: true }).click();
           await expect(dialog).toContainText(`${new URL(url).origin}/study-log`);
-          if (mobile) await dialog.getByRole('button', { name: '设置', exact: true }).click();
           await dialog.getByRole('button', { name: 'AI 服务' }).click();
           return dialog;
         };
@@ -114,14 +125,14 @@ try {
     await chooser.getByText('允许局域网 HTTP 连接', { exact: true }).click();
     await expect(chooser.locator('[name=localHttp]')).toBeChecked();
     await chooser.locator('[name=password]').fill('synthetic-password');
-    await chooser.getByRole('button', { name: '连接服务器', exact: true }).click().catch(error => { if (!chooser.isClosed()) throw error; });
+    await chooser.getByRole('button', { name: '连接工作台', exact: true }).click().catch(error => { if (!chooser.isClosed()) throw error; });
     await expect.poll(() => desktop.context().pages().some(page => page.url().startsWith(url)), { timeout: 60000 }).toBe(true);
     const page = desktop.context().pages().find(page => page.url().startsWith(url));
     await expect(page.locator('.workspace')).toBeVisible({ timeout: 60000 });
     const openMenu = () => desktop.evaluate(({ Menu }) => { const item = Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === '模型设置…'); if (!item.enabled) throw Error('Settings menu disabled'); item.click(); });
     await openMenu(); await expect(page.getByRole('dialog', { name: '设置', exact: true })).toBeVisible();
     const desktopDialog = page.getByRole('dialog', { name: '设置', exact: true });
-    await desktopDialog.getByRole('button', { name: '关于与连接详情', exact: true }).click();
+    await desktopDialog.getByRole('button', { name: '关于', exact: true }).click();
     await expect(desktopDialog).toContainText('桌面版本');
     await expect(desktopDialog).toContainText(await desktop.evaluate(({ app }) => app.getVersion()));
     await page.getByRole('button', { name: '关闭设置' }).click();

@@ -1,10 +1,8 @@
 import { AppSheetFrame, actionSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
 import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
+import { QuickSettingsPanel, QuickSettingsRow } from './QuickSettingsPanel';
 import { AppTopBar } from './WorkspaceNavigation';
-import { ActionPanelHeader } from '../../common/ui/WorkspaceChrome';
-import { workspaceSansFamily } from '../../common/ui/Typography';
-import { iconTint } from '../../common/ui/IconTint';
 
 @Component
 export struct CompactWorkspaceTopBar {
@@ -28,39 +26,17 @@ export struct CompactWorkspaceTopBar {
     return false;
   }
 
-  @Builder
-  private themeChoice(value: string, label: string, symbol: Resource = $r('sys.symbol.sun_max')) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 7 }) {
-        if (value === 'system') {
-          Image(this.themePreference === value ? $r('app.media.theme_monitor_active') : $r('app.media.theme_monitor'))
-            .width(18).height(18).objectFit(ImageFit.Contain)
-        } else {
-          SymbolGlyph(symbol).fontSize(18)
-            .fontColor([this.themePreference === value ? $r('app.color.primary_active') : $r('app.color.body')])
-        }
-        Text(label).fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(12)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.themePreference === value ? $r('app.color.primary_active') : $r('app.color.body'))
-      }.justifyContent(FlexAlign.Center)
-    }.layoutWeight(1).height(44).padding(0)
-      .backgroundColor(this.themePreference === value ? $r('app.color.primary_tint') : $r('app.color.canvas'))
-      .border({ width: 1, color: this.themePreference === value ? $r('app.color.primary') : $r('app.color.hairline') })
-      .borderRadius(8).clip(true)
-      .onClick(() => this.onSetTheme(value))
+  private openSection(section: string): void {
+    this.compactSettingsOpen = false;
+    this.onOpenSettings(section);
   }
 
   @Builder
-  private compactAppSettingsAction(icon: Resource, label: string, onAction: () => void) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 7 }) {
-        Image(icon).width(18).height(18).colorFilter(iconTint($r('app.color.body')))
-        Text(label).fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.body'))
-      }.justifyContent(FlexAlign.Center)
-    }.width('100%').height(44).padding(0).margin({ top: 14 })
-      .backgroundColor($r('app.color.canvas'))
-      .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8).clip(true)
-      .onClick(() => { this.compactSettingsOpen = false; onAction(); })
+  private workspaceShortcuts() {
+    QuickSettingsRow({ label: '工作台连接', icon: $r('app.media.link_2'), actionId: 'quick_settings_records',
+      onAction: () => this.openSection('records') })
+    QuickSettingsRow({ label: 'AI 服务', icon: $r('app.media.sparkles'), actionId: 'quick_settings_ai',
+      onAction: () => this.openSection('ai') })
   }
 
   @Builder
@@ -70,22 +46,14 @@ export struct CompactWorkspaceTopBar {
 
   @Builder
   private compactAppSettingsPanel() {
-    Column() {
-      ActionPanelHeader({ title: '应用设置', showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
-        closeLabel: '关闭应用设置', onClose: () => this.compactSettingsOpen = false })
-        .margin({ bottom: 12 })
-      Row({ space: 8 }) {
-        this.themeChoice('system', '跟随系统')
-        this.themeChoice('light', '日间', $r('sys.symbol.sun_max'))
-        this.themeChoice('dark', '夜间', $r('sys.symbol.moon'))
-      }.width('100%')
-      this.compactAppSettingsAction($r('app.media.link_2'), '工作台连接', () => this.onOpenSettings('records'))
-      this.compactAppSettingsAction($r('app.media.sparkles'), 'AI 服务', () => this.onOpenSettings('ai'))
-      this.compactAppSettingsAction($r('app.media.sliders_horizontal'), '外观与阅读', () => this.onOpenSettings('reading'))
-      this.compactAppSettingsAction($r('app.media.circle_help'), '使用帮助', () => this.onOpenHelp())
-      this.compactAppSettingsAction($r('app.media.info'), '关于', () => this.onOpenSettings('about'))
-    }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 18 })
-      .alignItems(HorizontalAlign.Center).backgroundColor($r('app.color.canvas'))
+    QuickSettingsPanel({
+      showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
+      theme: this.themePreference, onTheme: (value: string) => this.onSetTheme(value),
+      shortcuts: (): void => this.workspaceShortcuts(),
+      onClose: () => this.compactSettingsOpen = false,
+      onSettings: (section: string) => this.openSection(section),
+      onHelp: () => { this.compactSettingsOpen = false; this.onOpenHelp(); }
+    })
   }
 
   build() {

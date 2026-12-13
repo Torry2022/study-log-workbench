@@ -15,7 +15,10 @@ test('help owns presentation while shell retains visibility, closing and transit
   assert.doesNotMatch(panel, /apiClient|AppStorage|preferences|@Storage|@Link|closeHelp|floatingSurfaceTransition/);
   assert.equal((panel.match(/key\('help_close_button'\)/g) || []).length, 2);
   assert.match(panel, /width\('76%'\)\.height\('84%'\)\.constraintSize\(\{ maxWidth: 760, maxHeight: 780 \}\)/);
-  assert.match(panel, /width\('94%'\)\.height\('90%'\)\.constraintSize\(\{ maxWidth: 540, maxHeight: 640 \}\)/);
+  const phone = panel.slice(panel.indexOf('  private compactHelpDialog()'));
+  assert.match(phone, /width\('94%'\)\.constraintSize\(\{ maxWidth: 540, maxHeight: '90%' \}\)/);
+  assert.match(phone, /height\(58\)\.flexShrink\(0\)/);
+  assert.match(phone, /flexShrink\(1\)\.constraintSize\(\{ maxHeight: 580 \}\)/);
 });
 
 test('help groups only enabled shortcuts by workspace context', async () => {
@@ -44,4 +47,27 @@ test('help groups only enabled shortcuts by workspace context', async () => {
   assert.match(shell, /workspaceKey\(event, KeyCode\.KEYCODE_G, true\)/);
   assert.match(qa, /workspaceKey\(event, KeyCode\.KEYCODE_ENTER, false, true\)/);
   assert.match(qa, /workspaceKey\(event, KeyCode\.KEYCODE_ENTER\)/);
+});
+
+test('the settings sheet and compact help keep the title visible above a scrollable body', async () => {
+  const frame = await read('common/ui/AppSheetFrame');
+  const menu = await read('app/components/QuickSettingsPanel');
+  const help = await read('app/components/HelpPanel');
+  const compact = help.slice(help.indexOf('  private compactHelpDialog()'), help.indexOf('  build()'));
+  assert.match(frame, /maxHeight:[\s\S]*this.windowHeightVp \* 0.9/);
+  for (const body of [menu, compact]) {
+    assert.match(body, /Flex\(\{ direction: FlexDirection.Column[\s\S]*flexShrink\(0\)[\s\S]*Scroll\([\s\S]*flexShrink\(1\)/);
+  }
+});
+
+test('compact help describes touch actions before the optional keyboard reference', async () => {
+  const panel = await read('app/components/HelpPanel');
+  const phone = panel.slice(panel.indexOf('  private compactHelpDialog()'), panel.indexOf('  build()'));
+  assert.match(panel, /@State private shortcutsOpen: boolean = false/);
+  const [touch, shortcuts] = phone.split('if (this.shortcutsOpen) {');
+  assert.match(touch, /按日期打开日志[\s\S]*编辑与保存[\s\S]*查找日志内容[\s\S]*查看历史版本[\s\S]*this.noteHelp\(\)/);
+  assert.match(touch, /help_keyboard_toggle[\s\S]*this.toggleShortcuts\(\)/);
+  assert.match(panel, /this.shortcutsOpen = !this.shortcutsOpen[\s\S]*if \(!this.shortcutsOpen\) return;[\s\S]*this.helpScroller.scrollTo\(/);
+  assert.doesNotMatch(touch, /HelpShortcuts\(\)/);
+  assert.equal(shortcuts.match(/this\.\w+HelpShortcuts\(\)/g)?.length, 6);
 });

@@ -70,9 +70,9 @@ export struct QuickSettingsPanel {
   }
 
   build() {
-    Column() {
+    Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center }) {
       ActionPanelHeader({ title: '应用设置', showDragBar: this.showDragBar, closeLabel: '关闭应用设置',
-        onClose: () => this.onClose() })
+        onClose: () => this.onClose() }).flexShrink(0)
       Scroll() {
         Column() {
           Stack() {
@@ -94,9 +94,10 @@ export struct QuickSettingsPanel {
             actionId: 'quick_settings_about', onAction: () => this.onSettings('about') })
           this.footer()
         }.width('100%')
-      }.width('100%').height(LayoutPolicy.wrapContent).flexShrink(1)
+      }.id('quick_settings_scroll').width('100%').height(LayoutPolicy.wrapContent).flexShrink(1)
         .scrollBar(BarState.Auto).edgeEffect(EdgeEffect.None)
-    }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 })
+    }.width('100%').height(LayoutPolicy.wrapContent)
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       .backgroundColor($r('app.color.canvas')).id('quick_settings_panel')
   }
 }

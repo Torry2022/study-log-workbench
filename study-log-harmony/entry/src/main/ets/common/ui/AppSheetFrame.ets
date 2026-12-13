@@ -1,8 +1,10 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { WorkspaceBreakpoint } from '../AppConfig';
 
-export function useBottomSheet(breakpoint: WorkspaceBreakpoint, desktop: boolean): boolean {
-  return !desktop && breakpoint === WorkspaceBreakpoint.COMPACT;
+// ArkUI can place a sheet at the bottom even when center was requested in a short window.
+export function useBottomSheet(breakpoint: WorkspaceBreakpoint, desktop: boolean,
+  height: number = AppStorage.get<number>('windowHeightVp') ?? 0): boolean {
+  return !desktop && (breakpoint === WorkspaceBreakpoint.COMPACT || (height > 0 && height < 600));
 }
 
 export function actionSheetOptions(breakpoint: WorkspaceBreakpoint, desktop: boolean,
@@ -27,15 +29,20 @@ export function linkSheetOptions(breakpoint: WorkspaceBreakpoint, desktop: boole
   };
 }
 
-// The native bottom sheet reaches the navigation indicator. The keyboard already covers it.
 @Component
 export struct AppSheetFrame {
   @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
   @StorageProp('desktopWindowChrome') private desktop: boolean = false;
+  @StorageProp('windowHeightVp') private windowHeightVp: number = 0;
   @StorageProp('windowBottomAvoidPx') private windowBottomAvoidPx: number = 0;
   @StorageProp('softwareKeyboardVisible') private keyboardVisible: boolean = false;
   @Prop fillAvailableHeight: boolean = false;
   @BuilderParam content: () => void;
+
+  private bottomPadding(): number {
+    if (this.keyboardVisible || !useBottomSheet(this.breakpoint, this.desktop, this.windowHeightVp)) return 0;
+    return this.getUIContext().px2vp(this.windowBottomAvoidPx);
+  }
 
   build() {
     Column() {
@@ -44,9 +51,9 @@ export struct AppSheetFrame {
       } else {
         this.content()
       }
-    }.width('100%').height(this.fillAvailableHeight ? '100%' : undefined)
-      .padding({ bottom: useBottomSheet(this.breakpoint, this.desktop) && !this.keyboardVisible ?
-        this.getUIContext().px2vp(this.windowBottomAvoidPx) : 0 })
+    }.width('100%').height(this.fillAvailableHeight ? '100%' : LayoutPolicy.wrapContent)
+      .constraintSize({ maxHeight: this.fillAvailableHeight || this.windowHeightVp <= 0 ? '100%' : this.windowHeightVp * 0.9 })
+      .padding({ bottom: this.bottomPadding() })
       .backgroundColor($r('app.color.canvas'))
   }
 }

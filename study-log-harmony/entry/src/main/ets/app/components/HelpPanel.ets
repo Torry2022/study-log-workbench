@@ -2,11 +2,16 @@ import { AppModalScrim } from '../../common/ui/AppModalScrim';
 import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { workspaceCodeFamily, workspaceSerifFamily } from '../../common/ui/Typography';
 import { iconTint } from '../../common/ui/IconTint';
+import { FrameAction } from '../../common/ui/FrameAction';
+import { expandSection } from '../../common/ui/WorkspaceMotion';
 import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
 
 @Component
 export struct HelpPanel {
   @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
+  @State private shortcutsOpen: boolean = false;
+  private helpScroller: Scroller = new Scroller();
+  private shortcutsTop: number = 0;
   onClose: () => void = () => {};
 
   private isLargeWorkspace(): boolean {
@@ -229,9 +234,37 @@ export struct HelpPanel {
     .shadow({ radius: 22, color: $r('app.color.popover_shadow'), offsetY: 8 })
   }
 
+  private toggleShortcuts(): void {
+    expandSection(this.getUIContext(), () => this.shortcutsOpen = !this.shortcutsOpen);
+    if (!this.shortcutsOpen) return;
+    this.getUIContext().postFrameCallback(new FrameAction(() => {
+      if (this.shortcutsOpen && !this.isLargeWorkspace()) {
+        this.helpScroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, this.shortcutsTop - 12),
+          animation: { duration: 220, curve: Curve.EaseOut } });
+      }
+    }));
+  }
+
+  @Builder
+  private touchTopic(icon: Resource, title: string, instruction: string) {
+    Row({ space: 12 }) {
+      Image(icon).width(18).height(18).colorFilter(iconTint($r('app.color.primary'))).margin({ top: 2 })
+      Column({ space: 4 }) {
+        Text(title).fontSize(14).lineHeight(21).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
+        Text(instruction).fontSize(13).lineHeight(21).fontColor($r('app.color.muted'))
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }.width('100%').alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
+  private noteHelp() {
+    this.touchTopic($r('app.media.wand_sparkles'), '从文档提取随记',
+      '在随记页点魔棒图标，选择文档。提取后逐条查看，勾选要保存的随记。')
+  }
+
   @Builder
   private compactHelpDialog() {
-    Column() {
+    Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center }) {
       Row() {
         Text('使用帮助').fontFamily(workspaceSerifFamily(this.workspaceBreakpoint)).fontSize(24)
           .fontColor($r('app.color.ink')).layoutWeight(1)
@@ -240,27 +273,46 @@ export struct HelpPanel {
         }.width(36).height(36).padding(0).borderRadius(8).clip(true)
           .backgroundColor($r('app.color.surface_soft')).key('help_close_button').id('workspace_help_close')
           .accessibilityText('关闭帮助').bindTips('关闭帮助', WORKSPACE_TIPS).onClick(() => this.onClose())
-      }.width('100%').height(58).padding({ left: 18, right: 18 })
+      }.width('100%').height(58).flexShrink(0).padding({ left: 18, right: 18 })
         .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
-      Scroll() {
+      Scroll(this.helpScroller) {
         Column({ space: 16 }) {
-          Text('从屏幕左侧内缘向右滑，或点左上角按钮打开日期导航。日志或随记有未保存修改时，离开前会提示确认。可在随记页选择材料，提取候选后逐条审阅。')
-            .width('100%').fontSize(14).lineHeight(23).fontColor($r('app.color.body'))
-          Column({ space: 14 }) {
-            Text('外接键盘快捷键').width('100%').fontSize(14).fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.ink'))
-            Text('源码快捷键仅在编辑器聚焦时生效；同一键位在输入框等区域按当前控件处理。')
-              .width('100%').fontSize(11).lineHeight(18).fontColor($r('app.color.muted'))
+          this.touchTopic($r('app.media.calendar_days'), '按日期打开日志',
+            '点左上角的菜单，或从屏幕左侧内缘向右滑。选月份和日期，也可以直接点「今天」。')
+          this.touchTopic($r('app.media.edit_3'), '编辑与保存',
+            '点日期旁的铅笔开始编辑，写完点保存。离开时如果还有未保存的修改，会先提示你确认。')
+          this.touchTopic($r('app.media.search'), '查找日志内容',
+            '点顶部的放大镜，输入关键词。点一条搜索结果可跳到对应的日志。')
+          this.touchTopic($r('app.media.database_backup'), '查看历史版本',
+            '点日期行最右侧的按钮，选择「历史版本」。选一份版本与当前内容对比，确认后才会恢复。')
+          this.noteHelp()
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 8 }) {
+              Text('外接键盘快捷键').fontSize(14).fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.ink')).layoutWeight(1).textAlign(TextAlign.Start)
+              SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(14)
+                .fontColor([$r('app.color.muted')]).rotate({ angle: this.shortcutsOpen ? 180 : 0 })
+            }.width('100%')
+          }.width('100%').height(46).padding({ left: 12, right: 12 }).borderRadius(8)
+            .backgroundColor($r('app.color.surface_soft')).id('help_keyboard_toggle')
+            .accessibilityText(this.shortcutsOpen ? '收起外接键盘快捷键' : '展开外接键盘快捷键')
+            .onAreaChange((_old, area) => this.shortcutsTop = Number(area.position.y))
+            .onClick(() => this.toggleShortcuts())
+          if (this.shortcutsOpen) {
+            Text('源码快捷键仅在编辑器中生效。光标在输入框时，按键由输入框处理。')
+              .width('100%').fontSize(12).lineHeight(19).fontColor($r('app.color.muted'))
             this.globalHelpShortcuts()
             this.readingHelpShortcuts()
             this.editorCommonHelpShortcuts()
             this.editorSearchHelpShortcuts()
             this.markdownHelpShortcuts()
             this.qaHelpShortcuts()
-          }.width('100%').alignItems(HorizontalAlign.Start)
+          }
         }.width('100%').padding({ left: 18, right: 18, top: 16, bottom: 16 }).alignItems(HorizontalAlign.Start)
-      }.layoutWeight(1).width('100%').scrollBar(BarState.Auto)
-    }.width('94%').height('90%').constraintSize({ maxWidth: 540, maxHeight: 640 }).backgroundColor($r('app.color.canvas'))
+      }.id('help_topics').width('100%').height(LayoutPolicy.wrapContent).flexShrink(1).constraintSize({ maxHeight: 580 })
+        .align(Alignment.TopStart).scrollBar(BarState.Auto)
+    }.width('94%').constraintSize({ maxWidth: 540, maxHeight: '90%' }).height(LayoutPolicy.wrapContent)
+      .backgroundColor($r('app.color.canvas'))
       .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(12).clip(true)
   }
 

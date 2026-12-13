@@ -20,6 +20,7 @@ export class WorkspaceWindow {
   }
 
   private reset(): void {
+    AppStorage.setOrCreate('windowHeightVp', 0);
     AppStorage.setOrCreate('windowBottomAvoidPx', 0);
     AppStorage.setOrCreate('softwareKeyboardVisible', false);
     AppStorage.setOrCreate('softwareKeyboardHeightPx', 0);
@@ -62,6 +63,8 @@ export class WorkspaceWindow {
       const system = this.main.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       const navigation = this.main.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       AppStorage.setOrCreate('windowBottomAvoidPx', Math.max(system.bottomRect.height, navigation.bottomRect.height));
+      const height = this.main.getWindowProperties().windowRect.height;
+      AppStorage.setOrCreate('windowHeightVp', this.main.getUIContext().px2vp(height));
     } catch (_) { /* Retry on the next window change or foreground event. */ }
     this.updateKeyboardTop();
   };

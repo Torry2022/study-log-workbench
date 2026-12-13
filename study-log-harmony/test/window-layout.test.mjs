@@ -22,6 +22,7 @@ function setup(deviceType = 'tablet') {
       listeners.set(name, handler);
     },
     off(name, handler) { if (listeners.get(name) === handler) listeners.delete(name); },
+    getUIContext() { return { px2vp: value => value / 2 }; },
     getWindowProperties() { return { windowRect: { height: this.size } }; },
     getWindowAvoidArea(type) { return { bottomRect: { height: this.bottom[type] } }; },
     isInFreeWindowMode() { return this.free; },
@@ -86,6 +87,7 @@ test('phone and desktop defaults do not require free window support', () => {
 test('rotation and keyboard changes recalculate the available bounds without adding overlapping bars', () => {
   const { main, state, listeners, layout } = setup();
   layout.observe();
+  assert.equal(state.get('windowHeightVp'), 500);
   assert.equal(state.get('windowBottomAvoidPx'), 32);
   const keyboard = listeners.get('keyboardHeightChange');
   keyboard(320);
@@ -95,6 +97,7 @@ test('rotation and keyboard changes recalculate the available bounds without add
   assert.equal(state.get('windowBottomAvoidPx'), 52);
   main.size = 640;
   listeners.get('windowSizeChange')();
+  assert.equal(state.get('windowHeightVp'), 320);
   assert.equal(state.get('softwareKeyboardTopPx'), 320);
   keyboard(0);
   assert.equal(state.get('softwareKeyboardVisible'), false);
@@ -102,7 +105,36 @@ test('rotation and keyboard changes recalculate the available bounds without add
   layout.dispose();
   keyboard(120);
   assert.equal(state.get('softwareKeyboardHeightPx'), 0);
+  assert.equal(state.get('windowHeightVp'), 0);
   assert.equal(state.get('windowBottomAvoidPx'), 0);
+});
+
+test('short touch windows use the bottom sheet inset without padding centered or desktop sheets', async () => {
+  const frame = await source('common/ui/AppSheetFrame.ets');
+  const placement = frame.slice(frame.indexOf('export function useBottomSheet'), frame.indexOf('export function actionSheetOptions'));
+  const padding = frame.slice(frame.indexOf('  private bottomPadding'), frame.indexOf('  build()'));
+  const { outputText } = ts.transpileModule(placement + 'export class Frame {' + padding + '}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  });
+  const exports = {};
+  vm.runInNewContext(outputText, { exports, WorkspaceBreakpoint: { COMPACT: 'compact' } });
+  const sheet = Object.assign(new exports.Frame(), {
+    windowBottomAvoidPx: 94, windowHeightVp: 360, breakpoint: 'medium',
+    desktop: false, keyboardVisible: false, getUIContext: () => ({ px2vp: px => px / 3.5 })
+  });
+  assert.equal(sheet.bottomPadding(), 94 / 3.5);
+  sheet.desktop = true;
+  assert.equal(sheet.bottomPadding(), 0);
+  sheet.desktop = false;
+  sheet.windowHeightVp = 600;
+  assert.equal(sheet.bottomPadding(), 0);
+  sheet.breakpoint = 'compact';
+  assert.equal(sheet.bottomPadding(), 94 / 3.5);
+  sheet.keyboardVisible = true;
+  assert.equal(sheet.bottomPadding(), 0);
+  sheet.keyboardVisible = false;
+  sheet.windowBottomAvoidPx = 0;
+  assert.equal(sheet.bottomPadding(), 0);
 });
 
 test('pages delegate system edges, keyboard geometry and sheet placement to their shared frames', async () => {

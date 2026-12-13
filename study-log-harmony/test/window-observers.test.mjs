@@ -19,6 +19,7 @@ function setup() {
     },
     off(event) { if (destroyed) throw new Error('1300002'); listeners.delete(event); },
     async setWindowSystemBarProperties() {},
+    getUIContext: () => ({ px2vp: value => value / 2 }),
     getWindowProperties() { if (destroyed) throw new Error('1300002'); return { windowRect: { height: 1000 } }; },
     getWindowAvoidArea(type) { if (destroyed) throw new Error('1300002'); return { bottomRect: { height: type === 1 ? 24 : 12 } }; }
   };

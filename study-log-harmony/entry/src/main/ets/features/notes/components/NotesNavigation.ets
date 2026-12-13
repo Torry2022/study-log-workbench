@@ -1,3 +1,4 @@
+import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
 import { WorkspaceBreakpoint } from '../../../common/AppConfig';
 import { StudyNoteFacet } from '../NoteModels';
 import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
@@ -120,8 +121,7 @@ export struct NotesNavigation {
       }
     }
     .layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 14 })
-    .contentEndOffset(28).clipContent(ContentClipMode.SAFE_AREA)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .contentEndOffset(28).attributeModifier(new BottomScrollArea())
     .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 }

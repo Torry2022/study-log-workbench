@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const source = await fs.readFile(new URL('../entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');
-const code = ts.transpileModule(source.replace(/^import .*;\r?\n/gm, ''), {
+const insets = await fs.readFile(new URL('../entry/src/main/ets/app/WorkspaceWindow.ets', import.meta.url), 'utf8');
+const code = ts.transpileModule((insets + '\n' + source).replace(/^import .*;\r?\n/gm, ''), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 function setup() {
@@ -17,7 +18,7 @@ function setup() {
       calls.push(event); listeners.set(event, callback);
     },
     off(event) { if (destroyed) throw new Error('1300002'); listeners.delete(event); },
-    setWindowSystemBarProperties() {},
+    async setWindowSystemBarProperties() {},
     getWindowProperties() { if (destroyed) throw new Error('1300002'); return { windowRect: { height: 1000 } }; },
     getWindowAvoidArea(type) { if (destroyed) throw new Error('1300002'); return { bottomRect: { height: type === 1 ? 24 : 12 } }; }
   };
@@ -26,7 +27,7 @@ function setup() {
     editorDrafts: { flush() {}, initialize() {} },
     UIAbility: class { context = { config: { colorMode: 0 } }; },
     ConfigurationConstant: { ColorMode: { COLOR_MODE_DARK: 1 } },
-    deviceInfo: { deviceType: 'tablet' }, DesktopWindow: {},
+    deviceInfo: { deviceType: 'phone' }, DesktopWindow: {},
     window: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_NAVIGATION_INDICATOR: 1 } },
     AppStorage: { setOrCreate(key, value) { state.set(key, value); } }
   });
@@ -42,7 +43,7 @@ test('window observers wait for loaded content, publish insets and do not duplic
   const r = setup(); r.ability.onWindowStageCreate(r.stage); r.ability.onForeground();
   assert.deepEqual(r.calls, []); await Promise.resolve();
   assert.deepEqual(r.calls, []); r.ready(); r.ability.onForeground();
-  assert.deepEqual(r.calls, ['keyboardHeightChange', 'avoidAreaChange']);
+  assert.deepEqual(r.calls, ['keyboardHeightChange', 'avoidAreaChange', 'windowSizeChange']);
   r.listeners.get('keyboardHeightChange')(280);
   assert.equal(r.state.get('softwareKeyboardHeightPx'), 280);
   assert.equal(r.state.get('softwareKeyboardTopPx'), 720);
@@ -64,9 +65,9 @@ test('destroyed stages cannot resume deferred theme loading or publish stale con
 
 test('abnormal window registration does not crash startup and retries only the failed observer on foreground', async () => {
   const r = setup(); r.failKeyboard(true); r.ability.onWindowStageCreate(r.stage); await Promise.resolve();
-  assert.doesNotThrow(() => r.ready()); assert.deepEqual(r.calls, ['avoidAreaChange']);
+  assert.doesNotThrow(() => r.ready()); assert.deepEqual(r.calls, ['avoidAreaChange', 'windowSizeChange']);
   r.failKeyboard(false); r.ability.onForeground(); r.ability.onForeground();
-  assert.deepEqual(r.calls, ['avoidAreaChange', 'keyboardHeightChange']);
+  assert.deepEqual(r.calls, ['avoidAreaChange', 'windowSizeChange', 'keyboardHeightChange']);
   r.destroy(); assert.doesNotThrow(() => r.listeners.get('avoidAreaChange')());
   assert.doesNotThrow(() => r.listeners.get('keyboardHeightChange')(280));
   assert.doesNotThrow(() => r.ability.onWindowStageDestroy());

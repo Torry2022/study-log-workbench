@@ -5,12 +5,13 @@ import { readFile } from 'node:fs/promises';
 
 
 const source = await readFile(new URL('../entry/src/main/ets/app/LoginPage.ets', import.meta.url), 'utf8');
-test('the shared home form stays scrollable in both compact and wide layouts', () => {
-  const build = source.slice(source.indexOf('  build()'));
+test('the shared home form stays scrollable in both compact and wide layouts', async () => {
+  const frame = await readFile(new URL('../entry/src/main/ets/app/components/LoginFrame.ets', import.meta.url), 'utf8');
+  const build = frame.slice(frame.indexOf('  build()'));
   assert.match(build, /if \(this\.wideLayout\(\)\)[\s\S]*this\.identityContent\(true\)/);
-  assert.match(build, /if \(!this\.wideLayout\(\)\) this\.mobileWelcome\(\)[\s\S]*this\.accessContent\(\)/);
+  assert.match(build, /if \(!this\.wideLayout\(\)\)[\s\S]*this\.identityContent\(false\)[\s\S]*this\.form\(this\.wideLayout\(\)\)/);
   assert.match(build, /id\('login_scroll'\).*layoutWeight\(1\).width\('100%'\)/);
-  assert.equal((source.match(/Scroll\(this.formScroller\)/g) || []).length, 1);
+  assert.equal((build.match(/Scroll\(this\.formScroller\)/g) || []).length, 1);
   assert.match(source, /id\('login_origin_input'\)/);
   assert.match(source, /type\(InputType.Password\)/);
   assert.doesNotMatch(build, /setKeyboardAvoidMode|previousKeyboardAvoidMode|AppModalScrim/);

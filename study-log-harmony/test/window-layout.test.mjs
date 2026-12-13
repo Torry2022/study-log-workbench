@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const root = new URL('../entry/src/main/ets/', import.meta.url);
+const source = file => readFile(new URL(file, root), 'utf8');
+const config = await source('common/AppConfig.ets');
+const height = Number(config.match(/DESKTOP_TITLE_HEIGHT: number = (\d+)/)[1]);
+const code = ts.transpileModule((await source('app/WorkspaceWindow.ets')).replace(/^import .*;\r?\n/gm, ''), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+
+function setup(deviceType = 'tablet') {
+  const state = new Map(), listeners = new Map(), desktop = {}, exports = {}, events = [];
+  const main = {
+    size: 1000, bottom: [16, 32], free: false, decor: 37, visible: true, movable: true, fail: '',
+    on(name, handler) {
+      if (this.fail === name) throw new Error('Window unavailable');
+      events.push(name);
+      listeners.set(name, handler);
+    },
+    off(name, handler) { if (listeners.get(name) === handler) listeners.delete(name); },
+    getWindowProperties() { return { windowRect: { height: this.size } }; },
+    getWindowAvoidArea(type) { return { bottomRect: { height: this.bottom[type] } }; },
+    isInFreeWindowMode() { return this.free; },
+    getWindowDecorHeight() { return this.decor; },
+    setWindowDecorHeight(value) { this.decor = value; },
+    setWindowTitleMoveEnabled(value) { this.movable = value; },
+    setWindowDecorVisible(value) {
+      if (this.fail === 'decor' && !value) throw new Error('Unsupported decoration');
+      this.visible = value;
+    }
+  };
+  vm.runInNewContext(code, {
+    exports, deviceInfo: { deviceType }, DesktopWindow: desktop, DESKTOP_TITLE_HEIGHT: height,
+    window: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_NAVIGATION_INDICATOR: 1 } },
+    AppStorage: { setOrCreate: (key, value) => state.set(key, value) }
+  });
+  return { main, state, events, listeners, desktop, layout: new exports.WorkspaceWindow(main) };
+}
+
+test('tablet window transitions restore system controls and retain just one set of observers', () => {
+  const { main, layout, listeners, state, desktop, events } = setup();
+  main.fail = 'freeWindowModeChange';
+  layout.observe();
+  assert.equal(listeners.size, 3);
+  main.fail = '';
+  main.free = true;
+  layout.observe();
+  layout.observe();
+  assert.equal(events.length, 4);
+  assert.equal(desktop.mainWindow, main);
+  assert.equal(state.get('desktopWindowChrome'), true);
+  assert.deepEqual([main.decor, main.visible, main.movable], [height, false, false]);
+  const mode = listeners.get('freeWindowModeChange');
+  mode(false);
+  assert.deepEqual([main.decor, main.visible, main.movable], [37, true, true]);
+  assert.equal(desktop.mainWindow, undefined);
+  assert.equal(state.get('desktopWindowChrome'), false);
+  main.fail = 'decor';
+  mode(true);
+  assert.equal(state.get('desktopWindowChrome'), false);
+  assert.deepEqual([main.decor, main.visible, main.movable], [37, true, true]);
+  main.fail = '';
+  mode(true);
+  layout.dispose();
+  mode(true);
+  assert.equal(state.get('desktopWindowChrome'), false);
+  assert.equal(desktop.mainWindow, undefined);
+  assert.equal(listeners.size, 0);
+});
+
+test('phone and desktop defaults do not require free window support', () => {
+  for (const device of ['phone', '2in1']) {
+    const { main, layout, listeners, desktop } = setup(device);
+    delete main.isInFreeWindowMode;
+    layout.observe();
+    assert.equal(listeners.has('freeWindowModeChange'), false);
+    assert.equal(desktop.mainWindow, device === '2in1' ? main : undefined);
+    layout.dispose();
+  }
+});
+
+test('rotation and keyboard changes recalculate the available bounds without adding overlapping bars', () => {
+  const { main, state, listeners, layout } = setup();
+  layout.observe();
+  assert.equal(state.get('windowBottomAvoidPx'), 32);
+  const keyboard = listeners.get('keyboardHeightChange');
+  keyboard(320);
+  assert.equal(state.get('softwareKeyboardTopPx'), 680);
+  main.bottom = [52, 24];
+  listeners.get('avoidAreaChange')();
+  assert.equal(state.get('windowBottomAvoidPx'), 52);
+  main.size = 640;
+  listeners.get('windowSizeChange')();
+  assert.equal(state.get('softwareKeyboardTopPx'), 320);
+  keyboard(0);
+  assert.equal(state.get('softwareKeyboardVisible'), false);
+  assert.equal(state.get('softwareKeyboardTopPx'), 0);
+  layout.dispose();
+  keyboard(120);
+  assert.equal(state.get('softwareKeyboardHeightPx'), 0);
+  assert.equal(state.get('windowBottomAvoidPx'), 0);
+});
+
+test('pages delegate system edges, keyboard geometry and sheet placement to their shared frames', async () => {
+  const edgeOwners = new Set(['common/ui/SafeAreaBackground.ets', 'common/ui/ContentRefresh.ets',
+    'common/ui/AppModalScrim.ets', 'app/components/WorkspaceDrawerFrame.ets']);
+  const insetOwners = new Set(['app/WorkspaceWindow.ets', 'common/ui/AppFeedback.ets', 'common/ui/AppSheetFrame.ets']);
+  for (const path of await readdir(root, { recursive: true })) {
+    if (!path.endsWith('.ets')) continue;
+    const file = path.replaceAll('\\', '/');
+    const text = await source(file);
+    if (file !== 'app/WorkspaceWindow.ets') {
+      assert.doesNotMatch(text, /\.getWindowAvoidArea\(|\.on\(['"](?:avoidAreaChange|keyboardHeightChange|freeWindowModeChange)['"]/, file);
+    }
+    if (!edgeOwners.has(file)) assert.doesNotMatch(text, /\.(?:expandSafeArea|ignoreLayoutSafeArea)\(/, file);
+    if (!insetOwners.has(file)) assert.doesNotMatch(text, /windowBottomAvoidPx/, file);
+    if (file !== 'common/ui/AppSheetFrame.ets') assert.doesNotMatch(text, /SheetType\.(?:CENTER|BOTTOM)/, file);
+    for (const match of text.matchAll(/\.bindSheet\(([^;]{0,230})/g)) {
+      const binding = match[1].match(/^[^,]+,\s*this\.(\w+)\(\),\s*(?:action|link)SheetOptions\(/);
+      assert.ok(binding, file);
+      assert.match(text, new RegExp(binding[1] + '\\(\\)\\s*\\{\\s*AppSheetFrame\\('), file);
+    }
+  }
+});
+
+test('the login background is outside the clipped form and the desktop inset follows its title bar', async () => {
+  const frame = await source('app/components/LoginFrame.ets');
+  const texture = frame.slice(frame.indexOf('  build()'), frame.indexOf("id('login_welcome_backdrop')"));
+  assert.match(texture, /LoginBackdrop\(/);
+  assert.doesNotMatch(texture, /\.clip\(true\)|Scroll\(/);
+  assert.match(await source('app/components/LoginBackdrop.ets'), /SafeAreaBackground\(/);
+  assert.match(await source('app/components/DesktopTitleBar.ets'), /\.height\(DESKTOP_TITLE_HEIGHT\)/);
+  const modal = await source('common/ui/AppModalFrame.ets');
+  assert.match(modal, /desktopWindowChrome \? DESKTOP_TITLE_HEIGHT : 0/);
+  assert.match(modal, /bottom: keyboardFrameInset\(/);
+});

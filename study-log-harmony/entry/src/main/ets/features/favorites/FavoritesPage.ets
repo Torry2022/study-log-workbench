@@ -1,5 +1,5 @@
+import { AppSheetFrame, actionSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
 import { ContentRefresh } from '../../common/ui/ContentRefresh';
-import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
 import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
 import { workspacePreferences } from '../../common/storage/WorkspacePreferences';
 import { appFeedback } from '../../common/ui/AppFeedback';
@@ -7,7 +7,6 @@ import { SegmentIndicator } from '../../common/ui/SegmentIndicator';
 import { toolbarActionWidth } from '../../common/ui/ToolbarLayout';
 import { MODULE_HEADER_LEFT_INSET } from '../../common/ui/WorkspaceChrome';
 import { iconTint } from '../../common/ui/IconTint';
-import { LengthMetrics } from '@kit.ArkUI';
 import { ActionPanelHeader, ModulePageTitle, ModuleLogButton } from '../../common/ui/WorkspaceChrome';
 import { AppDropdown, SearchField } from '../../common/ui/FormControls';
 import { BackToTopControl } from '../../common/ui/BackToTopControl';
@@ -276,7 +275,7 @@ export struct FavoritesPage {
 
   @Builder
   private safeGroupEditorSheet() {
-    AppSheetFrame({ bottomSheet: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: false, content: (): void => this.groupEditorSheet() })
+    AppSheetFrame({ content: (): void => this.groupEditorSheet() })
   }
 
   @Builder
@@ -284,7 +283,7 @@ export struct FavoritesPage {
     Column({ space: 12 }) {
       ActionPanelHeader({
         title: '选择分组',
-        showDragBar: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT,
+        showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
         closeLabel: '关闭选择分组',
         onClose: () => this.groupEditorOpen = false
       })
@@ -509,14 +508,8 @@ export struct FavoritesPage {
       this.viewportWidth = Number(newValue.width);
     })
     .onScroll(() => this.handlePageScroll())
-    .bindSheet($$this.groupEditorOpen, this.safeGroupEditorSheet(), {
-      preferType: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-      height: SheetSize.FIT_CONTENT,
-      dragBar: false,
-      showClose: false,
-      maskColor: $r('app.color.scrim'),
-      radius: LengthMetrics.vp(12)
-    })
+    .bindSheet($$this.groupEditorOpen, this.safeGroupEditorSheet(),
+      actionSheetOptions(this.workspaceBreakpoint, this.desktopWindowChrome))
     }.width('100%').height('100%').justifyContent(FlexAlign.Center)
     ResultSurfaceCover({ controller: this.resultSurface })
     Row() {

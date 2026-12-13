@@ -1,3 +1,4 @@
+import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
 import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
 import { PlatformAiController } from '../../../common/network/PlatformAiController';
 import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
@@ -211,8 +212,7 @@ export struct LogAiPanel {
             Text(this.message).fontSize(12).lineHeight(19).fontColor($r('app.color.muted')).width('100%')
           }
         }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
-      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).align(Alignment.TopStart).id('log_ai_scroll').clipContent(ContentClipMode.SAFE_AREA).onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).align(Alignment.TopStart).id('log_ai_scroll').attributeModifier(new BottomScrollArea()).onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
       if (this.mode === 'generate') {
         Column() {
           Button({ type: ButtonType.Normal }) {

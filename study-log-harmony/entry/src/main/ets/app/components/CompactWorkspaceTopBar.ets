@@ -1,8 +1,7 @@
-import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
+import { AppSheetFrame, actionSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
 import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
 import { AppTopBar } from './WorkspaceNavigation';
-import { LengthMetrics } from '@kit.ArkUI';
 import { ActionPanelHeader } from '../../common/ui/WorkspaceChrome';
 import { workspaceSansFamily } from '../../common/ui/Typography';
 import { iconTint } from '../../common/ui/IconTint';
@@ -65,14 +64,14 @@ export struct CompactWorkspaceTopBar {
   }
 
   @Builder
-  private safeAppSettingsPanel() {
-    AppSheetFrame({ bottomSheet: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: false, content: (): void => this.compactAppSettingsPanel() })
+  private safeCompactAppSettingsPanel() {
+    AppSheetFrame({ content: (): void => this.compactAppSettingsPanel() })
   }
 
   @Builder
   private compactAppSettingsPanel() {
     Column() {
-      ActionPanelHeader({ title: '应用设置', showDragBar: true,
+      ActionPanelHeader({ title: '应用设置', showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
         closeLabel: '关闭应用设置', onClose: () => this.compactSettingsOpen = false })
         .margin({ bottom: 12 })
       Row({ space: 8 }) {
@@ -99,12 +98,8 @@ export struct CompactWorkspaceTopBar {
       onOpenNavigation: () => this.onOpenNavigation(),
       onOpenSearch: () => this.onOpenSearch(),
       onOpenMore: () => this.compactSettingsOpen = true })
-      .bindSheet($$this.compactSettingsOpen, this.safeAppSettingsPanel(), {
-        preferType: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-        height: SheetSize.FIT_CONTENT,
-        dragBar: false, showClose: false, maskColor: $r('app.color.scrim'),
-        radius: LengthMetrics.vp(12)
-      })
+      .bindSheet($$this.compactSettingsOpen, this.safeCompactAppSettingsPanel(),
+        actionSheetOptions(this.workspaceBreakpoint, this.desktopWindowChrome))
   }
 
 }

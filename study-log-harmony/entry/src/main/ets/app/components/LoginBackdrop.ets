@@ -1,7 +1,9 @@
+import { SafeAreaBackground } from '../../common/ui/SafeAreaBackground';
 import { FrameAction } from '../../common/ui/FrameAction';
 
 @Component
 export struct LoginBackdrop {
+  @Prop wide: boolean = false;
   @State private textureOffset: number = 0;
   private visible: boolean = false;
 
@@ -16,7 +18,8 @@ export struct LoginBackdrop {
 
   aboutToDisappear(): void { this.visible = false; }
 
-  build() {
+  @Builder
+  private texture() {
     Stack({ alignContent: Alignment.TopStart }) {
       Row() {}
         .width('300%')
@@ -24,7 +27,6 @@ export struct LoginBackdrop {
         .backgroundImage($r('app.media.login_belt_falling'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
         .translate({ x: -this.textureOffset - 200, y: -this.textureOffset - 200 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
       Row() {}
         .width('300%')
@@ -32,14 +34,12 @@ export struct LoginBackdrop {
         .backgroundImage($r('app.media.login_belt_rising'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
         .translate({ x: this.textureOffset - 300, y: -this.textureOffset - 100 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
       Row() {}
         .width('100%')
         .height('100%')
         .backgroundImage($r('app.media.login_knowledge_texture'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
       Row() {}
         .width('100%')
@@ -47,7 +47,6 @@ export struct LoginBackdrop {
         .backgroundImage($r('app.media.login_knowledge_nodes'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
         .backgroundImagePosition({ x: -100, y: -100 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
       Row() {}
         .width('300%')
@@ -55,7 +54,6 @@ export struct LoginBackdrop {
         .backgroundImage($r('app.media.login_markdown_marker'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
         .translate({ x: -this.textureOffset - 200, y: -this.textureOffset - 200 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
       Row() {}
         .width('300%')
@@ -63,12 +61,16 @@ export struct LoginBackdrop {
         .backgroundImage($r('app.media.login_markdown_marker'), ImageRepeat.XY)
         .backgroundImageSize({ width: 200, height: 200 })
         .translate({ x: this.textureOffset - 300, y: -this.textureOffset - 100 })
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.surface_soft'))
-    .clip(true).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
+    .clip(true)
+    .border({ width: { right: this.wide ? 1 : 0 }, color: $r('app.color.hairline') })
+    .id('login_welcome_texture')
+  }
+
+  build() {
+    SafeAreaBackground({ color: $r('app.color.surface_soft'), topOnly: !this.wide,
+      content: (): void => this.texture() })
   }
 }

@@ -1,6 +1,5 @@
-import { SafeAreaBackground } from '../common/ui/SafeAreaBackground';
+import { LoginFrame } from './components/LoginFrame';
 import { ConnectionAction } from './components/ConnectionAction';
-import { LoginBackdrop } from './components/LoginBackdrop';
 import { ConnectionOptions } from './components/ConnectionOptions';
 import { FormKeyboardContext } from '../common/ui/FormKeyboardContext';
 import { apiClient, ApiError } from '../common/network/ApiClient';
@@ -13,7 +12,6 @@ import { common } from '@kit.AbilityKit';
 import { ConnectionProbe } from '../common/network/ConnectionProbe';
 import { ReadCancellation } from '../common/network/ReadCancellation';
 import { appFeedback } from '../common/ui/AppFeedback';
-import { AppLogo } from '../common/ui/AppLogo';
 import { iconTint } from '../common/ui/IconTint';
 
 function loginErrorMessage(error: Object, fallback: string): string {
@@ -54,8 +52,6 @@ export struct LoginPage {
   @State private showLocalSettings: boolean = false;
   @State private originFocused: boolean = false;
   @State private passwordFocused: boolean = false;
-  @State private viewportWidth: number = 0;
-  @State private viewportHeight: number = 780;
   @State private committing: boolean = false;
   @State private checking: boolean = false;
   private generation: number = 0;
@@ -207,55 +203,6 @@ export struct LoginPage {
   }
 
   @Builder
-  private identityContent(wide: boolean) {
-    Column() {
-      Row({ space: 14 }) {
-        AppLogo({ iconSize: 52, cornerRadius: 11 }).id('login_app_icon')
-        Text('学习日志').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(18)
-          .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink'))
-        if (!wide && this.showLocalSettings) {
-          Blank().layoutWeight(1)
-          this.settingsAction()
-        }
-      }.width('100%').alignItems(VerticalAlign.Center)
-      if (wide) {
-        Blank().layoutWeight(1)
-      } else {
-        Blank()
-      }
-      Column({ space: wide ? 22 : 14 }) {
-        Text('学习日志\n工作台')
-          .fontFamily(workspaceSerifFamily(this.workspaceBreakpoint))
-          .fontSize(wide ? 58 : 38)
-          .lineHeight(wide ? 60 : 39)
-          .fontWeight(FontWeight.Regular)
-          .fontColor($r('app.color.ink'))
-        Text('记录每天的技术学习\n让日志易于检索、关联与回顾')
-          .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
-          .fontSize(wide ? 17 : 15)
-          .lineHeight(wide ? 28 : 23)
-          .fontColor($r('app.color.muted'))
-      }
-      .id('login_identity_statement')
-      .padding({ bottom: wide ? 32 : 0 })
-      .width('100%').alignItems(HorizontalAlign.Start)
-      if (wide) {
-        Blank().layoutWeight(1)
-      }
-    }
-    .width('100%').height('100%')
-    .padding({ left: wide ? 48 : 24, right: wide ? 48 : 24, top: wide ? 40 : 24, bottom: wide ? 56 : 25 })
-  }
-
-  @Builder
-  private mobileWelcome() {
-    Stack({ alignContent: Alignment.TopStart }) {
-      LoginBackdrop().id('login_welcome_backdrop')
-      this.identityContent(false)
-    }.width('100%').height(Math.max(260, Math.min(320, this.viewportHeight * 0.34))).clip(true)
-  }
-
-  @Builder
   private accessContent() {
     Column({ space: 16 }) {
       Column({ space: 6 }) {
@@ -317,46 +264,9 @@ export struct LoginPage {
     }.id('login_credentials').width('100%').onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
   }
 
-  private wideLayout(): boolean {
-    return this.viewportWidth >= 840;
-  }
-
   build() {
-    Stack({ alignContent: Alignment.TopStart }) {
-      SafeAreaBackground()
-      if (!this.wideLayout()) {
-        // Anchor the welcome surface color at the system edge without resizing its scroll content.
-        SafeAreaBackground({ color: $r('app.color.surface_soft'), edges: [SafeAreaEdge.TOP] }).height(1)
-      }
-      Row() {
-        if (this.wideLayout()) {
-          Stack() {
-            LoginBackdrop().id('login_welcome_backdrop')
-            this.identityContent(true)
-          }.width('55%').height('100%').clip(true)
-            .border({ width: { right: 1 }, color: $r('app.color.hairline') })
-        }
-        Column() {
-          if (this.wideLayout() && this.showLocalSettings) {
-            Row() {
-              this.settingsAction()
-            }.width('100%').justifyContent(FlexAlign.End).padding({ top: 24, right: 32 })
-          }
-          Scroll(this.formScroller) {
-            Column() {
-              if (!this.wideLayout()) this.mobileWelcome()
-              Column() { this.accessContent() }.width('100%').constraintSize({ maxWidth: 460 })
-                .padding({ left: this.wideLayout() ? 32 : 24, right: this.wideLayout() ? 32 : 24, top: 24, bottom: 24 })
-            }.width('100%').alignItems(HorizontalAlign.Center)
-          }.id('login_scroll').layoutWeight(1).width('100%').scrollBar(BarState.Auto)
-            .align(this.wideLayout() ? Alignment.Center : Alignment.Top)
-            .onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
-        }.layoutWeight(1).height('100%')
-      }.width('100%').height('100%')
-    }.id('login_surface').width('100%').height('100%').onAreaChange((_old: Area, area: Area) => {
-      this.viewportWidth = Number(area.width);
-      this.viewportHeight = Number(area.height);
-      this.formKeyboard.reveal(this.getUIContext());
-    })
+    LoginFrame({ formScroller: this.formScroller, showSettings: this.showLocalSettings,
+      settingsAction: (): void => this.settingsAction(), form: (): void => this.accessContent(),
+      onViewportChange: () => this.formKeyboard.reveal(this.getUIContext()) })
   }
 }

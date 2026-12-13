@@ -1,3 +1,4 @@
+import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
 import { RagSessionSummary } from '../QaModels';
 import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
 import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
@@ -230,8 +231,7 @@ export struct QaNavigation {
         }
       }
       .id('qa_history_list').layoutWeight(1).width('100%')
-      .contentEndOffset(28).clipContent(ContentClipMode.SAFE_AREA)
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+      .contentEndOffset(28).attributeModifier(new BottomScrollArea())
       .scrollBar(BarState.Auto).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     }
     .layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 14 })

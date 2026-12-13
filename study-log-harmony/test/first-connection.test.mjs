@@ -283,9 +283,11 @@ test('real first-use view shows the HTTP choice directly, keeps context explanat
   assert.match(options, /Button[\s\S]*this.localHttp = !this.localHttp/);
   assert.match(loginSource, /请输入工作台地址和访问密码/);
   assert.doesNotMatch(loginSource, /稍后连接|login_defer_connection|skipConnection/);
-  assert.equal((loginSource.match(/Scroll\(this\.formScroller\)/g) || []).length, 1);
-  assert.match(loginSource, /if \(!this\.wideLayout\(\)\) this\.mobileWelcome\(\)[\s\S]*this\.accessContent\(\)/);
-  assert.match(loginSource, /AppLogo\(\{ iconSize: 52/);
+  const frame = await readFile(new URL('app/components/LoginFrame.ets', root), 'utf8');
+  assert.match(loginSource, /LoginFrame\(\{ formScroller: this\.formScroller,[\s\S]*this\.accessContent\(\)/);
+  assert.equal((frame.match(/Scroll\(this\.formScroller\)/g) || []).length, 1);
+  assert.match(frame, /this\.identityContent\(false\)[\s\S]*this\.form\(this\.wideLayout\(\)\)/);
+  assert.match(frame, /AppLogo\(\{ iconSize: 52/);
   const index = await readFile(new URL('pages/Index.ets', root), 'utf8');
   assert.match(index, /else if \(!this\.replacingConnection\) \{\s*LoginPage\(/);
   assert.match(index, /this\.settingsBack\(\)/);

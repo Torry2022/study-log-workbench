@@ -1,7 +1,6 @@
+import { AppSheetFrame, actionSheetOptions } from '../../../common/ui/AppSheetFrame';
 import { AppModalFrame } from '../../../common/ui/AppModalFrame';
 import { floatingSurfaceTransition } from '../../../common/ui/WorkspaceMotion';
-import { AppSheetFrame } from '../../../common/ui/AppSheetFrame';
-import { LengthMetrics } from '@kit.ArkUI';
 import { WorkspaceBreakpoint } from '../../../common/AppConfig';
 import { workspaceDateFamily } from '../../../common/ui/Typography';
 import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
@@ -31,7 +30,7 @@ export struct CompactLogHeader {
 
   @Builder
   private safeMoreActionsPanel() {
-    AppSheetFrame({ bottomSheet: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: false, content: (): void => this.moreActionsPanel() })
+    AppSheetFrame({ content: (): void => this.moreActionsPanel() })
   }
 
   @Builder
@@ -42,11 +41,11 @@ export struct CompactLogHeader {
   build() {
     Row({ space: 6 }) {
       this.returnButton()
-          Text(this.selectedDate)
-            .id('log_document_date')
-            .fontFamily(workspaceDateFamily(this.workspaceBreakpoint))
-            .fontSize(24)
-            .fontWeight(600)
+      Text(this.selectedDate)
+        .id('log_document_date')
+        .fontFamily(workspaceDateFamily(this.workspaceBreakpoint))
+        .maxLines(1).minFontSize(12).maxFontSize(24)
+        .fontWeight(600)
         .fontFeature('"tnum" 1')
         .fontColor($r('app.color.ink'))
         .layoutWeight(1)
@@ -136,15 +135,8 @@ export struct CompactLogHeader {
       .accessibilityText('更多日志操作').bindTips('更多日志操作', WORKSPACE_TIPS)
       .id('log_compact_more_actions')
       .onClick(() => this.moreOpen = true)
-      .bindSheet($$this.moreOpen, this.safeMoreActionsPanel(), {
-        preferType: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-        height: SheetSize.FIT_CONTENT,
-        dragBar: false,
-        showClose: false,
-        maskColor: $r('app.color.scrim'),
-        radius: LengthMetrics.vp(12),
-        onDisappear: () => this.onActionsDisappear()
-      })
+      .bindSheet($$this.moreOpen, this.safeMoreActionsPanel(),
+        actionSheetOptions(this.workspaceBreakpoint, this.desktopWindowChrome, () => this.onActionsDisappear()))
     }
     .height(52)
     .width('100%')

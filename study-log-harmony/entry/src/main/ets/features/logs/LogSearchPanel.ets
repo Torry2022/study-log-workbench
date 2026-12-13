@@ -1,3 +1,4 @@
+import { BottomScrollArea } from '../../common/ui/SafeAreaBackground';
 import { SearchField } from '../../common/ui/FormControls';
 import { SearchPageHeader } from '../../common/ui/WorkspaceChrome';
 import { EmptyState, InlineStatus } from '../../common/ui/FeedbackStates';
@@ -105,8 +106,7 @@ export struct LogSearchPanel {
             }
           }, (result: LogSearchResult) => result.date)
         }.layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 4 })
-        .contentEndOffset(20).clipContent(ContentClipMode.SAFE_AREA)
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+        .contentEndOffset(20).attributeModifier(new BottomScrollArea())
           .scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))

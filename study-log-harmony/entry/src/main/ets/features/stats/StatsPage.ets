@@ -1,8 +1,7 @@
+import { AppSheetFrame, actionSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
 import { StatsDonut } from './components/StatsDonut';
 import { ContentRefresh } from '../../common/ui/ContentRefresh';
-import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
 import { appFeedback } from '../../common/ui/AppFeedback';
-import { LengthMetrics } from '@kit.ArkUI';
 import { KeyCode } from '@kit.InputKit';
 import { ActionPanelHeader, ModulePageHeader, SectionHeading } from '../../common/ui/WorkspaceChrome';
 import { AppDropdown } from '../../common/ui/FormControls';
@@ -479,7 +478,7 @@ export struct StatsPage {
 
   @Builder
   private safeCalendarDetailsPanel() {
-    AppSheetFrame({ bottomSheet: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: false, content: (): void => this.calendarDetailsPanel() })
+    AppSheetFrame({ content: (): void => this.calendarDetailsPanel() })
   }
 
   @Builder
@@ -487,7 +486,7 @@ export struct StatsPage {
     Column() {
       ActionPanelHeader({
         title: this.drilldownValue,
-        showDragBar: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT,
+        showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
         closeLabel: '关闭日期明细',
         onClose: () => this.closeCalendarDetails()
       })
@@ -656,20 +655,13 @@ export struct StatsPage {
       .margin({ right: this.isLargeWorkspace() ? 24 : 14, bottom: this.isLargeWorkspace() ? 24 : 14 })
       .zIndex(1)
     }.width('100%').height('100%').id('stats_result_surface')
-    .bindSheet($$this.calendarDetailsOpen, this.safeCalendarDetailsPanel(), {
-      preferType: !this.desktopWindowChrome && this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-      height: SheetSize.FIT_CONTENT,
-      dragBar: false,
-      showClose: false,
-      maskColor: $r('app.color.scrim'),
-      radius: LengthMetrics.vp(12),
-      onDisappear: () => {
+    .bindSheet($$this.calendarDetailsOpen, this.safeCalendarDetailsPanel(),
+      actionSheetOptions(this.workspaceBreakpoint, this.desktopWindowChrome, () => {
         if (!this.calendarDetailsOpen) {
           this.drilldownKind = '';
           this.drilldownValue = '';
         }
-      }
-    })
+      }))
   }
 
   build() {

@@ -1,6 +1,7 @@
+import { AppSheetFrame, linkSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
+import { BottomScrollArea, SafeAreaBackground, BottomPanelArea } from '../../common/ui/SafeAreaBackground';
 import { editorDrafts, EditorDraft } from '../../common/storage/EditorDraftStore';
 import { diagnostics } from '../../common/diagnostics/Diagnostics';
-import { AppSheetFrame } from '../../common/ui/AppSheetFrame';
 import { AppModalFrame } from '../../common/ui/AppModalFrame';
 import { WorkspaceSidebarState } from '../../app/WorkspaceSidebarState';
 import { WorkspaceReadingState } from '../../app/WorkspaceReadingState';
@@ -1932,7 +1933,7 @@ export struct LogsReaderPage {
   @Builder
   private compactMoreActionsPanel() {
     Column() {
-      ActionPanelHeader({ title: '日志操作', showDragBar: true,
+      ActionPanelHeader({ title: '日志操作', showDragBar: useBottomSheet(this.workspaceBreakpoint, this.desktopWindowChrome),
         closeLabel: '关闭日志操作', onClose: () => this.moreOpen = false })
         .margin({ bottom: 12 })
       if (this.formatMenuOpen) { this.formatActions() }
@@ -2339,8 +2340,7 @@ export struct LogsReaderPage {
         }, (heading: LogOutlineHeading) => heading.id)
       }.width('100%').layoutWeight(1)
         .padding({ left: 14, right: 14, top: 14 })
-      .contentEndOffset(28).clipContent(ContentClipMode.SAFE_AREA)
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+      .contentEndOffset(28).attributeModifier(new BottomScrollArea())
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     }.width(this.isWide() ? 320 : '82%').height('100%')
@@ -2679,18 +2679,8 @@ export struct LogsReaderPage {
                   initialText: this.session.editorInitialText,
                   splitScrollEnabled: this.splitMode && this.isWide(), splitScrollRequest: this.editorSplitScrollRequest })
                 .width('100%').layoutWeight(1)
-                .bindSheet($$this.linkOpen, this.safeEditorLinkPanel(), {
-                  preferType: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-                  width: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? '100%' : 780,
-                  height: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? SheetSize.LARGE : 620,
-                  dragBar: false, showClose: false, backgroundColor: Color.Transparent,
-                  keyboardAvoidMode: SheetKeyboardAvoidMode.RESIZE_ONLY,
-                  maskColor: $r('app.color.scrim'),
-                  radius: { topLeft: 12, topRight: 12,
-                    bottomLeft: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12,
-                    bottomRight: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12 },
-                  onDisappear: () => this.finishLink()
-                })
+                .bindSheet($$this.linkOpen, this.safeEditorLinkPanel(),
+                  linkSheetOptions(this.workspaceBreakpoint, this.desktopWindowChrome, () => this.finishLink()))
             }
               .width(this.isWide() && this.splitMode ? '50%' : (this.sourceMode || this.splitMode ? '100%' : 0))
               .height('100%')
@@ -2798,7 +2788,7 @@ export struct LogsReaderPage {
               (1 - this.reading.readingProgress))
             .height('100%')
             .backgroundColor(this.aiOpen ? $r('app.color.canvas') : $r('app.color.surface_soft'))
-            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+            .attributeModifier(new BottomPanelArea())
             .border({ width: { left: 1 - this.reading.readingProgress }, color: $r('app.color.hairline') })
             .hitTestBehavior(this.reading.logsReadingMode ? HitTestMode.None : HitTestMode.Default)
             .clip(true).id('log_ai_dock')
@@ -2815,9 +2805,7 @@ export struct LogsReaderPage {
         Stack({ alignContent: Alignment.TopEnd }) {
           AppModalScrim({ onDismiss: () => this.closeOutline() })
             .opacity(this.outlineScrimOpacity)
-          Column().width(this.isWide() ? 320 : '82%').height('100%')
-            .backgroundColor($r('app.color.surface_soft'))
-            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+          SafeAreaBackground({ color: $r('app.color.surface_soft') }).width(this.isWide() ? 320 : '82%').height('100%')
             .translate({ x: this.outlineOffset })
           this.compactOutlinePanel()
         }.width('100%').height('100%').zIndex(4)
@@ -2843,7 +2831,7 @@ export struct LogsReaderPage {
 
   @Builder
   private safeEditorLinkPanel() {
-    AppSheetFrame({ bottomSheet: this.workspaceBreakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: true, content: (): void => this.editorLinkPanel() })
+    AppSheetFrame({ fillAvailableHeight: true, content: (): void => this.editorLinkPanel() })
   }
 
   @Builder

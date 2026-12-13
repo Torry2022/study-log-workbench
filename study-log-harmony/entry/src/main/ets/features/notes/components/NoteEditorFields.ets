@@ -1,4 +1,4 @@
-import { AppSheetFrame } from '../../../common/ui/AppSheetFrame';
+import { AppSheetFrame, linkSheetOptions } from '../../../common/ui/AppSheetFrame';
 import { WorkspaceBreakpoint } from '../../../common/AppConfig';
 import { textNavigationKey } from '../../../common/ui/WorkspaceKeys';
 import { ToolbarAction } from '../../../common/ui/ToolbarAction';
@@ -14,6 +14,7 @@ interface NoteUploadedAsset { markdown: string; }
 
 @Component
 export struct NoteEditorFields {
+  @StorageProp('desktopWindowChrome') private desktopWindowChrome: boolean = false;
   @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
   @Prop title: string = '';
   @Prop body: string = '';
@@ -268,7 +269,7 @@ export struct NoteEditorFields {
 
   @Builder
   private safeLinkPanel() {
-    AppSheetFrame({ bottomSheet: this.breakpoint === WorkspaceBreakpoint.COMPACT, fillAvailableHeight: true, content: (): void => this.linkPanel() })
+    AppSheetFrame({ fillAvailableHeight: true, content: (): void => this.linkPanel() })
   }
 
   @Builder
@@ -314,14 +315,7 @@ export struct NoteEditorFields {
     }.width('100%').enabled(this.editable && !this.uploading)
       .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
       .onAreaChange((_old: Area, area: Area) => this.contentWidth = Number(area.width))
-      .bindSheet($$this.linkOpen, this.safeLinkPanel(), {
-        preferType: this.breakpoint === WorkspaceBreakpoint.COMPACT ? SheetType.BOTTOM : SheetType.CENTER,
-        width: this.breakpoint === WorkspaceBreakpoint.COMPACT ? '100%' : 780,
-        height: this.breakpoint === WorkspaceBreakpoint.COMPACT ? SheetSize.LARGE : 620,
-        dragBar: false, showClose: false, backgroundColor: Color.Transparent,
-        keyboardAvoidMode: SheetKeyboardAvoidMode.RESIZE_ONLY, maskColor: $r('app.color.scrim'),
-        radius: { topLeft: 12, topRight: 12, bottomLeft: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12,
-          bottomRight: this.breakpoint === WorkspaceBreakpoint.COMPACT ? 0 : 12 }
-      })
+      .bindSheet($$this.linkOpen, this.safeLinkPanel(),
+        linkSheetOptions(this.breakpoint, this.desktopWindowChrome))
   }
 }

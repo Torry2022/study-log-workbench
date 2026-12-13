@@ -1,3 +1,4 @@
+import { SafeAreaBackground } from '../common/ui/SafeAreaBackground';
 import { editorDrafts, EditorDraft, EditorDraftCapture } from '../common/storage/EditorDraftStore';
 import { EditorDraftRecovery } from '../common/ui/EditorDraftRecovery';
 import { diagnostics } from '../common/diagnostics/Diagnostics';
@@ -1414,6 +1415,7 @@ struct Index {
           onAction: (id: string) => this.executeWindowMenu(id) })
       }
       Stack() {
+      SafeAreaBackground()
       if (this.connected) {
         WorkspaceSurface({ modules: this.modules, reading: this.reading, readingTransition: this.readingTransition,
           onWorkspaceKey: (event: KeyEvent) => this.handleWorkspaceKey(event),
@@ -1446,7 +1448,6 @@ struct Index {
           onContentArea: (area: Area) => this.workspaceNavigationView?.workspaceAreaChanged(area),
           onWorkspaceArea: (area: Area) => this.workspaceCommands.readingOrigin(area) })
           .width('100%').height('100%')
-          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
           .onTouch(() => this.desktopKeyboardFocus = false)
 
       } else if (!this.replacingConnection) {
@@ -1468,19 +1469,16 @@ struct Index {
       }
       if (this.launchCoverVisible) {
         Stack() {
+          SafeAreaBackground()
           LaunchIntro({ ready: this.launchReady,
             onDismissed: () => this.launchCoverVisible = false })
         }
         .width('100%').height('100%')
-        .backgroundColor($r('app.color.canvas'))
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .zIndex(100)
       }
       if (this.previewImageSource) {
         Stack() {
-          Row().width('100%').height('100%').backgroundColor($r('app.color.image_preview_mask'))
-            .backdropBlur(3)
-            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+          SafeAreaBackground({ color: $r('app.color.image_preview_mask') }).backdropBlur(3)
           ImagePreview({ source: this.previewImageSource,
             onReady: () => this.revealImagePreview(), onClose: () => this.closeImagePreview() })
         }.width('100%').height('100%').opacity(this.imagePreviewOpacity).zIndex(110)
@@ -1503,7 +1501,6 @@ struct Index {
           .transition(floatingSurfaceTransition())
       }
       }.width('100%').layoutWeight(1).backgroundColor($r('app.color.canvas'))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))
       .onAreaChange((_oldArea, area) => this.updateBreakpoint(Number(area.width)))
       .onKeyEvent((event: KeyEvent) => this.handleWorkspaceKey(event))

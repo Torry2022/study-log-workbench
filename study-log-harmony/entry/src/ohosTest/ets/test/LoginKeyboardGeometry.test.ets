@@ -1,14 +1,20 @@
 import { abilityDelegatorRegistry, Driver, ON, WindowMode } from '@kit.TestKit';
 import { KeyboardAvoidMode, UIContext, window } from '@kit.ArkUI';
-import { describe, expect, it } from '@ohos/hypium';
+import { describe, expect, it, xit } from '@ohos/hypium';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { checkLoginBounds } from './LoginBounds';
 
 async function reveal(driver: Driver, context: UIContext, id: string): Promise<void> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const bounds = await (await driver.findComponent(ON.id('login_scroll'))).getBounds();
     const target = context.getComponentUtils().getRectangleById(id);
-    if (target.windowOffset.y >= bounds.top && target.windowOffset.y + target.size.height <= bounds.bottom) return;
+    const area = context.getComponentUtils().getRectangleById('login_scroll');
+    if (target.windowOffset.y >= area.windowOffset.y - 1 &&
+      target.windowOffset.y + target.size.height <= area.windowOffset.y + area.size.height + 1) return;
     // Keep gestures in the current viewport and outside the form's text inputs.
-    await driver.swipe(bounds.right - 24, bounds.bottom - 80, bounds.right - 24, bounds.top + 80, 600);
+    const below = target.windowOffset.y > area.windowOffset.y;
+    await driver.swipe(bounds.right - 24, below ? bounds.bottom - 80 : bounds.top + 80,
+      bounds.right - 24, below ? bounds.top + 80 : bounds.bottom - 80, 600);
     await driver.delayMs(500);
   }
   throw new Error(`Login control is not reachable: ${id}`);
@@ -16,7 +22,7 @@ async function reveal(driver: Driver, context: UIContext, id: string): Promise<v
 
 export default function loginKeyboardGeometryTest(): void {
   describe('LoginKeyboardGeometry', () => {
-    it('restoresNarrowLoginAfterEnteringTheWideLayout', 0, async () => {
+    it('keepsTheLoginInsideTheWindowAndRestoresItsLayoutAfterResize', 0, async () => {
       const driver = Driver.create();
       const delegator = abilityDelegatorRegistry.getAbilityDelegator();
       await delegator.startAbility({ bundleName: abilityDelegatorRegistry.getArguments().bundleName,
@@ -27,6 +33,8 @@ export default function loginKeyboardGeometryTest(): void {
       const main = await window.getLastWindow(ability.context);
       const context = main.getUIContext();
       const geometry = context.getComponentUtils();
+      checkLoginBounds(main);
+      if (deviceInfo.deviceType !== '2in1' && !main.isInFreeWindowMode()) return;
       const appWindow = await driver.findWindow({ bundleName: abilityDelegatorRegistry.getArguments().bundleName });
       const mode = await appWindow.getWindowMode();
       const original = main.getWindowProperties().windowRect;
@@ -34,18 +42,20 @@ export default function loginKeyboardGeometryTest(): void {
         if (mode === WindowMode.FULLSCREEN) await appWindow.resume();
         await main.resize(Math.round(context.vp2px(480)), Math.round(context.vp2px(800)));
         await driver.delayMs(1500);
-        expect(!!await driver.findComponent(ON.id('login_scroll'))).assertTrue();
+        checkLoginBounds(main);
+        expect(context.px2vp(geometry.getRectangleById('login_surface').size.width) < 840).assertTrue();
         const initial = geometry.getRectangleById('login_app_icon');
         await main.resize(Math.round(context.vp2px(900)), Math.round(context.vp2px(800)));
         await driver.delayMs(1500);
-        expect(context.px2vp(main.getWindowProperties().windowRect.width) >= 720).assertTrue();
-        expect(!!await driver.findComponent(ON.id('login_scroll'))).assertFalse();
+        checkLoginBounds(main);
+        expect(context.px2vp(geometry.getRectangleById('login_surface').size.width) >= 840).assertTrue();
         expect(geometry.getRectangleById('login_identity_statement').size.height > 0).assertTrue();
         expect(!!await driver.findComponent(ON.id('login_origin_input'))).assertTrue();
         expect(geometry.getRectangleById('login_submit_button').size.height > 0).assertTrue();
         await main.resize(Math.round(context.vp2px(480)), Math.round(context.vp2px(800)));
         await driver.delayMs(1500);
-        expect(!!await driver.findComponent(ON.id('login_scroll'))).assertTrue();
+        checkLoginBounds(main);
+        expect(context.px2vp(geometry.getRectangleById('login_surface').size.width) < 840).assertTrue();
         expect(Math.abs(geometry.getRectangleById('login_app_icon').windowOffset.y - initial.windowOffset.y) < 2).assertTrue();
       } finally {
         await main.resize(original.width, original.height);
@@ -53,7 +63,8 @@ export default function loginKeyboardGeometryTest(): void {
         await driver.delayMs(1500);
       }
     });
-    it('keepsPublicConnectionFormInOneTopExtendedViewport', 0, async () => {
+    const phoneIt = deviceInfo.deviceType === 'phone' ? it : xit;
+    phoneIt('keepsTheConnectionFormReachableWithTheKeyboardOpen', 0, async () => {
       const delegator = abilityDelegatorRegistry.getAbilityDelegator();
       const driver = Driver.create();
       await delegator.startAbility({ bundleName: abilityDelegatorRegistry.getArguments().bundleName,
@@ -67,13 +78,9 @@ export default function loginKeyboardGeometryTest(): void {
       const initialTitle = geometry.getRectangleById('login_identity_statement');
       const initialIcon = geometry.getRectangleById('login_app_icon');
       const scroll = await driver.findComponent(ON.id('login_scroll'));
-      // This is a narrow-layout suite: a wide window must be resized before running it.
-      expect(!!scroll).assertTrue();
-      const initialFooter = await (await driver.findComponent(ON.id('login_footer'))).getBounds();
-      const initialViewport = await scroll.getBounds();
-      expect(initialFooter.bottom <= initialViewport.bottom + 1).assertTrue();
-      expect(initialViewport.bottom - initialFooter.bottom <= context.vp2px(24)).assertTrue();
-      expect(initialIcon.windowOffset.y >= main.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM).topRect.height).assertTrue();
+      checkLoginBounds(main);
+      const initialViewport = geometry.getRectangleById('login_scroll');
+      const initialBottom = initialViewport.windowOffset.y + initialViewport.size.height;
       const initialOrigin = await (await driver.findComponent(ON.id('login_origin_input'))).getText();
       const initialPassword = await (await driver.findComponent(ON.id('login_password_input'))).getText();
       expect(initialPassword.length).assertEqual(0);
@@ -84,6 +91,7 @@ export default function loginKeyboardGeometryTest(): void {
         await reveal(driver, context, 'login_password_input');
         await (await driver.findComponent(ON.id('login_password_input'))).inputText('synthetic-invalid-password');
         await driver.pressBack();
+        await reveal(driver, context, 'login_submit_button');
         await (await driver.findComponent(ON.id('login_submit_button'))).click();
         await driver.delayMs(500);
         expect((await (await driver.findComponent(ON.id('login_feedback'))).getText()).length > 0).assertTrue();
@@ -101,14 +109,16 @@ export default function loginKeyboardGeometryTest(): void {
           const hitBounds = await scroll.getBounds();
           await delegator.print(`PublicLoginGeometry ${inputId} viewport=${JSON.stringify(viewport)} title=${JSON.stringify(title)} field=${JSON.stringify(field)} hitBounds=${JSON.stringify(hitBounds)}\n`);
           // Layout, UiTest hit bounds and actual pixels are separate evidence.
-          expect(viewport.windowOffset.y).assertEqual(0);
+          const viewBottom = viewport.windowOffset.y + viewport.size.height;
+          expect(Math.abs(viewport.windowOffset.y - initialViewport.windowOffset.y) < 2).assertTrue();
+          expect(viewBottom < initialBottom).assertTrue();
           expect(title.size.height > 0 && Math.abs(title.size.height - initialTitle.size.height) < 1).assertTrue();
-          expect(field.windowOffset.y + field.size.height <= hitBounds.bottom + 1).assertTrue();
+          expect(field.windowOffset.y + field.size.height <= viewBottom + 1).assertTrue();
           if (inputId === 'login_password_input') {
             const feedback = geometry.getRectangleById('login_feedback');
             const button = geometry.getRectangleById('login_submit_button');
-            expect(feedback.windowOffset.y + feedback.size.height <= hitBounds.bottom + 1).assertTrue();
-            expect(button.windowOffset.y + button.size.height <= hitBounds.bottom + 1).assertTrue();
+            expect(feedback.windowOffset.y + feedback.size.height <= viewBottom + 1).assertTrue();
+            expect(button.windowOffset.y + button.size.height <= viewBottom + 1).assertTrue();
           }
           await reveal(driver, context, 'login_submit_button');
           const submit = await driver.findComponent(ON.id('login_submit_button'));
@@ -132,8 +142,9 @@ export default function loginKeyboardGeometryTest(): void {
           await scroll.scrollToTop();
           const restored = geometry.getRectangleById('login_app_icon');
           expect(Math.abs(restored.windowOffset.y - initialIcon.windowOffset.y) < 2).assertTrue();
-          const restoredFooter = await (await driver.findComponent(ON.id('login_footer'))).getBounds();
-          expect(Math.abs(restoredFooter.bottom - initialFooter.bottom) < 2).assertTrue();
+          const restoredViewport = geometry.getRectangleById('login_scroll');
+          expect(Math.abs(restoredViewport.windowOffset.y + restoredViewport.size.height - initialBottom) < 2).assertTrue();
+          checkLoginBounds(main);
         }
         // Re-create the real page without resetting instance preferences or tokens.
         await main.loadContent('pages/Index');

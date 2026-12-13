@@ -1,3 +1,4 @@
+import { BottomPanelArea } from '../../common/ui/SafeAreaBackground';
 import { WORKSPACE_TABS, WorkspaceBreakpoint } from '../../common/AppConfig';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
 import { animateHover } from '../../common/ui/InteractiveSurface';
@@ -138,7 +139,7 @@ export struct DesktopWorkspaceNavigation {
         .accessibilityLevel(this.collapsed ? 'auto' : 'no-hide-descendants')
     }.width(this.sidebarWidth)
       .height('100%').backgroundColor($r('app.color.surface_soft'))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+      .attributeModifier(new BottomPanelArea())
       .clip(this.sidebarAnimating)
       .border({ width: { right: 1 }, color: $r('app.color.hairline') })
       .id('desktop_navigation_frame').zIndex(this.railPopover ? 40 : 1)

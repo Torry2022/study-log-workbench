@@ -1,3 +1,4 @@
+import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
 import { MonthNavigationGroups, NavigationMonthOption } from '../../../common/ui/MonthNavigationGroups';
 import { WorkspaceBreakpoint } from '../../../common/AppConfig';
 import { MonthSummary } from '../../logs/LogModels';
@@ -70,8 +71,7 @@ export struct StatsNavigation {
       }
     }
     .layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 14 })
-    .contentEndOffset(28).clipContent(ContentClipMode.SAFE_AREA)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .contentEndOffset(28).attributeModifier(new BottomScrollArea())
     .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 }

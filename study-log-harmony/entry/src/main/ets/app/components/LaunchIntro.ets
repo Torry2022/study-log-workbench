@@ -179,7 +179,6 @@ export struct LaunchIntro {
     .justifyContent(FlexAlign.Center)
     .backgroundColor($r('app.color.canvas'))
     .opacity(this.introOpacity)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 
   build() {

@@ -109,6 +109,33 @@ test('restored local draft based on an older version never reaches the write API
   assert.equal(session.isDirty(), true);
 });
 
+test('discarding a restored draft lets new edits save against the loaded version', async () => {
+  const { session, page } = subject();
+  session.text = 'old draft';
+  session.baseVersion = 'old';
+  page.editor = { replace: async () => {}, command: async () => ({ documentKey: session.selectedDate, text: 'new text' }) };
+  await page.discardDraft();
+  assert.equal(session.baseVersion, 'v1');
+  assert.equal(session.isDirty(), false);
+  const versions = [];
+  page.writes.save = async request => { versions.push(request.baseVersion); return { day: day('v2', 'new text') }; };
+  await page.save();
+  assert.deepEqual(versions, ['v1']);
+  assert.equal(session.baseVersion, 'v2');
+});
+
+test('a discard finishing after navigation cannot clear the new draft', async () => {
+  const { session, page } = subject();
+  session.text = 'old draft';
+  page.editor = { replace: async () => {
+    session.commitDocument(day('v2', 'next', '2026-02-06'), 'next');
+    session.text = 'new draft';
+  } };
+  await page.discardDraft();
+  assert.equal(session.text, 'new draft');
+  assert.equal(session.isDirty(), true);
+});
+
 test('discarding a rejected duplicate-heading draft clears the stale save error', async () => {
   const { session, page } = subject();
   session.text = '### 1. 并发控制\n### 2. 并发控制';

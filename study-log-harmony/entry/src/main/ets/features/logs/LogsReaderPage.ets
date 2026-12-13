@@ -1838,16 +1838,19 @@ export struct LogsReaderPage {
   }
 
   private async discardDraft(): Promise<void> {
-    if (!this.session.day || !this.session.isDirty() || !this.editorReady) return;
+    const day = this.session.day;
+    if (!day || !this.session.isDirty() || !this.editorReady) return;
     try {
       await this.editor.replace(this.session.baseline, true);
+      if (day !== this.session.day) return;
+      this.session.baseVersion = day.version;
       this.session.text = this.session.baseline;
       this.previewText = this.session.baseline;
       this.session.editorPending = false;
       this.reportDraft();
       this.saveError = '';
     } catch (error) {
-      this.saveError = error instanceof Error ? error.message : '放弃修改失败';
+      if (day === this.session.day) this.saveError = error instanceof Error ? error.message : '放弃修改失败';
     }
   }
 

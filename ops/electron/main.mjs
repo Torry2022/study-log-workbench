@@ -742,9 +742,9 @@ else {
     await privateDirectory(app.getPath('userData'));
     try {
       savedPreferences = JSON.parse(await fs.readFile(preferences, 'utf8'));
-      persistedPreferences = JSON.stringify(savedPreferences, null, 2);
     }
     catch (error) { if (error.code !== 'ENOENT') throw Error('无法读取上次使用的保存位置，请检查本地配置。'); }
+    persistedPreferences = JSON.stringify(savedPreferences, null, 2);
     preferencesLoaded = true;
     if (['system', 'light', 'dark'].includes(savedPreferences.themePreference)) nativeTheme.themeSource = savedPreferences.themePreference;
     if (startupCancelled) return;

@@ -1,3 +1,5 @@
+import type { AiSettingsSummary } from "./ai-settings-form";
+
 declare global {
   interface Window { studyLogDesktop?: {
     close: () => void;
@@ -11,7 +13,7 @@ declare global {
   } }
 }
 
-export type DesktopAiConfiguration = { instanceId: string; revision: number; operationId: string | null; provider: "deepseek" | "custom"; endpointDisplay: string; hasEndpoint: boolean; model: string; hasKey: boolean; lightModel: string; contextWindowTokens: string; thinking: string; toolCallingVerified: boolean; statusVerificationEnabled: boolean };
+export type DesktopAiConfiguration = AiSettingsSummary;
 export type DesktopAiUpdate = { apiUrl: string; model: string; lightModel: string; contextWindowTokens?: string; thinking?: string; apiKey: string; clearKey: boolean; expectedRevision: number; expectedInstanceId: string; operationId: string };
 
 export function closeDesktopWindow(): boolean {

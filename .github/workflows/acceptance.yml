@@ -164,6 +164,10 @@ jobs:
           if (-not $exe) { throw 'Packaged executable missing' }
           node ops/electron/smoke.mjs $exe.FullName *> "$env:RUNNER_TEMP/ci-evidence/windows-smoke.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($check in 'settings-boundaries', 'settings-workspace', 'connection-layout') {
+            node "ops/electron/$check-smoke.mjs" $exe.FullName *> "$env:RUNNER_TEMP/ci-evidence/windows-$check.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DesktopAiConfiguration, DesktopAiUpdate } from "@/lib/desktop-client";
 import { ConfirmDialog } from "@study-log/ui";
+import { aiSettingsState, validAiEndpoint } from "@/lib/ai-settings-form";
 import { AiSettingsPreview } from "./AiSettingsPreview";
 
 export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { initial: DesktopAiConfiguration; onDirty: (value: boolean) => void; onSaved?: () => void | Promise<void> }) {
@@ -12,7 +13,7 @@ export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { init
   const [model, setModel] = useState(initial.model);
   const [lightModel, setLightModel] = useState(initial.lightModel || "");
   const [apiKey, setApiKey] = useState("");
-  const [capacity, setCapacity] = useState(initial.contextWindowTokens || ""), [capacityTouched, setCapacityTouched] = useState(false), [targetChanged, setTargetChanged] = useState(false);
+  const [capacityOverride, setCapacityOverride] = useState<string>();
   const [thinking, setThinking] = useState(initial.thinking || ""), [thinkingTouched, setThinkingTouched] = useState(false);
   const [clearKey, setClearKey] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,26 +27,33 @@ export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { init
   const live = useRef(true), receiptKey = `study-log:settings-operation:${initial.instanceId}`;
   useEffect(() => { live.current = true; try { if (sessionStorage.getItem(receiptKey)) { setNeedsReview(true); setNotice("上次保存的结果尚待核对，请先读取最新设置。"); } } catch { /* Storage is optional. */ } return () => { live.current = false; }; }, [receiptKey]);
   function receipt(value: { operationId: string; expectedRevision: number } | null) { try { if (value) sessionStorage.setItem(receiptKey, JSON.stringify(value)); else sessionStorage.removeItem(receiptKey); } catch { /* Never persist form secrets. */ } }
-  const changed = () => { onDirty(true); setNotice(""); setPending(null); setModels([]); setChecked(false); setPreview(null); };
-  const targetEdited = () => { if (!targetChanged) { setCapacity(""); setCapacityTouched(false); setTargetChanged(true); } changed(); };
+  const { dirty, capacity } = aiSettingsState(saved, {
+    provider, endpoint: apiUrl, keyChanged: Boolean(apiKey) || clearKey, model, lightModel,
+    contextWindowTokens: capacityOverride,
+    thinking: thinkingTouched ? thinking : undefined,
+  });
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  const changed = () => { setNotice(""); setPending(null); setModels([]); setChecked(false); setPreview(null); };
+  const targetEdited = () => { setCapacityOverride(undefined); changed(); };
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !window.studyLogDesktop) return;
+    if (busy || !dirty || !window.studyLogDesktop) return;
     try { if (!pending && sessionStorage.getItem(receiptKey)) { setNotice("上次保存结果尚待核对，请先读取最新设置。"); return; } } catch { /* Storage is optional. */ }
     const url = provider === "deepseek" && saved.provider !== "deepseek" ? "https://api.deepseek.com/chat/completions" : apiUrl.trim();
+    if (url && !validAiEndpoint(url, true)) { setNotice("请填写以 https:// 或 http:// 开头的完整地址，地址中不能包含账号、密码或 #。"); return; }
     if (provider === "custom" && (saved.hasEndpoint && saved.provider !== "custom" || requiresEndpoint) && !url) { setNotice("请输入完整接口地址。"); return; }
     if (!saved.hasEndpoint && !url && apiKey && !clearKey) { setNotice("请先填写服务地址再保存密钥。"); return; }
     if (url && saved.hasKey && !apiKey && !clearKey) { setNotice("更换接口地址后，请填写新密钥或移除原密钥。"); return; }
     if (pending && pending.action !== "save") { setNotice("上次保存结果尚待核对，请先读取最新设置。"); return; }
     const operation = pending?.payload || { apiUrl: url, model: model.trim(), lightModel: lightModel.trim(), apiKey, clearKey,
-      ...(capacityTouched ? { contextWindowTokens: capacity.trim() } : {}), ...(thinkingTouched && provider === "deepseek" && ["deepseek-flash", "deepseek-v4-pro"].includes(model.trim()) ? { thinking } : {}),
+      ...(capacityOverride !== undefined ? { contextWindowTokens: capacity.trim() } : {}), ...(thinkingTouched && provider === "deepseek" && ["deepseek-flash", "deepseek-v4-pro"].includes(model.trim()) ? { thinking } : {}),
       expectedRevision: saved.revision, expectedInstanceId: saved.instanceId, operationId: crypto.randomUUID() };
     setPending({ action: "save", payload: operation }); receipt({ operationId: operation.operationId, expectedRevision: operation.expectedRevision }); setBusy(true); setNotice("");
     try {
       const result = await window.studyLogDesktop.configure(operation);
       if (!live.current) return;
       if (result.instanceId !== operation.expectedInstanceId || result.operationId !== operation.operationId || !Number.isSafeInteger(result.revision) || result.revision <= Number(operation.expectedRevision)) throw Error("保存结果待核对");
-      receipt(null); setNeedsReview(false); setSaved(result); setCapacity(result.contextWindowTokens || ""); setThinking(result.thinking || ""); setCapacityTouched(false); setThinkingTouched(false); setTargetChanged(false); setApiUrl(""); setApiKey(""); setClearKey(false); setPending(null); setRequiresEndpoint(false); onDirty(false);
+      receipt(null); setNeedsReview(false); setSaved(result); setCapacityOverride(undefined); setThinking(result.thinking || ""); setThinkingTouched(false); setApiUrl(""); setApiKey(""); setClearKey(false); setPending(null); setRequiresEndpoint(false); onDirty(false);
       setNotice("设置已保存，将用于新开始的任务。"); await onSaved();
     } catch (error) { if (live.current) { setNeedsReview(true); setNotice(String(error).includes("另一处更新") ? "设置已在另一处更新，请核对最新设置。填写内容仍保留。" : "暂时无法确认保存结果，填写内容仍保留。请核对最新设置或重试。"); } }
     finally { if (live.current) setBusy(false); }
@@ -71,6 +79,7 @@ export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { init
     if (busy || !window.studyLogDesktop) return;
     const url = provider === "deepseek" && saved.provider !== "deepseek" ? "https://api.deepseek.com/chat/completions" : apiUrl.trim();
     if (clearKey) { setNotice("请先填写密钥后再检查。"); return; }
+    if (url && !validAiEndpoint(url, true)) { setNotice("请填写以 https:// 或 http:// 开头的完整地址，地址中不能包含账号、密码或 #。"); return; }
     if (provider === "custom" && (!saved.hasEndpoint || saved.provider !== "custom" || requiresEndpoint) && !url) { setNotice("请输入完整接口地址。"); return; }
     setBusy(true); setChecked(false); setNotice("正在检查…");
     try { const result = await window.studyLogDesktop.probe({ action, apiUrl: url, model: model.trim(), apiKey, expectedRevision: saved.revision, expectedInstanceId: saved.instanceId });
@@ -91,7 +100,7 @@ export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { init
     const operation = pending?.payload || { expectedInstanceId: saved.instanceId, expectedRevision: preview.revision, operationId: crypto.randomUUID(), previewId: preview.previewId };
     setPending({ action: "restore", payload: operation }); receipt({ operationId: operation.operationId, expectedRevision: operation.expectedRevision }); setBusy(true);
     try { const result = await window.studyLogDesktop.deploymentRestore(operation); if (!live.current) return; if (result.instanceId !== saved.instanceId || result.operationId !== operation.operationId || !Number.isSafeInteger(result.revision) || result.revision <= Number(operation.expectedRevision)) throw Error();
-      receipt(null); setNeedsReview(false); setSaved(result); setProvider(result.provider); setModel(result.model); setLightModel(result.lightModel || ""); setCapacity(result.contextWindowTokens || ""); setThinking(result.thinking || ""); setCapacityTouched(false); setThinkingTouched(false); setTargetChanged(false); setApiUrl(""); setApiKey(""); setClearKey(false); setPending(null); setPreview(null); onDirty(false); setNotice("设置已保存，将用于新开始的任务。"); await onSaved();
+      receipt(null); setNeedsReview(false); setSaved(result); setProvider(result.provider); setModel(result.model); setLightModel(result.lightModel || ""); setCapacityOverride(undefined); setThinking(result.thinking || ""); setThinkingTouched(false); setApiUrl(""); setApiKey(""); setClearKey(false); setPending(null); setPreview(null); onDirty(false); setNotice("设置已保存，将用于新开始的任务。"); await onSaved();
     } catch { if (live.current) { setNeedsReview(true); setNotice("暂时无法确认保存结果，请核对最新设置。"); } } finally { if (live.current) setBusy(false); }
   }
   return <><form className="settings-form" onSubmit={submit}>
@@ -101,12 +110,12 @@ export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { init
     {saved.hasKey && <label className="settings-check"><input type="checkbox" checked={clearKey} disabled={busy} onChange={event => { setClearKey(event.target.checked); changed(); }} />移除已保存的 Key</label>}
     <div className="settings-model-row"><label>模型<input list="local-settings-models" value={model} disabled={busy} onChange={event => { setModel(event.target.value); targetEdited(); }} placeholder="填写服务商提供的模型名称" /></label>{provider === "deepseek" && <button type="button" className="button secondary" disabled={busy} onClick={() => void probe("models")}>读取模型</button>}</div><datalist id="local-settings-models">{models.map(item => <option key={item} value={item} />)}</datalist>
     <details><summary>更多选项</summary><label>轻量任务模型<input value={lightModel} disabled={busy} onChange={event => { setLightModel(event.target.value); changed(); }} placeholder="沿用上方模型" /></label>
-      <label>上下文容量<input inputMode="numeric" value={capacity} disabled={busy} onChange={event => { setCapacity(event.target.value); setCapacityTouched(true); changed(); }} placeholder="不指定；填写大于 98304 的整数" /></label><p className="settings-intro">更换服务地址或模型后，请重新确认容量。</p>{provider === "deepseek" && ["deepseek-flash", "deepseek-v4-pro"].includes(model.trim()) && <label>推理参数<select value={thinking} disabled={busy} onChange={event => { setThinking(event.target.value); setThinkingTouched(true); changed(); }}><option value="">服务默认</option><option value="disabled">关闭思考</option><option value="low">低强度思考</option></select></label>}
+      <label>上下文容量<input inputMode="numeric" value={capacity} disabled={busy} onChange={event => { setCapacityOverride(event.target.value); changed(); }} placeholder="不指定；填写大于 98304 的整数" /></label><p className="settings-intro">更换服务地址或模型后，请重新确认容量。</p>{provider === "deepseek" && ["deepseek-flash", "deepseek-v4-pro"].includes(model.trim()) && <label>推理参数<select value={thinking} disabled={busy} onChange={event => { setThinking(event.target.value); setThinkingTouched(true); changed(); }}><option value="">服务默认</option><option value="disabled">关闭思考</option><option value="low">低强度思考</option></select></label>}
       <p className="settings-intro">工具调用：{saved.toolCallingVerified ? "已验证" : "未验证"}；回答检查：{saved.statusVerificationEnabled ? "已验证" : "未验证"}。</p><button type="button" className="button secondary" disabled={busy} onClick={() => void readDeployment()}>恢复部署配置</button></details>
     <div className="settings-action-list"><button type="button" className="button secondary" disabled={busy} onClick={() => void probe("test")}>尝试生成</button>{checked && <span role="status">生成检查通过</span>}</div>
     {preview && <AiSettingsPreview preview={preview} busy={busy} onRestore={() => setConfirmRestore(true)} />}
     {notice && <p role="status" className="settings-notice">{notice}</p>}
     {unresolvedReceipt && <button type="button" className="button secondary" onClick={() => { receipt(null); setPending(null); setUnresolvedReceipt(false); setNotice("请核对地址与密钥后继续编辑。"); }}>已核对，继续编辑</button>}
-    <div className="settings-actions">{needsReview && <button type="button" className="button secondary" onClick={() => void reload()} disabled={busy}>核对最新设置</button>}<button type="submit" className="button primary" disabled={busy}>{busy ? "正在保存…" : "保存设置"}</button></div>
+    <div className="settings-actions">{needsReview && <button type="button" className="button secondary" onClick={() => void reload()} disabled={busy}>核对最新设置</button>}<button type="submit" className="button primary" disabled={busy || !dirty}>{busy ? "正在保存…" : "保存设置"}</button></div>
   </form>{confirmRestore && <ConfirmDialog open title="恢复部署配置？" message="将使用刚才核对的部署配置，新开始的任务会使用恢复后的设置。" confirmLabel="确认恢复" onCancel={() => setConfirmRestore(false)} onConfirm={() => void restoreDeployment()} />}</>;
 }

@@ -17,13 +17,26 @@ const invalidRoot=await fs.mkdtemp(path.join(os.tmpdir(),'unrelated-data-'));awa
 const pick=async(app,page,result)=>{await app.evaluate(({dialog},result)=>{dialog.showOpenDialog=async()=>result;},result);await page.getByRole('button',{name:'选择文件夹',exact:true}).click();await expect(page.locator('#choose-directory')).toBeEnabled();};
 let app=await launch(profile);
 try{
- const page=await chooser(app);assert.equal(await app.evaluate(({nativeTheme})=>nativeTheme.themeSource),'system');await expect(page.locator('#root')).not.toHaveValue('');
+ const setup=await chooser(app);
+ assert.equal(await app.evaluate(({nativeTheme})=>nativeTheme.themeSource),'system');
+ await expect(setup.getByRole('heading',{name:'选择使用方式'})).toBeVisible();
+ await setup.getByText('在这台电脑使用').click();
+ await expect(setup.locator('#root')).toHaveValue('');
+ const next=setup.getByRole('button',{name:'继续',exact:true});
+ await expect(next).toBeDisabled();
  assert.equal(await fs.stat(path.join(profile,'instance')).catch(()=>null),null,'no instance created before choice');
- await pick(app,page,{canceled:false,filePaths:[invalidRoot]});await expect(page.locator('#notice')).toHaveText('此文件夹已有其他文件。请选择空文件夹，或原有学习记录的保存位置。');await expect(page.locator('#root')).toHaveValue(path.join(profile,'instance'));assert.equal(await fs.readFile(path.join(invalidRoot,'keep.txt'),'utf8'),'synthetic unrelated file');
- await pick(app,page,{canceled:false,filePaths:[selectedRoot]});await expect(page.locator('#root')).toHaveValue(selectedRoot);assert.deepEqual(await fs.readdir(selectedRoot),[],'picker does not initialize directory');
- await pick(app,page,{canceled:true,filePaths:[]});await expect(page.locator('#root')).toHaveValue(selectedRoot);
+ await pick(app,setup,{canceled:false,filePaths:[invalidRoot]});await expect(setup.locator('#notice')).toHaveText('此文件夹已有其他文件。请选择空文件夹，或原有学习记录的保存位置。');await expect(setup.locator('#root')).toHaveValue('');await expect(next).toBeDisabled();assert.equal(await fs.readFile(path.join(invalidRoot,'keep.txt'),'utf8'),'synthetic unrelated file');
+ await pick(app,setup,{canceled:false,filePaths:[selectedRoot]});await expect(setup.locator('#root')).toHaveValue(selectedRoot);assert.deepEqual(await fs.readdir(selectedRoot),[],'picker does not initialize directory');
+ await pick(app,setup,{canceled:true,filePaths:[]});await expect(setup.locator('#root')).toHaveValue(selectedRoot);
+ await next.click();
+ await setup.getByRole('button',{name:'稍后设置'}).click();
+ await expect.poll(()=>setup.isClosed(),{timeout:60000}).toBe(true);
+ await workspacePage(app);
+ await app.evaluate(({Menu})=>Menu.getApplicationMenu().items[0].submenu.items.find(i=>i.label==='使用方式…').click());
+ const page=await chooser(app);await expect(page.locator('#root')).toHaveValue(selectedRoot);
+ const resize=(width,height)=>app.evaluate(({BrowserWindow},[w,h])=>BrowserWindow.getAllWindows().find(b=>b.isModal()).setContentSize(w,h),[width,height]);
  for(const theme of ['light','dark']){await app.evaluate(({nativeTheme},theme)=>nativeTheme.themeSource=theme,theme);await page.emulateMedia({colorScheme:theme});await expect.poll(()=>page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme==='dark');
-  for(const width of [640,420]){await app.evaluate(({BrowserWindow},width)=>{const w=BrowserWindow.getAllWindows()[0];w.setContentSize(width,w.getContentSize()[1]);},width);
+  for(const width of [640,420]){await resize(width,520);await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);
    let previous;
    for(const mode of ['local','remote']){await page.locator(`[value=${mode}]`).check();
     await expect.poll(()=>page.evaluate(()=>Math.abs(innerHeight-document.querySelector('main').getBoundingClientRect().height))).toBeLessThanOrEqual(1);
@@ -35,8 +48,14 @@ try{
    }
   }
  }
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(420,360));await page.locator('[value=remote]').check();assert.ok(await page.locator('.fields').evaluate(e=>e.scrollHeight>e.clientHeight));assert.ok(await page.locator('[type=submit]').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight-24));
- await page.locator('[value=local]').check();await workspacePage(app);
+ await resize(420,360);await expect.poll(()=>page.evaluate(()=>innerHeight)).toBe(360);await page.locator('[value=remote]').check();
+ const fields=page.locator('.fields');
+ assert.ok(await fields.evaluate(e=>e.scrollHeight>e.clientHeight));
+ await page.locator('[name=password]').focus();
+ await expect(page.locator('[name=password]')).toBeInViewport({ratio:0.95});
+ assert.ok(await page.locator('[type=submit]').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight-12));
+ await page.screenshot({path:path.join(evidence,'remote-small.png')});
+ await page.getByRole('button',{name:'取消',exact:true}).click();await expect.poll(()=>page.isClosed()).toBe(true);
  const saved=JSON.parse(await fs.readFile(path.join(profile,'desktop.json'),'utf8'));assert.equal(saved.usageConfirmed,true);assert.equal(saved.root,selectedRoot);
 }finally{await close(app);}
 app=await launch(profile);

@@ -12,7 +12,7 @@ const { _electron: electron, expect } = createRequire(path.join(repo, 'study-log
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'settings-workspace-'));
 const evidence = path.join(profile, 'evidence'); await fs.mkdir(evidence);
 const env = { ...process.env, STUDY_LOG_DESKTOP_PROFILE: profile }; delete env.ELECTRON_RUN_AS_NODE;
-const app = await electron.launch({ executablePath: createRequire(import.meta.url)('electron'), args: [path.join(repo, 'ops/electron')], env, timeout: 60000 });
+const app = await electron.launch({ executablePath: process.argv[2] || createRequire(import.meta.url)('electron'), args: process.argv[2] ? [] : [path.join(repo, 'ops/electron')], env, timeout: 60000 });
 try {
   const page = await workspacePage(app), root = JSON.parse(await fs.readFile(path.join(profile, 'desktop.json'), 'utf8')).root;
   await page.getByRole('button', { name: '今天', exact: true }).click();
@@ -46,6 +46,8 @@ try {
   await dialog.getByRole('button', { name: '核对最新设置' }).click(); await expect(dialog.getByRole('status')).toContainText('重新填写密钥');
   await expect(dialog.getByLabel('API Key')).toHaveValue('');
   await dialog.getByRole('button', { name: '已核对，继续编辑' }).click();
+  await expect(dialog.getByRole('button', { name: '保存设置', exact: true })).toBeDisabled();
+  await dialog.getByLabel('模型', { exact: true }).fill('pending-model');
   await dialog.getByRole('button', { name: '保存设置', exact: true }).click(); await expect(dialog.getByRole('status')).toContainText('请输入完整接口地址');
   await dialog.getByRole('button', { name: '关闭设置' }).click(); await page.getByRole('button', { name: '放弃并关闭' }).click();
   await expect(editor).toContainText('未保存的合成材料');

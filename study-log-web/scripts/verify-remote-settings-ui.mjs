@@ -13,7 +13,7 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
   const root = path.join(evidence, engineName), data = path.join(root, 'data'), config = path.join(root, 'config'); await fs.mkdir(data, { recursive: true }); await fs.mkdir(config);
   const id = crypto.randomUUID(), target = 'https://example.invalid/chat/completions', password = 'SyntheticOnlyPass42';
   await fs.writeFile(path.join(data, '.instance.json'), JSON.stringify({ schemaVersion: 1, id })); await fs.writeFile(path.join(data, '2026-10_学习日志.md'), '## 2026-10-06\n\n### 合成记录\n\n用于验证。\n');
-  await initializeAiSettings({ root: config, instanceId: id, env: { CHAT_API_URL: target, CHAT_API_KEY: 'synthetic-original-key', CHAT_MODEL: 'original' } });
+  await initializeAiSettings({ root: config, instanceId: id, env: { CHAT_API_URL: target, CHAT_API_KEY: 'synthetic-original-key', CHAT_MODEL: 'original', RAG_CONTEXT_WINDOW_TOKENS: '150000' } });
   const reservation = http.createServer(); await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve)); const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
   const origin = `http://127.0.0.1:${port}`, baseUrl = `${origin}/study-log`;
   const env = { ...process.env, LOG_ROOT: data, AI_SETTINGS_ROOT: config, APP_PASSWORD: password, SESSION_SECRET: crypto.randomBytes(32).toString('hex'), COOKIE_SECURE: 'false', AI_SETTINGS_REMOTE_WRITE_ENABLED: 'true', AI_SETTINGS_ALLOWED_ENDPOINTS: JSON.stringify([target]), AI_SETTINGS_PUBLIC_ORIGIN: origin, CHAT_API_KEY: '', STUDY_LOG_MCP_TOKEN: '' };
@@ -27,7 +27,18 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       await page.getByLabel('访问密码').fill(password); await page.getByRole('button', { name: '登录', exact: true }).click();
       await page.getByRole('button', { name: '打开设置' }).click(); const dialog = page.getByRole('dialog', { name: '设置', exact: true });
       await dialog.getByRole('button', { name: 'AI 服务' }).click(); await expect(dialog.getByLabel('模型', { exact: true })).toHaveValue('original');
-      await dialog.getByLabel('模型', { exact: true }).fill('unsaved-model');
+      const model = dialog.getByLabel('模型', { exact: true });
+      const save = dialog.getByRole('button', { name: '保存设置', exact: true });
+      await expect(save).toBeDisabled();
+      const capacity = dialog.getByLabel('上下文容量', { exact: true });
+      await expect(capacity).toHaveValue('150000');
+      await model.fill('reverted');
+      await expect(save).toBeEnabled();
+      await expect(capacity).toHaveValue('');
+      await model.fill('original');
+      await expect(capacity).toHaveValue('150000');
+      await expect(save).toBeDisabled();
+      await model.fill('unsaved-model');
       const content = dialog.locator('.settings-dialog-content');
       await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
       await dialog.getByRole('button', { name: '外观', exact: true }).click();

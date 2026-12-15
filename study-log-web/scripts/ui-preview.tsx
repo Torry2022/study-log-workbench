@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Info, Monitor, RefreshCw } from "lucide-react";
 import {
-  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, IconButton, InlineStatus, Meter, PasswordInput,
+  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, IconButton, InlineStatus, Meter, PasswordInput, Popover,
   QuickSettingsSheet, SettingsWindow, StatusMark, ThemeOptions, ThemeMenu, WorkspaceState, useFeedback, useMobileViewport, useTheme,
   type DialogHandle,
 } from "@study-log/ui";
@@ -92,6 +92,9 @@ function Preview() {
     : surface && <Dialog kind={surface} ref={dialog} title={windows[surface]} onClose={close}
         beforeClose={() => { if (dirty) ask(true); return !dirty; }}>
         <div className="ui-dialog-content">
+          {surface === "detail" && <Popover icon={Info} label="更多操作" group="详情操作" panelClass="theme-popover">
+            {done => <button type="button" onClick={done}>查看说明</button>}
+          </Popover>}
           {surface === "form" || surface === "compact" ? <>
             <label htmlFor="entry">密码</label>
             <PasswordInput id="entry" autoComplete="off" onChange={e => change(Boolean(e.target.value))} />

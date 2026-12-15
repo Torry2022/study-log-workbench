@@ -82,7 +82,7 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
     if (!container.contains(document.activeElement)) focusable()[0]?.focus({ preventScroll: true });
   });
   function keydown(event: KeyboardEvent) {
-    if (modalStack.at(-1) !== container) return;
+    if (event.isComposing || modalStack.at(-1) !== container) return;
     if (event.key === "Escape" && onEscape) {
       event.preventDefault();
       event.stopImmediatePropagation();

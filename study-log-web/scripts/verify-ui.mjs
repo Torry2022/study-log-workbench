@@ -98,6 +98,15 @@ try {
           await button(name).click();
           await settled(overlay);
           await expect(button('完成')).toBeInViewport({ ratio: 0.99 });
+          if (name === '详情') {
+            const more = button('更多操作');
+            await more.click();
+            await expect(button('查看说明')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(button('查看说明')).toHaveCount(0);
+            await expect(more).toBeFocused();
+            await expect(overlay).toBeVisible();
+          }
           if (name === '表单') {
             const field = overlay.locator('#entry');
             await field.fill('test');

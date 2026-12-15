@@ -32,18 +32,20 @@ export function Popover({ icon, label, title, group, active = true, className, p
       if (event.target instanceof Node && !anchor.current?.contains(event.target)) setOpen(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && !anchor.current?.closest("[inert]")) {
+        // The innermost menu owns Escape before the parent dialog's focus trap.
         event.preventDefault();
+        event.stopPropagation();
         close();
       }
     }
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside, true);
-    document.addEventListener("keydown", escape);
+    window.addEventListener("keydown", escape, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("focusin", outside, true);
-      document.removeEventListener("keydown", escape);
+      window.removeEventListener("keydown", escape, true);
     };
   }, [open, active]);
   return <div className={["ui-menu", className].filter(Boolean).join(" ")} ref={anchor}>

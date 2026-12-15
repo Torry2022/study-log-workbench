@@ -141,3 +141,18 @@ test('theme initial focus waits for a mounted frame and ignores closed or supers
   panel.focusPanel(); panel.focusPanel(); frames.shift()(); assert.equal(focused.length, 1);
   frames.shift()(); assert.equal(focused.length, 2);
 });
+
+test('the shared wide settings menu dismisses itself before opening either destination', async () => {
+  const top = await readFile(new URL('../entry/src/main/ets/app/components/DesktopWorkspaceTopBar.ets', import.meta.url), 'utf8');
+  assert.ok(top.includes('DesktopSettingsMenu('));
+  const menu = (await readFile(new URL('../workbench_ui/src/main/ets/app/components/QuickSettingsPanel.ets', import.meta.url), 'utf8'))
+    .split('export struct DesktopSettingsMenu')[1].split('@Component')[0];
+  for (const target of ['Settings', 'About']) {
+    const invoke = menu.match(new RegExp("actionId: 'desktop_open_" + target.toLowerCase() + "',\\s*onAction: \\(\\) => \\{([^}]+)"))?.[1];
+    assert.ok(invoke);
+    const calls = [];
+    const state = { open: true, ['onOpen' + target]() { calls.push(this.open); } };
+    runInNewContext('(function() {' + invoke + '})').call(state);
+    assert.deepEqual(calls, [false]);
+  }
+});

@@ -8,7 +8,7 @@ export { LaunchIntro } from './src/main/ets/app/components/LaunchIntro';
 export { LaunchMotion } from './src/main/ets/app/components/LaunchMotion';
 export { LoginBackdrop } from './src/main/ets/app/components/LoginBackdrop';
 export { LoginFrame } from './src/main/ets/app/components/LoginFrame';
-export { QuickSettingsRow, QuickSettingsPanel } from './src/main/ets/app/components/QuickSettingsPanel';
+export { DesktopSettingsMenu, QuickSettingsRow, QuickSettingsPanel } from './src/main/ets/app/components/QuickSettingsPanel';
 export { WorkspaceDrawerFrame } from './src/main/ets/app/components/WorkspaceDrawerFrame';
 export {
   WorkspaceBreakpoint, READING_MAX_WIDTH, COLLECTION_MAX_WIDTH, DESKTOP_TITLE_HEIGHT

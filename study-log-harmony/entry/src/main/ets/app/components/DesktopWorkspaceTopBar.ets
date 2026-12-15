@@ -1,5 +1,5 @@
 import {
-  AppLogo, InteractiveSurface, SearchField, ToolbarAction, ToolbarDensity, WORKSPACE_TIPS,
+  AppLogo, DesktopSettingsMenu, InteractiveSurface, SearchField, ToolbarAction, ToolbarDensity, WORKSPACE_TIPS,
   WorkspaceBreakpoint, animateHover, iconTint, resolveToolbarDensity, toolbarActionWidth, toolbarActionsWidth,
   workspaceKey, workspaceSansFamily
 } from '@study-log/arkui';
@@ -29,7 +29,6 @@ export struct DesktopWorkspaceTopBar {
   @Prop moduleFrameHeight: number = 0;
   private searchResultScroller: Scroller = new Scroller();
   onSearchResult: (result: LogSearchResult) => void = () => {};
-  @State private hoveredMoreAction: string = '';
   onOpenSettings: () => void = () => {};
   onOpenAbout: () => void = () => {};
   onSelect: (index: number) => void = () => {};
@@ -122,29 +121,6 @@ export struct DesktopWorkspaceTopBar {
       onFocusChange: (focused: boolean) => { if (focused) this.searchOpen = true; },
       onSearchKey: (event: KeyEvent) => this.handleSearchKey(event) })
     this.desktopSearchResults()
-  }
-
-  @Builder
-  private desktopMoreItem(icon: Resource, label: string, enabled: boolean, action: () => void) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 8 }) {
-        Image(icon).width(16).height(16).colorFilter(iconTint($r('app.color.body')))
-        Text(label).fontSize(13)
-          .fontColor(label === '删除日志' ? $r('app.color.error') : $r('app.color.body'))
-      }.width('100%')
-    }.width('100%').height(40).padding({ left: 10, right: 10 }).borderRadius(8)
-      .attributeModifier(new InteractiveSurface(Color.Transparent, this.hoveredMoreAction === label))
-      .enabled(enabled).opacity(enabled ? 1 : 0.45)
-      .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredMoreAction = hover ? label : ''))
-      .onClick(() => { this.topMoreOpen = false; action(); })
-  }
-
-  @Builder
-  private popupContent() {
-    Column() {
-      this.desktopMoreItem($r('app.media.settings_2'), '设置', true, () => this.onOpenSettings())
-      this.desktopMoreItem($r('app.media.info'), '关于', true, () => this.onOpenAbout())
-    }.width(176).padding(6)
   }
 
   private showDesktopNavigationLabels(): boolean {
@@ -288,11 +264,8 @@ export struct DesktopWorkspaceTopBar {
         .onBlur(() => { if (this.desktopFocusedControl === 'help') this.desktopFocusedControl = ''; })
         .accessibilityText('使用帮助').bindTips('使用帮助', WORKSPACE_TIPS)
         .onClick(() => this.onOpenHelp())
-        ToolbarAction({ label: '更多设置', icon: $r('app.media.more_horizontal'), showLabel: false,
-          active: this.topMoreOpen, onAction: () => this.topMoreOpen = !this.topMoreOpen })
-          .bindPopup(this.topMoreOpen, { builder: this.popupContent(), placement: Placement.BottomRight,
-            enableArrow: false, popupColor: $r('app.color.canvas'), radius: 8,
-            onStateChange: (event) => { if (!event.isVisible) this.topMoreOpen = false; } })
+        DesktopSettingsMenu({ open: $topMoreOpen, onOpenSettings: () => this.onOpenSettings(),
+          onOpenAbout: () => this.onOpenAbout() })
         Button({ type: ButtonType.Normal }) {
           Row({ space: 6 }) {
             Image($r('app.media.log_out')).width(17).height(17).colorFilter(iconTint($r('app.color.body')))

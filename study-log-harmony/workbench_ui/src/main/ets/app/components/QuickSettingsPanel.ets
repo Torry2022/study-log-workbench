@@ -2,6 +2,7 @@ import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { iconTint } from '../../common/ui/IconTint';
 import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
 import { SegmentIndicator } from '../../common/ui/SegmentIndicator';
+import { ToolbarAction } from '../../common/ui/ToolbarAction';
 import { workspaceSansFamily } from '../../common/ui/Typography';
 import { ActionPanelHeader } from '../../common/ui/WorkspaceChrome';
 
@@ -31,6 +32,32 @@ export struct QuickSettingsRow {
       .attributeModifier(new InteractiveSurface(Color.Transparent, this.hovered))
       .onHover((value: boolean) => animateHover(this.getUIContext(), () => this.hovered = value))
       .onClick(() => this.onAction())
+  }
+}
+
+@Component
+export struct DesktopSettingsMenu {
+  @Link open: boolean;
+  onOpenSettings: () => void = () => {};
+  onOpenAbout: () => void = () => {};
+
+  @Builder
+  private actions() {
+    Column() {
+      QuickSettingsRow({ icon: $r('app.media.sliders_horizontal'), label: '设置', actionId: 'desktop_open_settings',
+        onAction: () => { this.open = false; this.onOpenSettings(); } })
+      QuickSettingsRow({ icon: $r('app.media.info'), label: '版本与许可', actionId: 'desktop_open_about',
+        onAction: () => { this.open = false; this.onOpenAbout(); } })
+    }.width(176).padding(6)
+  }
+
+  build() {
+    ToolbarAction({ label: '更多设置', icon: $r('app.media.more_horizontal'), showLabel: false,
+      focusKey: 'desktop_settings_menu', active: this.open, onAction: () => this.open = !this.open })
+      .id('desktop_settings_menu')
+      .bindPopup(this.open, { builder: this.actions(), placement: Placement.BottomRight, enableArrow: false,
+        popupColor: $r('app.color.canvas'), radius: 8,
+        onStateChange: (event) => { if (!event.isVisible) this.open = false; } })
   }
 }
 

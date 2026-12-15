@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { lockBodyScroll, useDialogExit } from "@study-log/ui";
 import { AiSettingsPreview } from "./AiSettingsPreview";
 
 export type RemoteAiSummary = { instanceId: string; revision: number; operationId: string | null; provider: "deepseek" | "custom"; endpointDisplay: string; hasEndpoint: boolean; model: string; hasKey: boolean; lightModel: string; contextWindowTokens: string; thinking: string; toolCallingVerified: boolean; statusVerificationEnabled: boolean };

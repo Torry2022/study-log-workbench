@@ -291,6 +291,14 @@ For the knowledge-work client, this section supersedes the marketing-surface res
 - Touch-only input must not leave a hover state behind; pointer hover applies wherever a mouse or trackpad is connected, including tablets.
 - System-owned editor context menus retain native row layout, shortcut labels and pointer feedback, including secure paste; do not mix custom row highlights or overlays into them.
 
+## 公共界面实现
+
+Web 的公共入口在 `study-log-web/packages/ui`。组件与交互从 `@study-log/ui` 导入，全局样式在应用根布局引入一次 `@study-log/ui/styles/ui.css`。桌面启动页也读取这里的主题和控件样式。公共包只处理界面状态，业务数据、权限与请求留在应用层。
+
+在 `study-log-web` 执行 `npm run ui:preview` 可在本机查看开发用组件页。安装 Playwright 的 Chromium 和 WebKit 后运行 `npm run test:ui`，检查不同窗口下的键盘焦点、弹窗边界和反馈。组件页不随应用发布。
+
+需要在其他构建中使用时，运行 `npm run pack:ui -- <输出目录>`。压缩包包含 TSX 源码、样式、图标、字体和许可，使用方需编译 TSX 并提供对应的静态资源。固定包版本和完整性，升级时同步更新锁文件。使用相同版本号的已交付包不得覆盖。
+
 ## 工作台弹窗
 
 - 宽窄屏按应用窗口的可用宽度切换。窄屏使用底部快捷面板。主题在顶部合为一组，常用入口使用带图标的整行列表，点击区域高度至少为 44 vp 或 44 CSS px。「使用帮助」与「关于」单独成组，依次排列。退出登录独立置于底部。窗口较矮时，标题与关闭按钮保持可见，列表可滚动。弹窗居中，外缘留出系统安全区。宽屏设置在居中弹窗内使用左侧导航，默认选中首项，从具体功能进入时选中对应项。

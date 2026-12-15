@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import { taxonomyMapping } from "@/lib/stats-tags";
 import { todayInShanghai } from "@/lib/study-date";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type ConfirmationOptions } from "@study-log/ui";
 import type { MonthSummary } from "@/lib/types";
 import type { MonthlyStats, Taxonomy, TaxonomyCatalogItem } from "@/lib/stats-types";
 import { useTaxonomySuggestions } from "./use-taxonomy-suggestions";

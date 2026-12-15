@@ -10,7 +10,7 @@ import { ArrowDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, 
 import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RagSources, type RagSourceRequest } from "@/components/RagSources";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
-import { WorkspaceState } from "@/components/WorkspaceState";
+import { WorkspaceState } from "@study-log/ui";
 import type { RagAnswerMode, RagChatMessage, RagCitation } from "@/lib/rag-types";
 import { stripRagCitationLabels } from "@/lib/rag-answer";
 import type { RagAnswerMessage } from "@/lib/rag-answer-versions";

@@ -3,7 +3,7 @@
 import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type ConfirmationOptions } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import type { GeneratedLog } from "@/lib/ai-generation";
 import type { ExtractedDocument } from "@/lib/upload-extract";

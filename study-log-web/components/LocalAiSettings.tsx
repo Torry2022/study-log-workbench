@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DesktopAiConfiguration, DesktopAiUpdate } from "@/lib/desktop-client";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@study-log/ui";
 import { AiSettingsPreview } from "./AiSettingsPreview";
 
 export function LocalAiSettings({ initial, onDirty, onSaved = () => {} }: { initial: DesktopAiConfiguration; onDirty: (value: boolean) => void; onSaved?: () => void | Promise<void> }) {

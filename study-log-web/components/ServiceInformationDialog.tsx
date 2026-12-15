@@ -4,7 +4,7 @@ import { diagnosticFetch } from "@/lib/diagnostics";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Server, Sparkles, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { lockBodyScroll, useDialogExit } from "@study-log/ui";
 import { withBasePath } from "@/lib/base-path";
 import "@/app/help.css";
 import "@/app/getting-started.css";

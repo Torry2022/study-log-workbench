@@ -3,7 +3,7 @@
 import { ChevronRight, FileText } from "lucide-react";
 import { useState } from "react";
 import type { LocalDraft } from "@/lib/local-drafts";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@study-log/ui";
 import "@/app/draft-recovery.css";
 
 function timestamp(draft: LocalDraft) {

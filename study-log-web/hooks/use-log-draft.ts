@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { FEEDBACK_DURATION_MS } from "@study-log/ui";
 import { writeLogDay } from "@/lib/log-writes";
 import { ApiRequestError, requestJson, requestLogJson } from "@/lib/client-http";
 import { assertEditableDayBody, toEditableDayBody } from "@/lib/day-content";
@@ -37,7 +38,7 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
   useEffect(() => { setError(""); setConflict(false); setSaved(false); }, [draft?.date]);
   useEffect(() => {
     if (!saved) return;
-    const timer = window.setTimeout(() => setSaved(false), 3600);
+    const timer = window.setTimeout(() => setSaved(false), FEEDBACK_DURATION_MS);
     return () => window.clearTimeout(timer);
   }, [saved]);
   useEffect(() => {

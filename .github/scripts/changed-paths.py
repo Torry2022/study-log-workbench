@@ -12,7 +12,7 @@ shared = {"ops/instance.mjs", "ops/archive.mjs", "ops/archive-cli.mjs", "ops/ser
 web = full or any(p.startswith(("study-log-web/", "study-log-mcp/", "prompts/")) or p in shared for p in paths)
 mcp = full or any(p.startswith("study-log-mcp/") for p in paths)
 harmony = full or any(p.startswith(("study-log-harmony/", "study-log-web/lib/", "study-log-web/app/api/")) for p in paths)
-ops = full or any(p.startswith(("ops/", "prompts/", "study-log-web/lib/")) for p in paths)
+ops = full or any(p.startswith(("ops/", "prompts/", "study-log-web/lib/", "study-log-web/packages/ui/")) for p in paths)
 with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
     for name, enabled in {"web": web, "mcp": mcp, "harmony": harmony, "ops": ops}.items():
         output.write(f"{name}={str(enabled).lower()}\n")

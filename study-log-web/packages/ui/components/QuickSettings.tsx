@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { ChevronRight, CircleHelp, Info, LogOut, Monitor, Moon, Sun, X, type LucideIcon } from "lucide-react";
-import "@/app/quick-settings.css";
 
 const themes = [
   { value: "system", label: "跟随系统", Icon: Monitor },

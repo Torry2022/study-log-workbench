@@ -42,7 +42,7 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
   let branch: HTMLElement = container;
   while (branch.parentElement && branch !== document.body) {
     for (const sibling of branch.parentElement.children) {
-      if (sibling !== branch && sibling instanceof HTMLElement && !sibling.classList.contains("mobile-overlay-backdrop")) {
+      if (sibling !== branch && sibling instanceof HTMLElement && !sibling.classList.contains("mobile-overlay-backdrop") && !sibling.classList.contains("overlay-scrollbars")) {
         const lock = inertLocks.get(sibling) || { count: 0, previous: sibling.inert };
         lock.count++; inertLocks.set(sibling, lock); isolated.push(sibling);
         sibling.inert = true;
@@ -51,9 +51,12 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
     branch = branch.parentElement;
   }
   modalStack.push(container);
-  const focusable = () => Array.from(container.querySelectorAll<HTMLElement>(
+  const focusable = () => [...Array.from(container.querySelectorAll<HTMLElement>(
     'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
-  )).filter(element => element.getClientRects().length && !element.closest('[inert]'));
+  )), ...Array.from(document.querySelectorAll<HTMLElement>('.overlay-scrollbar')).filter(bar => {
+    const owner = (bar as HTMLElement & { scrollTarget?: Element }).scrollTarget;
+    return owner && container.contains(owner);
+  })].filter(element => element.getClientRects().length && !element.closest('[inert]'));
   const frame = requestAnimationFrame(() => {
     if (!container.contains(document.activeElement)) focusable()[0]?.focus({ preventScroll: true });
   });

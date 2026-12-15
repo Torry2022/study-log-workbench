@@ -1,14 +1,12 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, lockBodyScroll, useDialogExit, ConfirmDialog, type ConfirmationOptions } from "@study-log/ui";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Plus, Settings2, Trash2, X } from "lucide-react";
 import type { GenerationPreset } from "@/lib/generation-presets-types";
 import type { GenerationPresetsController } from "@/hooks/use-generation-presets";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
-import { ConfirmDialog, type ConfirmationOptions } from "./ConfirmDialog";
 import "@/app/generation-presets.css";
 
 export function GenerationPresetControls({ presets, disabled }: { presets: GenerationPresetsController; disabled: boolean }) {

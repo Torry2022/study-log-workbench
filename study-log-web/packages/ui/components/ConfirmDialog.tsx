@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { lockBodyScroll, useDialogExit } from "../hooks/use-dialog-exit";
 
 export type ConfirmationOptions = {
   title: string;
@@ -34,10 +34,7 @@ export function ConfirmDialog({
   busy = false,
   children
 }: ConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
-  const onCancelRef = useRef(onCancel);
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const { backdropRef, requestExit } = useDialogExit<HTMLDivElement>(cancelDialog);
@@ -52,52 +49,21 @@ export function ConfirmDialog({
     else requestExit(onConfirm);
   }
 
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const unlockScroll = lockBodyScroll();
-    window.requestAnimationFrame(() => cancelRef.current?.focus());
-
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!busyRef.current) requestExit(() => onCancelRef.current());
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!focusable?.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
+    const unlock = lockBodyScroll();
+    const frame = window.requestAnimationFrame(() => cancelRef.current?.focus({ preventScroll: true }));
     return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      unlockScroll();
-      window.requestAnimationFrame(() => returnFocusRef.current?.focus());
+      window.cancelAnimationFrame(frame);
+      unlock();
     };
-  }, [open, requestExit]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div ref={backdropRef} className="confirmation-backdrop" role="presentation" onMouseDown={cancelDialog}>
       <div
-        ref={dialogRef}
         className={`confirmation-dialog${onDiscard ? " confirmation-with-discard" : ""}`}
         role="alertdialog"
         aria-modal="true"

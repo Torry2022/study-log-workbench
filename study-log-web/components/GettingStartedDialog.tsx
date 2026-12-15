@@ -5,7 +5,7 @@ import { formatPlatformCredit, creditIssue } from "@/lib/platform-credit";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, FileText, MessageSquareText, Search, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { lockBodyScroll, useDialogExit } from "@study-log/ui";
 import { usePlatformModel } from "@/hooks/use-platform-model";
 import { WelcomeJournalPreview } from "./WelcomeJournalPreview";
 import "@/app/help.css";

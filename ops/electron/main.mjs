@@ -13,7 +13,8 @@ performance.mark('desktop:main-entry');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(here, '../..');
 const uiAssets = app.isPackaged ? path.join(process.resourcesPath, 'ui') : path.join(repository, 'study-log-web/public/ui');
-const sharedUiCss = (await Promise.all(['theme.css', 'controls.css'].map(name => fs.readFile(path.join(uiAssets, name), 'utf8')))).join('\n');
+const uiStyles = app.isPackaged ? uiAssets : path.join(repository, 'study-log-web/packages/ui/styles');
+const sharedUiCss = (await Promise.all(['theme.css', 'controls.css'].map(name => fs.readFile(path.join(uiStyles, name), 'utf8')))).join('\n');
 async function loadDesktopPage(window, file, options) {
   await window.loadFile(path.join(here, file), options);
   await window.webContents.insertCSS(sharedUiCss);

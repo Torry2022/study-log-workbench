@@ -1,11 +1,10 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, lockBodyScroll, useDialogExit } from "@study-log/ui";
 
 import { Check, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
 import type { HighlightingController } from "@/hooks/use-highlighting";
 import "@/app/highlighting.css";
 

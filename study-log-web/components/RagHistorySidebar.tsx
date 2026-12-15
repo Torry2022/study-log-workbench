@@ -4,11 +4,9 @@ import "@/app/rag-history.css";
 
 import { ChevronLeft, ChevronRight, CircleAlert, CircleDot, LoaderCircle, MessageSquareText, MoreHorizontal, Plus, Search, SquarePen, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { containModalFocus, lockBodyScroll } from "@/hooks/use-dialog-exit";
-import { WorkspaceState } from "@/components/WorkspaceState";
+import { containModalFocus, lockBodyScroll, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 import type { RagSessionSummary } from "@/lib/rag-types";
 import { ragSessionGroup as sessionGroup, ragUpdatedLabel as updatedLabel } from "@/lib/rag-history-view";
-import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 
 interface RagHistorySidebarProps {
   active: boolean;

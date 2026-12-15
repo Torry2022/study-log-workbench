@@ -11,6 +11,18 @@ export type FeedbackMessage = {
   action?: { label: string; onClick: () => void };
 };
 
+export const FEEDBACK_DURATION_MS = 3600;
+
+export function useFeedback() {
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  useEffect(() => {
+    if (!feedback || feedback.tone === "warning" || feedback.tone === "error" || feedback.action) return;
+    const timer = window.setTimeout(() => setFeedback(null), FEEDBACK_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  return [feedback, setFeedback] as const;
+}
+
 type AppFeedbackProps = {
   feedback: FeedbackMessage | null;
   onDismiss: () => void;

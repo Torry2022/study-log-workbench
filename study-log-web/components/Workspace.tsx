@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, ConfirmDialog, AppFeedback, useFeedback } from "@study-log/ui";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleAlert } from "lucide-react";
@@ -13,7 +13,6 @@ import { useLogWorkspace } from "@/hooks/use-log-workspace";
 import { useTheme } from "@/hooks/use-theme";
 import { useLogDraft } from "@/hooks/use-log-draft";
 import { useConfirmation } from "@/hooks/use-confirmation";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { DraftRecoveryDialog } from "./DraftRecoveryDialog";
 import { useDraftRecovery, useLogDraftOnEntry } from "@/hooks/use-draft-recovery";
 import { workspaceStorageKey } from "@/lib/client-workspace";
@@ -41,7 +40,6 @@ import { HighlightPanel } from "./HighlightPanel";
 import { HighlightReviewDialog } from "./HighlightReviewDialog";
 import { useNoteCandidates } from "@/hooks/use-note-candidates";
 import { NoteCandidateExtractor } from "./NoteCandidateExtractor";
-import { AppFeedback, type FeedbackMessage } from "./AppFeedback";
 import { useRag } from "@/hooks/use-rag";
 import { RagWorkspace } from "./RagWorkspace";
 import { RagHistorySidebar } from "./RagHistorySidebar";
@@ -89,7 +87,7 @@ export function Workspace() {
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
   const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const [feedback, setFeedback] = useFeedback();
   const notes = useNotes({ active, onFeedback: setFeedback, scope: draftScope, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
   const extraction = useNoteCandidates({ active, visible: logs.selection.view === "notes", tags: notes.tags, onConfirm: confirm, onSaved: async () => { notes.clearFilters(); notes.clearSearch(); await notes.reload(); } });
   const notesWithExtraction = { ...notes, openNew: async () => { if (!(await extraction.beforeLeave())) return false; return notes.openNew(); } };
@@ -155,11 +153,6 @@ export function Workspace() {
     setGuideOpen(false);
     if (onboardingPending) void finishOnboarding().catch(() => setFeedback({ message: "引导进度暂未保存，可稍后从使用帮助重新打开", tone: "error" }));
   }
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = setTimeout(() => setFeedback(null), 3600);
-    return () => clearTimeout(timer);
-  }, [feedback]);
   const statsHeadingLocated = useCallback((date: string, heading: string, found: boolean) => {
     const target = pendingStatsLocation.current;
     if (!target || target.date !== date || target.heading !== heading) return;

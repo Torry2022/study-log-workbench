@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type ConfirmationOptions } from "@study-log/ui";
 
 type PendingConfirmation = ConfirmationOptions & { open: true };
 

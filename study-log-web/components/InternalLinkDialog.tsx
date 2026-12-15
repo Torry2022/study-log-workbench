@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, FileText, Link2, Search, TextCursorInput, X } from "lucide-react";
-import { useDialogExit } from "@/hooks/use-dialog-exit";
+import { useDialogExit } from "@study-log/ui";
 import "@/app/internal-links.css";
 import { buildInternalLinkMarkup } from "@/lib/internal-links";
 import { requestJson } from "@/lib/client-http";

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
+import { lockBodyScroll, useDialogExit } from "@study-log/ui";
 import "@/app/help.css";
 
 const groups = [

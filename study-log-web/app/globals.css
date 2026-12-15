@@ -1,43 +1,3 @@
-@font-face {
-  font-family: "Paper Mono";
-  src: url("/study-log/fonts/PaperMono.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-
-* {
-  box-sizing: border-box;
-}
-
-/* Keep the available width unchanged when page scrolling or modal scroll locks change. */
-html {
-  scrollbar-gutter: stable;
-}
-
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  letter-spacing: 0;
-}
-
-html.theme-transitioning,
-html.theme-transitioning body,
-html.theme-transitioning body * {
-  transition-property: background-color, border-color, color, box-shadow, fill, stroke;
-  transition-duration: 220ms;
-  transition-timing-function: ease;
-}
-
-html.theme-transitioning .theme-logo img {
-  transition-property: opacity;
-}
-
 @keyframes reading-mode-view-out {
   from {
     opacity: 1;
@@ -72,129 +32,6 @@ html.reading-mode-transition::view-transition-group(root) { animation-duration: 
 html.reading-mode-transition .reader-content { view-transition-name: none; animation: none; }
 html.reading-mode-transition .workspace { transition: none; }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-:where(button, a, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.workspace-state {
-  min-width: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  color: var(--muted);
-  text-align: center;
-  animation: workspace-state-enter 120ms ease-out both;
-}
-
-.workspace-state-fullscreen {
-  min-height: 100dvh;
-  background: var(--canvas);
-}
-
-.workspace-state-panel {
-  min-height: 260px;
-}
-
-.workspace-state.workspace-state-module {
-  min-height: clamp(340px, 48vh, 540px);
-}
-
-.workspace-state-compact {
-  min-height: 72px;
-  padding: 12px;
-}
-
-.workspace-state-body {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  max-width: 360px;
-}
-
-.workspace-state-compact .workspace-state-body {
-  gap: 6px;
-  max-width: 100%;
-}
-
-.workspace-state-heading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.workspace-state-heading .workspace-state-icon { flex-shrink: 0; }
-
-.workspace-state-icon {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  color: var(--muted-soft);
-}
-
-.workspace-state-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.workspace-state-loading .workspace-state-icon {
-  color: var(--primary);
-}
-
-.workspace-state-loading .workspace-state-icon svg {
-  animation: workspace-state-spin 900ms linear infinite;
-}
-
-.workspace-state-error .workspace-state-icon {
-  color: var(--error);
-}
-
-.workspace-state-title {
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-  letter-spacing: 0;
-}
-
-.workspace-state-description {
-  color: var(--muted-soft);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.workspace-state-compact .workspace-state-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.workspace-state-compact .workspace-state-description,
-.workspace-state-compact .workspace-state-actions {
-  grid-column: 1 / -1;
-}
-
-.workspace-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .workspace-onboarding .workspace-state-body {
   width: min(100%, 600px);
   max-width: 100%;
@@ -226,65 +63,8 @@ html.reading-mode-transition .workspace { transition: none; }
   .onboarding-questions .rag-example-question { justify-content: flex-start; }
 }
 
-@keyframes workspace-state-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes workspace-state-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-state,
-  .workspace-state-loading .workspace-state-icon svg {
-    animation: none;
-  }
-}
-
-
-/* Shared safe-area values also apply before authentication. */
-:root {
-  --sidebar-item-size: 16px;
-  --sidebar-detail-size: 14px;
-  --sidebar-meta-size: 12px;
-  --safe-area-top: env(safe-area-inset-top, 0px);
-  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-area-left: env(safe-area-inset-left, 0px);
-  --safe-area-right: env(safe-area-inset-right, 0px);
-}
-
 /* CodeMirror supplies its own scrolling element. */
 .cm-scroller { scrollbar-gutter: stable; }
-
-/* Shared workspace motion. */
-.motion-segmented {
-  --segment-count: 2;
-  --segment-index: 0;
-  --segment-inset: 4px;
-  position: relative;
-  isolation: isolate;
-}
-.motion-segmented[data-selected-index="1"] { --segment-index: 1; }
-.motion-segmented[data-selected-index="2"] { --segment-index: 2; }
-.motion-segmented::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  top: var(--segment-inset);
-  bottom: var(--segment-inset);
-  left: var(--segment-inset);
-  width: calc((100% - var(--segment-inset) * 2) / var(--segment-count));
-  border-radius: var(--radius-sm);
-  background: var(--canvas);
-  box-shadow: var(--shadow-soft);
-  transform: translateX(calc(var(--segment-index) * 100%));
-  transition: transform 170ms ease-out;
-  pointer-events: none;
-}
-.motion-segmented > button { position: relative; z-index: 1; }
-.motion-segmented > button.active { background: transparent !important; box-shadow: none !important; }
-.motion-segmented > button.active::before { content: none !important; }
 
 @keyframes workspace-content-reveal {
   from { opacity: 0.78; transform: translateX(8px); }
@@ -330,17 +110,10 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 }
 @keyframes stable-loading-line { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
-@keyframes dialog-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dialog-surface-in {
-  from { opacity: 0.84; transform: translateY(8px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes dialog-fade-out { to { opacity: 0; } }
 .help-dialog-backdrop:not(.dialog-exiting),
 .internal-link-dialog-backdrop:not(.dialog-exiting),
 .favorite-group-dialog-backdrop:not(.dialog-exiting),
 .backup-dialog-backdrop:not(.dialog-exiting),
-.confirmation-backdrop:not(.dialog-exiting),
 .highlight-review-overlay:not(.dialog-exiting),
 .generation-presets-backdrop:not(.dialog-exiting),
 .image-lightbox:not(.dialog-exiting) { animation: dialog-backdrop-in 180ms ease-out both; }
@@ -348,17 +121,11 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 .internal-link-dialog-backdrop:not(.dialog-exiting) > .internal-link-dialog,
 .favorite-group-dialog-backdrop:not(.dialog-exiting) > .favorite-group-dialog,
 .backup-dialog-backdrop:not(.dialog-exiting) > .backup-dialog,
-.confirmation-backdrop:not(.dialog-exiting) > .confirmation-dialog,
 .highlight-review-overlay:not(.dialog-exiting) > .diff-dialog,
 .generation-presets-backdrop:not(.dialog-exiting) > .generation-presets-dialog,
 .image-lightbox:not(.dialog-exiting) > .image-lightbox-stage { animation: dialog-surface-in 180ms ease-out both; }
-.dialog-exiting {
-  pointer-events: none !important;
-  animation: dialog-fade-out 160ms ease-out forwards;
-}
 .image-lightbox.dialog-exiting { animation-duration: 140ms; }
 
-.button,
 .mini-button,
 .nav-item,
 .day-item,
@@ -366,7 +133,6 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 .rag-session-item,
 .rag-session-menu-button,
 .favorite-item-center,
-.theme-popover button,
 .note-entry-actions button,
 .taxonomy-domain-chip button,
 .domain-chip button {
@@ -374,8 +140,6 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .motion-segmented::before { transition: none; }
-  .dialog-exiting,
   .workspace-content-revealing,
   .workspace-mode-snapshot-exiting,
   .workspace-transition-snapshot-exiting,
@@ -388,7 +152,6 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
   .internal-link-dialog-backdrop,
   .favorite-group-dialog-backdrop,
   .backup-dialog-backdrop,
-  .confirmation-backdrop,
   .highlight-review-overlay,
   .generation-presets-backdrop,
   .image-lightbox,
@@ -396,7 +159,6 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
   .internal-link-dialog,
   .favorite-group-dialog,
   .backup-dialog,
-  .confirmation-dialog,
   .diff-dialog,
   .generation-presets-dialog,
   .image-lightbox-stage { animation-duration: 1ms !important; }

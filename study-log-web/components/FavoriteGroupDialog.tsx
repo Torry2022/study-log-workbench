@@ -1,11 +1,10 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, lockBodyScroll, useDialogExit } from "@study-log/ui";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Star, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
 import type { FavoritesController } from "@/hooks/use-favorites";
 import "@/app/favorites.css";
 

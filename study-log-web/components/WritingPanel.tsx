@@ -1,11 +1,10 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, WorkspaceState } from "@study-log/ui";
 import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { Check, Upload, Wand2, X } from "lucide-react";
 import { FeatureAvailability } from "./FeatureAvailability";
-import { WorkspaceState } from "./WorkspaceState";
 import { GenerationPresetControls } from "./GenerationPresetControls";
 import { useEffect, useRef } from "react";
 import type { WritingController } from "@/hooks/use-writing";

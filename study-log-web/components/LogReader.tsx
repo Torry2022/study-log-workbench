@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -9,7 +9,6 @@ import { MarkdownPreview, type InternalLinkTarget } from "./MarkdownPreview";
 import { buildMarkdownOutline } from "@/lib/markdown-outline";
 import { toEditableDayBody } from "@/lib/day-content";
 import { fitLogToolbar } from "@/lib/log-toolbar-layout";
-import { containModalFocus, lockBodyScroll } from "@/hooks/use-dialog-exit";
 import type { DayEntry, DaySummary, MonthSummary } from "@/lib/types";
 import { LOG_RELOAD_KEY, type LogReloadContext } from "@/lib/log-reload-restore";
 import { LogEditor } from "./LogEditor";
@@ -29,13 +28,9 @@ import type { MarkdownHeading } from "@/lib/markdown-outline";
 import { FavoriteGroupDialog } from "./FavoriteGroupDialog";
 import { FavoriteRemovePopover, FavoriteSuccessNotice } from "./FavoriteFeedback";
 import { ExportMenu } from "./ExportMenu";
-import { WorkspaceState } from "./WorkspaceState";
-import { AppFeedback } from "./AppFeedback";
-import "@/app/feedback.css";
 import type { ExportScope } from "@/hooks/use-export";
 import "@/app/reader.css";
 import { isEditingTarget, workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
-import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 import { supportsStableViewTransitions } from "@/hooks/use-workspace-transition";
 
 type ReadingTransition = { finished: Promise<void>; ready?: Promise<void>; skipTransition?: () => void };

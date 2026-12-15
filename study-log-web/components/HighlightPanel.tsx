@@ -1,10 +1,9 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, WorkspaceState } from "@study-log/ui";
 import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { Edit3, X } from "lucide-react";
-import { WorkspaceState } from "./WorkspaceState";
 import { FeatureAvailability } from "./FeatureAvailability";
 import type { HighlightingController } from "@/hooks/use-highlighting";
 import "@/app/highlighting.css";

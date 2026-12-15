@@ -3,7 +3,7 @@ import { PlatformModelPicker } from "../PlatformModelPicker";
 
 import { ArrowLeft, LockKeyhole, Save, Search, Sparkles, Trash2 } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
-import { WorkspaceState } from "../WorkspaceState";
+import { WorkspaceState } from "@study-log/ui";
 import { FeatureAvailability } from "../FeatureAvailability";
 import { taxonomyMapping } from "@/lib/stats-tags";
 import type { Taxonomy, TaxonomyCatalogItem } from "@/lib/stats-types";

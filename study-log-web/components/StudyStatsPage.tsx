@@ -1,15 +1,13 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { BarChart3, CalendarDays, FileText, Tags } from "lucide-react";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { StatsOverview } from "./stats/StatsOverview";
 import { TaxonomyManager } from "./stats/TaxonomyManager";
-import { WorkspaceState } from "./WorkspaceState";
 import type { StatsController } from "@/hooks/use-stats";
 import type { StatsTarget } from "@/lib/stats-types";
-import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 import "@/app/stats.css";
 
 interface Props {

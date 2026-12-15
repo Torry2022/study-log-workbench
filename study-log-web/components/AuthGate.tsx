@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
 import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
-import { WorkspaceState } from "./WorkspaceState";
+import { WorkspaceState } from "@study-log/ui";
 import { LoginScreen } from "./LoginScreen";
 
 const SessionContext = createContext({ active: false, hosted: false, username: "", onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });

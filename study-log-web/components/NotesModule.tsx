@@ -1,13 +1,12 @@
 "use client";
 
 import { NewNoteDraftRow } from "./DraftRecoveryDialog";
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { Bold, Check, ChevronLeft, FileImage, FileText, Italic, Lightbulb, Link2, MoreHorizontal, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MarkdownPreview, type InternalLinkTarget } from "./MarkdownPreview";
-import { WorkspaceState } from "./WorkspaceState";
 import { InternalLinkDialog } from "./InternalLinkDialog";
 import { MarkdownEditMenu } from "./MarkdownEditMenu";
 import type { NotesController } from "@/hooks/use-notes";
@@ -15,7 +14,6 @@ import type { StudyNote, StudyNoteFacet } from "@/lib/notes-types";
 import { formatNoteTime, localDateTimeInput, parseTags } from "@/lib/notes-view";
 import { IMAGE_ACCEPT, imageExtension } from "@/lib/asset-upload-rules";
 import "@/app/notes.css";
-import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 
 interface Props { onOpenLog?: () => void; exportAction?: ReactNode; extractAction?: ReactNode; extraction?: ReactNode; notes: NotesController; themeMode: "light" | "dark"; onOpenLogTarget: (target: InternalLinkTarget, noteId: string) => void | Promise<unknown> }
 

@@ -24,6 +24,7 @@ class ChangedPathsTests(unittest.TestCase):
         cases = [
             (["docs/example.md"], []),
             (["study-log-web/app/stats.css"], ["web"]),
+            (["study-log-web/packages/ui/styles/theme.css"], ["web", "ops"]),
             (["study-log-web/lib/rag-answer.ts"], ["web", "harmony", "ops"]),
             (["study-log-mcp/src/http-server.mjs"], ["web", "mcp"]),
             (["study-log-harmony/entry/example.ets"], ["harmony"]),

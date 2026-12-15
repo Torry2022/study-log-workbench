@@ -7,6 +7,9 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test scripts/*.test.mjs",
+    "pack:ui": "node scripts/pack-ui.mjs",
+    "ui:preview": "node scripts/ui-preview.mjs",
+    "test:ui": "node scripts/verify-ui.mjs",
     "dev": "node ../ops/run-web.mjs dev",
     "start": "node ../ops/run-web.mjs start",
     "typecheck": "tsc --noEmit",
@@ -22,6 +25,7 @@
     "@codemirror/view": "6.43.0",
     "@lezer/highlight": "1.2.3",
     "@modelcontextprotocol/client": "2.0.0",
+    "@study-log/ui": "file:packages/ui",
     "@typesafe-ai/sdk": "0.6.0",
     "@uiw/react-codemirror": "4.25.10",
     "adm-zip": "0.6.1",
@@ -49,6 +53,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
+    "esbuild": "0.25.12",
     "typescript": "^5.7.2"
   },
   "overrides": {

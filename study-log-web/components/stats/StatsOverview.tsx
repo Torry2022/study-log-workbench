@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronDown, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { StatsDayDetails, StatsEntryList } from "./StatsDayDetails";
-import { WorkspaceState } from "../WorkspaceState";
+import { WorkspaceState } from "@study-log/ui";
 import type { DomainCount, MonthlyStats, StatsTarget, TagCount } from "@/lib/stats-types";
 
 type Drilldown =

@@ -1,16 +1,14 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ArrowUpDown, ChevronDown, FileText, Grid2X2, LayoutList, Search, Star, X } from "lucide-react";
-import { WorkspaceState } from "./WorkspaceState";
 import { FavoriteGroupDialog } from "./FavoriteGroupDialog";
 import { FavoriteRemovePopover } from "./FavoriteFeedback";
 import type { FavoritesController } from "@/hooks/use-favorites";
 import type { FavoriteHeading } from "@/lib/favorites-types";
 import "@/app/favorites.css";
-import { useDelayedBusy } from "@/hooks/use-delayed-busy";
 
 export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }: {
   onOpenLog?: () => void;

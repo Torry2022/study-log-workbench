@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@study-log/ui"],
   basePath: "/study-log",
   distDir: process.env.NODE_ENV === "development" ? ".next-dev-cache" : ".next-build-cache",
   output: "standalone",

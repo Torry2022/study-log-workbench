@@ -2,6 +2,7 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /build/study-log-web
 COPY study-log-web/package.json study-log-web/package-lock.json ./
+COPY study-log-web/packages/ui/ ./packages/ui/
 RUN npm ci --include=dev --registry=https://registry.npmjs.org
 
 FROM dependencies AS builder

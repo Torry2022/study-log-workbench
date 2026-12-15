@@ -4,7 +4,7 @@ import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type ConfirmationOptions } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import { clientUuid, requestRagStream } from "@/lib/rag-client";
 import type { RagAnswerMode, RagChatMessage, RagSession, RagSessionSummary } from "@/lib/rag-types";

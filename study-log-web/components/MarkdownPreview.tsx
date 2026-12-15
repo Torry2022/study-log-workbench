@@ -23,7 +23,7 @@ import remarkMath from "remark-math";
 import { MermaidBlock } from "@/components/MermaidBlock";
 import { withBasePath } from "@/lib/base-path";
 import { buildMarkdownOutline, type MarkdownHeading } from "@/lib/markdown-outline";
-import { useDialogExit } from "@/hooks/use-dialog-exit";
+import { useDialogExit } from "@study-log/ui";
 
 interface MarkdownPreviewProps {
   active?: boolean;

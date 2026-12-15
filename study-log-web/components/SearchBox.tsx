@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
 import type { SearchResult } from "@/lib/log-search";
-import { WorkspaceState } from "./WorkspaceState";
+import { WorkspaceState } from "@study-log/ui";
 import { useSearchHistory } from "@/hooks/use-search-history";
 import "@/app/search.css";
 

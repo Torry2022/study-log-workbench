@@ -2,9 +2,7 @@
 import { createPortal } from "react-dom";
 import { Download, FileClock, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useDialogExit, lockBodyScroll } from "@/hooks/use-dialog-exit";
-import { AppFeedback, type FeedbackMessage } from "./AppFeedback";
-import { InlineStatus } from "./InlineStatus";
+import { useDialogExit, lockBodyScroll, AppFeedback, useFeedback, InlineStatus } from "@study-log/ui";
 import { clearDiagnostics, diagnosticExport, diagnosticStorageLimited, startDiagnostics } from "@/lib/diagnostics";
 
 export function DiagnosticsLifecycle() { useEffect(startDiagnostics, []); return null; }
@@ -13,12 +11,7 @@ export function DiagnosticsContent() {
   const [hours, setHours] = useState(24);
   const [confirmClear, setConfirmClear] = useState(false);
   const [recordCount, setRecordCount] = useState(0), [busy, setBusy] = useState(true), [issue, setIssue] = useState("");
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = setTimeout(() => setFeedback(null), 3200);
-    return () => clearTimeout(timer);
-  }, [feedback]);
+  const [feedback, setFeedback] = useFeedback();
   useEffect(() => {
     let active = true;
     setBusy(true); setIssue("");

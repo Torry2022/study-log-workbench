@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus } from "@study-log/ui";
 import { PlatformModelPicker } from "./PlatformModelPicker";
 
 import { ChevronLeft, FileText, Save, Trash2, Upload, WandSparkles, X } from "lucide-react";

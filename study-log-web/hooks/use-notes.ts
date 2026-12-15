@@ -3,8 +3,7 @@
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FeedbackMessage } from "@/components/AppFeedback";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type FeedbackMessage, type ConfirmationOptions } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import { clientUuid } from "@/lib/client-uuid";
 import { deleteSavedNote, saveNote, type NoteWrite } from "@/lib/note-writes";

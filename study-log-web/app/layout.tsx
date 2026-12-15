@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { logReloadInitializer } from "@/lib/log-reload-restore";
-import "../public/ui/theme.css";
-import "../public/ui/controls.css";
-import "./fonts.css";
+import "@study-log/ui/styles/ui.css";
 import "./globals.css";
 import "./diagnostics.css";
 import { DiagnosticsLifecycle } from "@/components/DiagnosticsPanel";

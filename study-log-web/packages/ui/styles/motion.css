@@ -1,0 +1,49 @@
+/* Shared workspace motion. */
+.motion-segmented {
+  --segment-count: 2;
+  --segment-index: 0;
+  --segment-inset: 4px;
+  position: relative;
+  isolation: isolate;
+}
+.motion-segmented[data-selected-index="1"] { --segment-index: 1; }
+.motion-segmented[data-selected-index="2"] { --segment-index: 2; }
+.motion-segmented::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: var(--segment-inset);
+  bottom: var(--segment-inset);
+  left: var(--segment-inset);
+  width: calc((100% - var(--segment-inset) * 2) / var(--segment-count));
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  box-shadow: var(--shadow-soft);
+  transform: translateX(calc(var(--segment-index) * 100%));
+  transition: transform 170ms ease-out;
+  pointer-events: none;
+}
+.motion-segmented > button { position: relative; z-index: 1; }
+.motion-segmented > button.active { background: transparent !important; box-shadow: none !important; }
+.motion-segmented > button.active::before { content: none !important; }
+
+@keyframes dialog-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-surface-in {
+  from { opacity: 0.84; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dialog-fade-out { to { opacity: 0; } }
+.dialog-exiting {
+  pointer-events: none !important;
+  animation: dialog-fade-out 160ms ease-out forwards;
+}
+
+.button,
+.theme-popover button {
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-segmented::before { transition: none; }
+  .dialog-exiting { animation-duration: 1ms !important; }
+}

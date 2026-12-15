@@ -1,11 +1,10 @@
 "use client";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus, lockBodyScroll, useDialogExit } from "@study-log/ui";
 
 import { ArchiveRestore, DatabaseBackup, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BackupDiffViewer } from "@/components/BackupDiffViewer";
-import { lockBodyScroll, useDialogExit } from "@/hooks/use-dialog-exit";
 import { restoreLogDay, type BackupPreview } from "@/lib/log-writes";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import type { DayEntry } from "@/lib/types";

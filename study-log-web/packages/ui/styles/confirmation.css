@@ -1,0 +1,89 @@
+.confirmation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(17, 16, 15, 0.42);
+}
+
+.confirmation-dialog {
+  width: min(440px, calc(100vw - 48px));
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+  color: var(--body);
+  box-shadow: var(--popover-shadow);
+}
+
+.confirmation-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.confirmation-header h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.confirmation-header > button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.confirmation-dialog > p {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.confirmation-backdrop:not(.dialog-exiting) { animation: dialog-backdrop-in 160ms ease-out both; }
+.confirmation-backdrop:not(.dialog-exiting) > .confirmation-dialog { animation: dialog-surface-in 180ms ease-out both; }
+
+@media (max-width: 1023px) {
+  .confirmation-backdrop {
+    top: var(--mobile-viewport-top, 0px);
+    bottom: var(--mobile-viewport-bottom, 0px);
+    align-items: end;
+    padding: max(12px, var(--safe-area-top)) max(12px, var(--safe-area-right)) calc(var(--mobile-bottom-occupied, var(--safe-area-bottom)) + 12px) max(12px, var(--safe-area-left));
+  }
+
+  .confirmation-dialog {
+    width: min(440px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px;
+  }
+
+  .confirmation-actions .button { flex: 1 1 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirmation-backdrop, .confirmation-dialog { animation-duration: 1ms !important; }
+}

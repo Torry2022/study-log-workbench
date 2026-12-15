@@ -128,7 +128,8 @@ try {
         for (const direction of ['out', 'back']) {
           const nativeBefore = await page.evaluate(() => window.s36NativeCalls);
           const sample = page.evaluate(() => window.s36Sample());
-          if (direction === 'out') await page.getByRole('button', { name, exact: true }).click(); else await page.getByRole('button', { name: '日志', exact: true }).filter({ visible: true }).first().click();
+          if (direction === 'out') await page.getByRole('button', { name, exact: true }).click();
+          else await page.getByRole('button', { name: /^(?:前往)?日志$/ }).filter({ visible: true }).first().click();
           if (width === 1600 && view === 'favorites') {
             for (const stage of ['start', 'middle']) {
               const before = await page.evaluate(() => document.getAnimations().map(animation => ({ name: animation.animationName, currentTime: animation.currentTime, duration: animation.effect?.getTiming().duration })));
@@ -137,6 +138,7 @@ try {
             }
           }
           const frames = await sample;
+          await expect(page.locator('.app-shell')).toHaveClass(new RegExp('\\bview-' + (direction === 'out' ? view : 'log') + '\\b'));
           assert.equal(await page.evaluate(() => window.s36NativeCalls), nativeBefore, 'Module layout changes must never create a replaced-image snapshot');
           assert.ok(frames.some(frame => frame.markers.length));
           for (const frame of frames) {

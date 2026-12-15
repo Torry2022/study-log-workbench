@@ -2,7 +2,7 @@
 
 import { formatPlatformCredit } from "@/lib/platform-credit";
 
-import { InlineStatus } from "@/components/InlineStatus";
+import { InlineStatus } from "@study-log/ui";
 import { useId } from "react";
 import { RotateCw } from "lucide-react";
 import type { PlatformModelController } from "@/hooks/use-platform-model";

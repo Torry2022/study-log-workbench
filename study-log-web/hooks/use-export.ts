@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConfirmationOptions } from "@/components/ConfirmDialog";
+import { type ConfirmationOptions } from "@study-log/ui";
 import { requestDownload, workspaceRequestSignal } from "@/lib/client-http";
 import type { ExportScope } from "@/lib/export-store";
 

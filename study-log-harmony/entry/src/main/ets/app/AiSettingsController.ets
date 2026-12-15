@@ -12,16 +12,19 @@ export class AiSettingsController {
   error: string = '';
   writable: boolean = false;
   private onLoaded: (summary: AiSettingsSummary) => void;
+  private onReadiness: (capabilities: InstanceCapabilities) => void;
   private revision: number = 0;
   private cancellation?: ReadCancellation;
   private transport: ApiClient;
   private capabilities: () => InstanceCapabilities | undefined;
 
   constructor(transport: ApiClient, capabilities: () => InstanceCapabilities | undefined,
-    onLoaded: (summary: AiSettingsSummary) => void = () => {}) {
+    onLoaded: (summary: AiSettingsSummary) => void = () => {},
+    onReadiness: (capabilities: InstanceCapabilities) => void = () => {}) {
     this.transport = transport;
     this.capabilities = capabilities;
     this.onLoaded = onLoaded;
+    this.onReadiness = onReadiness;
   }
 
   dispose(): void { this.revision++; this.cancellation?.cancel(); this.loading = false; }
@@ -46,6 +49,7 @@ export class AiSettingsController {
         throw new Error('工作台身份已变化，请重新连接');
       }
       this.readiness = capabilities;
+      if (refresh) this.onReadiness(capabilities);
       this.support = aiSettingsSupport(capabilities);
       this.writable = this.support === 'readable' && capabilities.settings?.ai?.writable === true && capabilities.settings?.ai?.reauthRequired === true;
       if (this.support !== 'readable') return;

@@ -36,7 +36,7 @@ async function loadController() {
 function view() { return {
   onSessionsChange() {}, onSessionsError() {}, onActiveSessionChange() {}, onBusyChange() {}, onPendingChange() {},
   onSessionReady() {}, onBeforeSessionChange: async () => {}, resetComposerScroll() {},
-  beforeSend() {}, showComposer() {}, afterFrame(action) { action(); }
+  isConfigured: () => true, beforeSend() {}, showComposer() {}, afterFrame(action) { action(); }
 }; }
 
 test('native history supplies ordered source pointers accepted by the shared backend', async () => {
@@ -337,7 +337,7 @@ test('final sources may arrive after deltas and an abstention clears candidate c
 
 test('durable submission uses the task protocol instead of legacy generation and client session writes', async () => {
   const Controller = await loadController(), submitted = [];
-  const tasks = { ready: true, tasks: [], pending: [], error: '', connectionError: '', onChange() {}, viewSession() {},
+  const tasks = { ready: true, configured: true, tasks: [], pending: [], error: '', connectionError: '', onChange() {}, viewSession() {},
     submit: async input => { submitted.push(structuredClone(input)); }, refresh: async () => {}, start: async () => {}, stop() {} };
   const controller = new Controller({ postStream: async () => assert.fail('must not generate through the legacy stream'),
     post: async () => assert.fail('must not save a task result from the client'), get: async () => ({ sessions: [] }) }, view(), tasks);
@@ -348,7 +348,7 @@ test('durable submission uses the task protocol instead of legacy generation and
 
 test('disposing a durable view disconnects discovery without cancelling the server task or another stream', async () => {
   const Controller = await loadController(); let streamCancels = 0, disconnects = 0;
-  const tasks = { ready: true, tasks: [], pending: [], error: '', onChange() {}, stop() { disconnects++; } };
+  const tasks = { ready: true, configured: true, tasks: [], pending: [], error: '', onChange() {}, stop() { disconnects++; } };
   const controller = new Controller({ cancelStream() { streamCancels++; } }, view(), tasks);
   controller.sending = true; controller.dispose();
   assert.equal(streamCancels, 0); assert.equal(disconnects, 1);

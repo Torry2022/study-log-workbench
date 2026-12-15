@@ -10,6 +10,12 @@ export function aiSettingsSupport(capabilities?: InstanceCapabilities): AiSettin
   return ai.readable ? 'readable' : 'unavailable';
 }
 
+export function aiSettingsAction(capabilities?: InstanceCapabilities): string {
+  if (capabilities?.authentication?.accounts || aiSettingsSupport(capabilities) !== 'readable') return '';
+  const ai = capabilities?.settings?.ai;
+  return ai?.writable === true && ai.reauthRequired ? '设置 AI 服务' : '查看 AI 服务';
+}
+
 export interface AiSettingsSummary {
   instanceId: string;
   revision: number | null;

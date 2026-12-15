@@ -46,6 +46,8 @@ for (const [engine, launcher] of [['chromium', chromium], ['webkit', webkit]]) {
           const workspace = page.locator('.rag-workspace').filter({ visible: true });
           await expect(workspace).toBeVisible();
           await expect(workspace.locator('.rag-empty')).toBeVisible();
+          if (configured) await expect(workspace.getByRole('textbox', { name: '输入知识库问题' })).toBeEnabled();
+          else await expect(workspace.getByText('问答服务尚未配置', { exact: true })).toBeVisible();
           await page.waitForTimeout(400);
           for (const collapsed of viewport.width >= 1024 ? [false, true] : [false]) {
             if (collapsed) {
@@ -84,6 +86,13 @@ for (const [engine, launcher] of [['chromium', chromium], ['webkit', webkit]]) {
               'overflowing guidance remains reachable without covering the composer');
           }
           await guidance.evaluate(element => { element.scrollTop = 0; });
+          if (!configured) {
+            await expect(workspace.locator('textarea, .rag-answer-mode, .rag-example-question, .rag-send')).toHaveCount(0);
+            await expect(workspace.getByRole('button', { name: '重新检查' })).toBeVisible();
+            if (viewport.width >= 1024) await expect(page.getByRole('button', { name: '新建问答', exact: true }).first()).toBeDisabled();
+            assert.deepEqual(errors, []);
+            continue;
+          }
           await page.getByRole('textbox', { name: '输入知识库问题', exact: true }).fill(
             Array.from({ length: 12 }, (_, index) => `合成输入第${index + 1}行`).join('\n'));
           await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);

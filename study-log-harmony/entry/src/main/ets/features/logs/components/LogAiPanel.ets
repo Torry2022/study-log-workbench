@@ -2,6 +2,7 @@ import {
   BottomScrollArea, FormKeyboardContext, InteractiveSurface, SearchPageHeader, SegmentIndicator,
   ToolbarAction, animateHover, iconTint
 } from '@study-log/arkui';
+import { AiSetupHint } from '../../../app/components/AiSetupHint';
 import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
 import { PlatformAiController } from '../../../common/network/PlatformAiController';
 import { KeyCode } from '@kit.InputKit';
@@ -178,7 +179,8 @@ export struct LogAiPanel {
               Text(this.message).fontSize(12).lineHeight(19).fontColor($r('app.color.muted')).width('100%')
             }
             if (!this.generateConfigured) {
-              ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
+              AiSetupHint({ message: this.platform.hosted ? '暂时无法生成日志，请联系管理员。' : '配置 AI 服务后即可生成日志。',
+                onOpen: this.onOpenAiSettings })
             }
             }.width('100%').id('log_ai_generate_context').onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
             this.label('生成草稿')
@@ -200,7 +202,8 @@ export struct LogAiPanel {
             this.action(() => this.busy ? '标注中' : '标注重点', $r('app.media.edit_3'),
               () => !this.platform.issue() && this.ready && this.highlightConfigured && !this.busy && this.canHighlight, this.onHighlight)
             if (!this.highlightConfigured) {
-              ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
+              AiSetupHint({ message: this.platform.hosted ? '暂时无法标注重点，请联系管理员。' : '配置 AI 服务后即可标注重点。',
+                onOpen: this.onOpenAiSettings })
             }
             Text('核对标注差异后应用到编辑草稿，点击保存写入日志')
               .width('100%').fontSize(12).lineHeight(19).fontColor($r('app.color.muted'))

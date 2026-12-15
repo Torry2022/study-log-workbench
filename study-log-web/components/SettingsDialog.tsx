@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { BookOpen, Bot, Info, Monitor, RotateCw, Sparkles } from "lucide-react";
 import { SettingsWindow, ThemeOptions, type DialogHandle, WorkspaceState, ConfirmDialog } from "@study-log/ui";
 import { requestJson } from "@/lib/client-http";
+import { aiSettingsAccess, type AiSettingsCapability } from "@/lib/ai-settings-form";
 import type { DesktopAiConfiguration } from "@/lib/desktop-client";
 import { LocalAiSettings } from "./LocalAiSettings";
 import { RemoteAiSettings, type RemoteAiSummary } from "./RemoteAiSettings";
@@ -17,8 +18,7 @@ import type { useExport } from "@/hooks/use-export";
 import { usePlatformModel } from "@/hooks/use-platform-model";
 import "@/app/settings-dialog.css";
 
-type SettingsCapability = { protocolVersion: number; readable: boolean; writable: boolean; reason?: string };
-type Capabilities = { instanceId: string; serverVersion?: string; settings?: { ai?: SettingsCapability }; aiConfiguration?: { provider?: { configured?: boolean } } };
+type Capabilities = { instanceId: string; serverVersion?: string; settings?: { ai?: AiSettingsCapability }; aiConfiguration?: { provider?: { configured?: boolean } } };
 type AiSummary = RemoteAiSummary & { source: string };
 type Content = { kind: "loading" } | { kind: "legacy"; configured?: boolean } | { kind: "unavailable" } | { kind: "ready"; summary: AiSummary } | { kind: "error" };
 export type SettingsSection = "records" | "ai" | "appearance" | "about";
@@ -72,7 +72,7 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
         setServerVersion(capabilities.serverVersion || "");
         if (host?.mode === "local") { const local = await window.studyLogDesktop!.configuration(); if (!controller.signal.aborted) setLocalConfig(local); }
         const feature = capabilities.settings?.ai;
-        setRemoteWritable(feature?.writable === true);
+        setRemoteWritable(aiSettingsAccess(feature) === "edit");
         if (!feature || feature.protocolVersion !== 1) { setContent({ kind: "legacy", configured: capabilities.aiConfiguration?.provider?.configured }); return; }
         if (!feature.readable) { setContent({ kind: "unavailable" }); return; }
         const summary = await requestJson<AiSummary>("/api/settings/ai", { signal: controller.signal, headers: { "X-Study-Log-Instance": capabilities.instanceId } });

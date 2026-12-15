@@ -35,6 +35,7 @@ export interface QaSessionView {
   onSessionReady: () => void;
   onBeforeSessionChange: () => Promise<void>;
   resetComposerScroll: () => void;
+  isConfigured: () => boolean;
   beforeSend: () => void;
   showComposer: () => void;
   afterFrame: (action: () => void) => void;
@@ -64,7 +65,9 @@ export class QaSessionController {
     return modelIssue(this.platformModels, this.platformModelId, this.platformRemaining);
   }
 
-  canSendModel(): boolean { return this.platformIssue() === ''; }
+  canSendModel(): boolean {
+    return this.view.isConfigured() && (!this.taskClient || this.taskClient.ready && this.taskClient.configured) && this.platformIssue() === '';
+  }
 
   async loadPlatformModels(): Promise<void> {
     if (!this.platformAccounts || this.pageDisposed) return;
@@ -145,7 +148,7 @@ export class QaSessionController {
   questionEditingSupported(): boolean { return this.taskClient?.questionEditing === true; }
 
   canEditQuestion(id: string): boolean {
-    return !!this.taskClient?.ready && this.questionEditingSupported() && !this.taskBlocked && !this.sending && !this.sessionLoading && !this.taskSaving &&
+    return this.canSendModel() && this.questionEditingSupported() && !this.taskBlocked && !this.sending && !this.sessionLoading && !this.taskSaving &&
       !this.canonicalReadFailed && !this.taskSaveError &&
       !!this.canonical.get(this.sessionId)?.messages.some((message: RagChatMessage) => message.role === 'user' && message.id === id);
   }
@@ -164,7 +167,7 @@ export class QaSessionController {
 
   changeQuestionEdit(id: string, value: string): void {
     const edit = this.questionEdit(id);
-    if (!edit || edit.messageId !== id || this.sending || value.length > 2000) return;
+    if (!this.canSendModel() || !edit || edit.messageId !== id || this.sending || value.length > 2000) return;
     edit.content = value;
     edit.error = '';
     this.questionEditRevision++;
@@ -233,6 +236,7 @@ export class QaSessionController {
 
   constructor(transport: ApiClient, view: QaSessionView, tasks?: QaTaskClient) {
     this.transport = transport; this.view = view; this.taskClient = tasks; this.taskMode = !!tasks;
+    if (tasks) tasks.allowSubmission = () => this.canSendModel();
     this.taskBlocked = !!tasks && !tasks.ready;
   }
 
@@ -282,8 +286,8 @@ export class QaSessionController {
         saveError: task?.state === 'succeeded' && ['error', 'conflict'].includes(task.saveState) ? task.saveError || '回答已保留，尚未写入会话' : '',
         canSave: task?.state === 'succeeded' && task.saveState === 'error',
         canDiscard: task?.state === 'succeeded' && ['error', 'conflict'].includes(task.saveState),
-        canRetry: !!task && task.id === latestTask(tasks, this.sessionId)?.id && ['failed', 'cancelled', 'interrupted'].includes(task.state) && !this.sessionLoading && !this.taskSaving && !this.sending && !this.blockTaskSubmission(false),
-        canRegenerate: index === saved.length - 2 && answer.id === selected.id && !this.question.trim() && !this.sending && !this.taskSaving && !this.taskBlocked && !this.taskSaveError };
+        canRetry: this.canSendModel() && !!task && task.id === latestTask(tasks, this.sessionId)?.id && ['failed', 'cancelled', 'interrupted'].includes(task.state) && !this.sessionLoading && !this.taskSaving && !this.sending && !this.blockTaskSubmission(false),
+        canRegenerate: this.canSendModel() && index === saved.length - 2 && answer.id === selected.id && !this.question.trim() && !this.sending && !this.taskSaving && !this.taskBlocked && !this.taskSaveError };
       const origin = tasks.find((task: QaTask) => `${task.id}:user` === question.id && !task.replaceLast);
       const renderedQuestion: QaAnswerMessage = { id: question.id, role: question.role, content: question.content,
         questionCreatedAt: origin?.createdAt };
@@ -541,8 +545,9 @@ export class QaSessionController {
   }
 
   async send(): Promise<void> {
+    if (!this.canSendModel()) return;
     if (this.taskClient) { await this.sendTask(); return; }
-    if (!await this.completeForWrite()) return;
+    if (!await this.completeForWrite() || !this.canSendModel()) return;
     const clean = this.question.trim();
     if (!clean || this.sending || this.sessionLoading) return;
     if (this.pendingWrite) { this.errorMessage = '上一次回答尚未保存，请先重试保存'; return; }
@@ -566,7 +571,7 @@ export class QaSessionController {
   }
 
   async runAttempt(attempt: QaAttempt): Promise<void> {
-    if (this.sending || this.sessionLoading || this.pageDisposed) return;
+    if (this.sending || this.sessionLoading || this.pageDisposed || !attempt.saveOnly && !this.canSendModel()) return;
     this.sessionRequestRevision += 1;
     this.view.beforeSend();
     this.sending = true;
@@ -745,7 +750,8 @@ export class QaSessionController {
       if (settled !== this.modelSettledTask) { this.modelSettledTask = settled; void this.loadPlatformModels(); }
     }
     client.viewSession(this.sessionId);
-    this.taskReady = client.ready; this.taskError = client.error || client.connectionError;
+    this.taskReady = client.ready && client.configured;
+    this.taskError = client.error || client.connectionError || (client.ready && !client.configured ? '问答服务尚未配置' : '');
     const navigation = JSON.stringify([client.tasks.map((task: QaTask) => [task.id, task.state, task.saveState, task.applicable]), client.pending]);
     if (navigation !== this.navigationFingerprint) { this.navigationFingerprint = navigation; this.publishTaskSessions(); this.loadSessions(); }
     const latest = latestTask(client.tasks, this.sessionId);
@@ -935,7 +941,7 @@ export class QaSessionController {
     if (!client.ready) { this.errorMessage = '任务协议尚未就绪，请重试检查'; return; }
     const originSessionId = this.sessionId;
     this.sending = true;
-    if (!retryTaskId && !await this.commitAnswerSelection()) {
+    if ((!retryTaskId && !await this.commitAnswerSelection()) || !this.canSendModel()) {
       if (this.sessionId === originSessionId) this.sending = false;
       else { this.taskFingerprint = ''; this.applyTasks(); }
       return;
@@ -956,7 +962,7 @@ export class QaSessionController {
   }
 
   async retryTask(): Promise<void> {
-    if (!this.selectedTask || !this.taskCanRetry || this.blockTaskSubmission(false)) return;
+    if (!this.canSendModel() || !this.selectedTask || !this.taskCanRetry || this.blockTaskSubmission(false)) return;
     const original = this.selectedTask;
     this.question = original.question; await this.sendTask(original.replaceLast, original.id);
   }

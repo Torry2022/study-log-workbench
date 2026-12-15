@@ -1,4 +1,5 @@
 import { InlineStatus, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, iconTint } from '@study-log/arkui';
+import { AiSetupHint } from '../../../app/components/AiSetupHint';
 import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
 import { PlatformAiController } from '../../../common/network/PlatformAiController';
 import { common } from '@kit.AbilityKit';
@@ -587,13 +588,11 @@ export struct NoteCandidateExtractor {
           .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
         }
         PlatformModelPicker({ model: this.platform, busy: this.loading })
-        this.materials()
         if (!this.aiCapabilities?.features.aiNoteExtraction.configured) {
-          Row({ space: 8 }) {
-            Text('随记提取服务待配置。').fontSize(12).fontColor($r('app.color.muted')).layoutWeight(1)
-            ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
-          }.width('100%')
+          AiSetupHint({ message: this.platform.hosted ? '暂时无法提取随记，请联系管理员。' : '配置 AI 服务后即可提取随记。',
+            onOpen: this.onOpenAiSettings })
         }
+        this.materials()
         InlineStatus({ text: this.message, error: true })
         InlineStatus({ text: this.warning, error: false })
         if (this.drafts.length > 0) {

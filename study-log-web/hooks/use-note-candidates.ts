@@ -17,6 +17,7 @@ interface Options {
   onSaved: () => void | Promise<unknown>;
 }
 interface Capabilities {
+  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
   features: { aiNoteExtraction?: { supported: boolean; configured: boolean } };
   aiConfiguration?: { provider: { issues: Array<{ message: string }> }; templates: { extraction?: { issue?: { message: string } } } };
 }
@@ -152,7 +153,7 @@ export function useNoteCandidates(options: Options) {
       if (!controller.signal.aborted && live.current.active) setError(failure instanceof Error ? failure.message : "保存结果尚未确认，请重试同一批次");
     } finally { if (request.current === controller) { request.current = null; setBusy(null); } }
   }
-  return { platform, open, files, candidates, documents, recordedAt, warnings, model, error, status, busy, dirty, locked, retrySave, configured,
+  return { platform, aiSettings: configurationError ? undefined : capabilities?.settings?.ai, open, files, candidates, documents, recordedAt, warnings, model, error, status, busy, dirty, locked, retrySave, configured,
     configurationError, configurationMessages, refreshConfiguration, begin, beforeLeave, addFiles, extract, save, cancel,
     removeFile: (index: number) => { if (!locked) setFiles(items => items.filter((_, position) => position !== index)); },
     update, newTags, setRecordedAt: (value: string) => { if (!locked) setRecordedAt(value); },

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aiSettingsState, validAiEndpoint } from '../lib/ai-settings-form.ts';
+import { aiSettingsAccess, aiSettingsState, validAiEndpoint } from '../lib/ai-settings-form.ts';
 
 const saved = {
   hasEndpoint: true, provider: 'custom', model: 'model-a', lightModel: 'small',
@@ -34,5 +34,15 @@ test('only the local form accepts HTTP endpoints and neither form accepts embedd
       'https://example.invalid/ space', 'https://example.invalid\\chat', 'ftp://example.invalid']) {
       assert.equal(validAiEndpoint(url, local), false);
     }
+  }
+});
+
+test('feature actions reflect verified AI settings permissions and the reauthentication requirement', () => {
+  const ai = { protocolVersion: 1, readable: true, writable: true, reauthRequired: true, reason: 'enabled' };
+  assert.equal(aiSettingsAccess(ai), 'edit');
+  assert.equal(aiSettingsAccess({ ...ai, writable: false }), 'view');
+  assert.equal(aiSettingsAccess({ ...ai, reauthRequired: false }), 'view');
+  for (const value of [undefined, { ...ai, protocolVersion: 2 }, { ...ai, readable: false }, { ...ai, reason: undefined }]) {
+    assert.equal(aiSettingsAccess(value), '');
   }
 });

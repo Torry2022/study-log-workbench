@@ -12,7 +12,7 @@ runInNewContext(ts.transpileModule(`export class Page {${source.slice(start,end)
 }).outputText,{module,exports:module.exports});
 test('example fills a draft without sending and cannot overwrite input or composition',()=>{
   const p=new module.exports.Page();let dirty=false;
-  Object.assign(p,{data:{question:'',sending:false},composingQuestion:false,
+  Object.assign(p,{data:{question:'',sending:false,canSendModel:()=>true},composingQuestion:false,
     onDraftChange:value=>dirty=value,setComposerHidden(){},scheduleQuestionCaret(){},
     getUIContext:()=>({getFocusController:()=>({requestFocus(){}})})});
   p.useExampleQuestion('示例');assert.equal(p.data.question,'示例');assert.equal(dirty,true);
@@ -21,4 +21,12 @@ test('example fills a draft without sending and cannot overwrite input or compos
     p.data.question='';if(key==='sending')p.data.sending=true;else p.composingQuestion=true;
     p.useExampleQuestion('其他');assert.equal(p.data.question,'');p.data.sending=false;p.composingQuestion=false;
   }
+});
+
+test('a stale example cannot populate a read-only session', () => {
+  const page = new module.exports.Page();
+  page.data = { question: '', sending: false, canSendModel: () => false };
+  page.onDraftChange = () => assert.fail('example marked an unavailable session dirty');
+  page.useExampleQuestion('不能写入');
+  assert.equal(page.data.question, '');
 });

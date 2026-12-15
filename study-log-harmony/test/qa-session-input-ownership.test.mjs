@@ -1,3 +1,4 @@
+import { qaConfigured } from '../entry/src/main/ets/common/network/InstanceConfig.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -59,8 +60,10 @@ test('normal shell and page entry preserve cancelled or failed navigation input 
   c.view.onQuestionChange = value => modules.qaDirty = !!value.trim();
   let dialog, pending;
   const watch = await method('features/qa/QaPage', 'navigationRequestChanged', 'retrySession');
-  const navigation = { closeNavigation() {} }, host = { modules, workspaceNavigationView: navigation };
+  const navigation = { closeNavigation() {} }, host = { modules, workspaceNavigationView: navigation,
+    workspaceAiCapabilities: { features: { rag: { supported: true, configured: true } } } };
   const switchSession = await method('pages/Index', 'switchQaSession', 'confirmQaDelete', {
+    qaConfigured,
     AlertDialog: { show: value => { dialog = value; } }, appFeedback: { show() { throw Error('unexpected busy guard'); } }
   });
   const page = { data: { openSession: (id, discard) => { pending = c.openSession(id, discard); }, newSession: () => { pending = c.newSession(); } } };

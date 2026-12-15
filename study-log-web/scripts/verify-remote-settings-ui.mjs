@@ -63,7 +63,7 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       const material = page.getByPlaceholder('粘贴笔记、代码片段、课程内容或项目进展');
       if (!await material.isVisible()) await page.getByRole('button', { name: 'AI生成', exact: true }).first().click();
       await material.fill('保存设置后保留的合成学习材料');
-      await page.getByRole('button', { name: '打开 AI 设置', exact: true }).first().click();
+      await page.getByRole('button', { name: '设置 AI 服务', exact: true }).first().click();
       await expect(dialog.getByLabel('模型', { exact: true })).toHaveValue('lost-response-model');
       let readiness = 'normal', capabilityReads = 0, updates = 0;
       await page.route('**/api/capabilities', async route => {

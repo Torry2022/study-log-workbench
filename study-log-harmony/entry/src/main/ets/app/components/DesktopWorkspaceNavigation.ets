@@ -1,9 +1,11 @@
+import { InstanceCapabilities, qaConfigured } from '../../common/network/InstanceConfig';
 import { BottomPanelArea, WORKSPACE_TIPS, WorkspaceBreakpoint, animateHover, iconTint } from '@study-log/arkui';
 import { WORKSPACE_TABS } from '../../common/AppConfig';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
 
 @Component
 export struct DesktopWorkspaceNavigation {
+  @Consume('workspaceAiCapabilities') private aiCapabilities: InstanceCapabilities | undefined;
   @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
   @ObjectLink modules: WorkspaceModuleState;
   @Prop selectedModule: number = 0;
@@ -61,7 +63,7 @@ export struct DesktopWorkspaceNavigation {
         () => { this.railPopover = ''; this.onExpand(-1); })
       if ((this.selectedModule === 3)) {
         this.navigationRailButton('new_question', $r('app.media.rail_square_pen'), '新建问答',
-          () => { this.railPopover = ''; this.onNewQuestion(); }, false, !this.modules.qaBusy)
+          () => { this.railPopover = ''; this.onNewQuestion(); }, false, !this.modules.qaBusy && qaConfigured(this.aiCapabilities))
         this.navigationRailButton('search', $r('app.media.rail_search'), '搜索历史',
           () => this.railPopover = this.railPopover === 'search' ? '' : 'search', this.railPopover === 'search')
         this.navigationRailButton('recent', $r('app.media.rail_message_square_text'), '最近问答',

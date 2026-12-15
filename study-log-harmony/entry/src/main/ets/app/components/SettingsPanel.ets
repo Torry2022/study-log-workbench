@@ -9,7 +9,7 @@ import { EDITOR_SIZES, READING_SCALES, workspacePreferences } from '../../common
 import { AiSettingsStatus } from './AiSettingsStatus';
 import { AiSettingsController } from '../AiSettingsController';
 import { apiClient } from '../../common/network/ApiClient';
-import { activeInstance } from '../../common/network/InstanceConfig';
+import { activeInstance, InstanceCapabilities } from '../../common/network/InstanceConfig';
 import { bundleManager } from '@kit.AbilityKit';
 import { AiSettingsEditor } from '../AiSettingsEditor';
 import { AiSettingsSummary } from '../AiSettingsSummary';
@@ -25,6 +25,7 @@ import { SettingsConfirmDialog } from './SettingsConfirmDialog';
 @Component
 export struct SettingsPanel {
   @Consume('workspaceBreakpoint') private breakpoint: WorkspaceBreakpoint;
+  @Consume('workspaceAiCapabilities') private aiCapabilities: InstanceCapabilities | undefined;
   @StorageProp('pref_readingScale') private readingScale: number = 1;
   @StorageProp('pref_editorSize') private editorSize: number = 14;
   @StorageProp('pref_editorWrap') @Watch('syncSwitches') private editorWrap: boolean = true;
@@ -42,7 +43,11 @@ export struct SettingsPanel {
   @State private sectionHeight: number = 0;
   @State private availableHeight: number = 640;
   @State private ai: AiSettingsController = new AiSettingsController(apiClient, () => activeInstance.capabilities,
-    (summary: AiSettingsSummary) => { void this.restoreAiPending(summary); });
+    (summary: AiSettingsSummary) => { void this.restoreAiPending(summary); },
+    (capabilities: InstanceCapabilities) => {
+      activeInstance.capabilities = capabilities;
+      this.aiCapabilities = capabilities;
+    });
   @State private aiEditor: AiSettingsEditor = new AiSettingsEditor(apiClient, instanceStore);
   @State private aiDetailsOpen: boolean = false;
   @StorageLink('themePreference') private themePreference: string = 'system';

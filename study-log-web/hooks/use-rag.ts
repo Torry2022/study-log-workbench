@@ -1,5 +1,6 @@
 "use client";
 
+import type { AiSettingsCapability } from "@/lib/ai-settings-form";
 import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 
@@ -59,8 +60,8 @@ export function useRag(options: Options) {
   const owned = (state: SessionState) => mounted.current && live.current.active && states.current.get(state.id) === state;
   const state = states.current.get(selectedId.current)!;
   const { session, messages, question, answerMode, unsaved, generating, saving, stage, error, saveError } = state;
-  const setQuestion = (value: string) => { states.current.get(selectedId.current)!.question = value; notify(); };
-  const setAnswerMode = (value: RagAnswerMode) => { states.current.get(selectedId.current)!.answerMode = value; notify(); };
+  const setQuestion = (value: string) => { if (!configured) return; states.current.get(selectedId.current)!.question = value; notify(); };
+  const setAnswerMode = (value: RagAnswerMode) => { if (!canAsk) return; states.current.get(selectedId.current)!.answerMode = value; notify(); };
   const setError = (value: string) => { states.current.get(selectedId.current)!.error = value; notify(); };
   const [query, setQuery] = useState("");
   const currentQuery = useRef(query); currentQuery.current = query;
@@ -75,6 +76,11 @@ export function useRag(options: Options) {
   const taskClient = useRef<RagTaskClient | null>(null);
   const [taskClientInstance, setTaskClientInstance] = useState<string | null>(null);
   const taskClientReady = !taskCapability?.supported || taskClientInstance === taskCapability.instanceId && Boolean(taskClient.current);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [aiSettings, setAiSettings] = useState<AiSettingsCapability>();
+  const canAsk = configured && taskClientReady && platform.canCompose;
+  const submissionAllowed = useRef(false);
+  submissionAllowed.current = canAsk && !modelBlocked;
   const taskScope = useRef("");
   const taskSnapshots = useRef(new Map<string, RagTask>());
   const answerViews = useRef(new Map<string, Map<string, string>>());
@@ -108,18 +114,24 @@ export function useRag(options: Options) {
     configurationRequest.current = controller;
     const current = () => !controller.signal.aborted && live.current.active && epoch === activationEpoch.current;
     try {
-      const result = await requestJson<{ instanceId: string; features: { ragTasks?: { supported: boolean; configured: boolean; protocolVersion: number; questionEditing?: boolean }; rag?: { supported: boolean; configured: boolean; issues?: Array<{ message: string }> } } }>("/api/capabilities", { signal: controller.signal });
+      const result = await requestJson<{ instanceId: string; settings?: { ai?: AiSettingsCapability }; features: { ragTasks?: { supported: boolean; configured: boolean; protocolVersion: number; questionEditing?: boolean }; rag?: { supported: boolean; configured: boolean; issues?: Array<{ message: string }> } } }>("/api/capabilities", { signal: controller.signal });
       if (!current()) return;
+      setAiSettings(result.settings?.ai);
       const tasks = result.features?.ragTasks;
       // Only an absent capability is the legacy path. An advertised but unavailable runtime must not silently lose durability.
       setTaskCapability({ instanceId: result.instanceId, supported: Boolean(tasks?.supported), ready: Boolean(tasks?.configured && tasks.protocolVersion === 1), questionEditing: tasks?.questionEditing === true });
       const enabled = Boolean(result.features?.rag?.supported && result.features.rag.configured);
-      const issues = result.features?.rag?.issues?.map(issue => issue.message).filter(Boolean).join("；");
+      setSetupRequired(result.features?.rag?.supported === true && !enabled);
       const taskReady = !tasks?.supported || tasks.configured && tasks.protocolVersion === 1;
-      setConfigured(enabled && taskReady); setConfigurationError(!taskReady ? "问答任务执行器尚未就绪，请稍后重试检查。" : enabled ? "" : issues || "问答尚未配置，请配置模型和日志检索服务；已有历史仍可查看。");
+      if (!enabled || !taskReady) submissionAllowed.current = false;
+      setConfigured(enabled && taskReady);
+      setConfigurationError(!enabled ? "问答服务尚未配置" : taskReady ? "" : "问答服务暂未就绪");
       return Boolean(tasks?.supported && tasks.configured && tasks.protocolVersion === 1);
     } catch (failure) {
       if (!current()) return;
+      setAiSettings(undefined);
+      submissionAllowed.current = false;
+      setSetupRequired(false);
       setConfigured(false);
       setConfigurationError(failure instanceof Error ? failure.message : "读取配置失败");
     }
@@ -174,6 +186,7 @@ export function useRag(options: Options) {
     };
     try {
       client = new RagTaskClient(taskCapability.instanceId, window.localStorage, {
+        canSubmit: () => current() && submissionAllowed.current,
         pending(input) {
           if (!current() || deletedSessions.current.has(input.sessionId)) return;
           submittedTasks.current.add(input.submissionId); rememberTitleOwners();
@@ -547,6 +560,7 @@ export function useRag(options: Options) {
     finally { if (owned(owner) && epoch === activationEpoch.current) { owner.saving = false; notify(); } }
   }
   function beginQuestionEdit(id: string) {
+    if (!canAsk) return;
     const owner = states.current.get(selectedId.current)!;
     const message = owner.session?.messages.find(message => message.id === id && message.role === "user");
     if (!message || !taskCapability?.questionEditing || owner.generating || owner.saving || owner.awaitingSession || owner.pendingTask || answerProjection(owner).historical) return;
@@ -554,6 +568,7 @@ export function useRag(options: Options) {
     owner.editingId = id; notify();
   }
   function changeQuestionEdit(body: string) {
+    if (!canAsk) return;
     const owner = states.current.get(selectedId.current)!, draft = owner.edits.get(owner.editingId);
     if (!draft || owner.generating || owner.pendingTask) return;
     draft.body = body; notify();
@@ -614,9 +629,11 @@ export function useRag(options: Options) {
     if (state.task && state.task.id !== newestRagTask(taskSnapshots.current.values(), state.id)?.id || [...taskSnapshots.current.values()].some(task => task.applicable !== false && task.sessionId === state.id && ragTaskActive(task) && task.id !== state.task?.id)) return;
     if (regenerate && (answerProjection(state).historical || state.question.trim())) return;
     if (!taskCapability?.supported && !await completeForWrite(state)) return;
+    if (!submissionAllowed.current) return;
     const text = regenerate ? state.messages.at(-2)?.content || "" : state.question.trim();
     if (!text || text.length > 2000) return;
     if (!regenerate && !(await commitAnswerSelection(state))) return;
+    if (!submissionAllowed.current) return;
     if (!owned(state) || selectedId.current !== state.id || !live.current.active || !live.current.visible ||
       taskCapability?.supported && (!client || client !== taskClient.current || state.pendingTask || taskScope.current !== taskCapability.instanceId)) return;
     if (!regenerate && state.question.trim() !== text) return;
@@ -761,7 +778,7 @@ export function useRag(options: Options) {
       orphaned: editOrphaned } : null,
     beginQuestionEdit, changeQuestionEdit, cancelQuestionEdit, sendQuestionEdit, reloadQuestionEdit,
     messageTimes: new Map([...Object.entries(state.questionTimes), ...originalRagMessageTimes([...taskSnapshots.current.values()].filter(task => task.sessionId === state.id))]),
-    initializing, generating, saving, stage, error: navigationError || error || editRecoveryError, saveError, serverTask: Boolean(state.task), savingSelection: Boolean(state.selectionSave), submissionBlocked: modelBlocked || initializing || !taskClientReady || state.awaitingSession || historicalTask || otherActive, canRetrySave: Boolean(state.pendingSave) || state.task?.saveState !== "conflict", configured, configurationError, focusToken, navigationToken, answerStartToken, dirty,
+    initializing, generating, saving, stage, error: navigationError || error || editRecoveryError, saveError, serverTask: Boolean(state.task), savingSelection: Boolean(state.selectionSave), submissionBlocked: modelBlocked || initializing || !taskClientReady || state.awaitingSession || historicalTask || otherActive, canRetrySave: Boolean(state.pendingSave) || state.task?.saveState !== "conflict", configured, canAsk, setupRequired, aiSettings, configurationError, focusToken, navigationToken, answerStartToken, dirty,
     viewingPreviousAnswer: Boolean(selectedParent && selectedParent.id !== state.session?.messages.at(-1)?.id), selectAnswerVersion, saveAnswer, discardAnswer,
     beforeLeave, confirmExit, refreshConfiguration, refreshList, reloadSession, submit: () => submit(), regenerate: (answerId?: string) => { if (answerId) { const answer = answerProjection(states.current.get(selectedId.current)!).messages.find(message => message.id === answerId); if (!answer?.canRegenerate && !answer?.canRetry) return; } return submit(true); }, stop: () => {
       const owner = states.current.get(selectedId.current)!;
@@ -776,7 +793,7 @@ export function useRag(options: Options) {
         void taskClient.current.save(taskId).catch(failure => { if (owner.task?.id === taskId) owner.saveError = failure.message; }).finally(() => { if (owner.task?.id === taskId) { owner.saving = false; notify(); } });
       }
     },
-    newSession: async () => { if (await beforeLeave()) { install(sessionState("")); loadedRoute.current = ""; live.current.onRoute(""); setFocusToken(value => value + 1); return true; } return false; },
+    newSession: async () => { if (!canAsk && (taskCapability || configurationError)) return false; if (await beforeLeave()) { install(sessionState("")); loadedRoute.current = ""; live.current.onRoute(""); setFocusToken(value => value + 1); return true; } return false; },
     rename: (id: string, title: string) => mutateSession(id, "PATCH", title), delete: (id: string) => mutateSession(id, "DELETE"),
     clearError: () => { setNavigationError(""); setError(""); } };
 }

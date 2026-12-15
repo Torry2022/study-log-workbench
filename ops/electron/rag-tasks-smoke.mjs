@@ -55,7 +55,9 @@ async function prepare(name) {
   const instance = path.join(root, `${name}-instance`), password = `Synthetic-${randomUUID()}`;
   const manager = new DesktopManager({ packageRoot: payload, node: process.execPath }); managers.push(manager);
   await manager.select({ root: instance, create: true, password });
-  await manager.configure({ apiUrl: `http://127.0.0.1:${model.address().port}/chat`, model: 'synthetic-windows-model', apiKey: 'synthetic-windows-key' });
+  const current = await manager.configuration();
+  await manager.configure({ expectedInstanceId: current.instanceId, expectedRevision: current.revision, operationId: randomUUID(),
+    apiUrl: `http://127.0.0.1:${model.address().port}/chat`, model: 'synthetic-windows-model', apiKey: 'synthetic-windows-key' });
   const envFile = path.join(instance, '.env'), env = parseEnv(await fs.readFile(envFile, 'utf8'));
   Object.assign(env, { CHAT_LIGHT_MODEL: 'synthetic-windows-model', RAG_AGENT_ENABLED: 'false', RAG_AGENT_TOOL_CALLING_VERIFIED: 'false', RAG_JEV_ENABLED: 'false', RAG_STATUS_VERIFICATION_ENABLED: 'false' });
   await fs.writeFile(envFile, Object.entries(env).map(([key, value]) => `${key}='${value}'`).join('\n') + '\n');
@@ -170,9 +172,11 @@ try {
   const remoteProfile = path.join(root, 'remote-profile'); await launch(remoteProfile);
   await expect.poll(() => app.context().pages().some(p => p.url().includes('connection.html'))).toBe(true);
   const chooser = app.context().pages().find(p => p.url().includes('connection.html'));
-  await chooser.locator('[value=remote]').check(); await chooser.locator('[name=origin]').fill(new URL(remoteBase).origin);
+  await chooser.locator('.choice').filter({ hasText: '连接工作台' }).click();
+  await chooser.locator('[name=origin]').fill(new URL(remoteBase).origin);
+  await chooser.locator('.connection-options summary').click();
   await chooser.locator('[name=localHttp]').check(); await chooser.locator('[name=password]').fill(remote.password);
-  await chooser.getByRole('button', { name: '连接服务器', exact: true }).click();
+  await chooser.getByRole('button', { name: '连接工作台', exact: true }).click();
   let page = await workspace(); await qa(page); const remoteTask = await send(page);
   const remoteProcesses = await snapshot('remote-electron-running', app.process().pid);
   assert.equal(remoteProcesses.filter(p => /worker\.mjs/.test(p.CommandLine || '')).length, 0);

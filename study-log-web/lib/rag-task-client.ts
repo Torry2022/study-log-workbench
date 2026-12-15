@@ -67,6 +67,7 @@ export function ragTaskMessages(task: RagTask, session: RagSession | null, histo
 }
 
 interface Callbacks {
+  canSubmit?: () => boolean;
   task: (task: RagTask) => void | Promise<void>;
   pending: (input: PendingRagTask) => void;
   rejected: (input: PendingRagTask, error: Error) => void;
@@ -194,6 +195,7 @@ export class RagTaskClient {
     this.sending.set(input.submissionId, work); return work;
   }
   async submit(input: PendingRagTask) {
+    if (this.callbacks.canSubmit?.() === false) throw new Error("当前无法提问，请检查问答服务");
     // Persist before the first POST. A storage failure must not start an unrecoverable request.
     this.remember(input); this.callbacks.pending(input); await this.send(input);
   }
@@ -256,7 +258,7 @@ export class RagTaskClient {
             await this.accept((await this.request<{ task: RagTask }>(`/api/rag/tasks/${found.id}`)).task, input);
             if (input.cancelRequested) await this.cancel(found.id);
             this.forget(input.submissionId);
-          } else await this.send(input);
+          } else if (this.callbacks.canSubmit?.() !== false) await this.send(input);
         }
         this.readFailures = 0;
         if (!this.stopped && !this.pending().length) this.callbacks.error("");

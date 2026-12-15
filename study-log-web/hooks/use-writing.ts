@@ -163,7 +163,7 @@ export function useWriting(options: Options) {
     } catch (error) { if (current(operation)) feedback(error instanceof Error ? error.message : "追加失败，生成草稿已保留", "error"); }
     finally { finish(operation); }
   }
-  return { platform, active: options.active, visible: options.visible, date: options.date, instruction, material, output, outputDate,
+  return { platform, aiSettings: configurationError ? undefined : capabilities?.settings?.ai, active: options.active, visible: options.visible, date: options.date, instruction, material, output, outputDate,
     setInstruction, setMaterial, setOutput: (value: string) => { setOutput(value); if (!inputs.current.outputDate) setOutputDate(live.current.date); },
     materialWarnings, generationWarnings, status, statusKind, busy, dirty, configured, inputProblem, presets,
     configurationLoading, configurationError, configurationMessages: capabilities ? writingConfigurationMessages(capabilities, usesLegacyTemplate) : [],

@@ -106,7 +106,7 @@ export function TaxonomyManager({
       <PlatformModelPicker model={ai.platform} disabled={busy || ai.phase !== "idle"} />
       <div className="taxonomy-ai-status" aria-live="polite">
         {ai.configurationLoading && <p>正在读取 AI 配置…</p>}
-        {!ai.configured && !ai.configurationLoading && <FeatureAvailability title="暂时无法获取分类建议" description={established ? "已有分类仍可手动调整和保存。" : "配置模型后，可由 AI 整理学习领域。记录天数、小节数量、学习日历和高频主题仍可查看。"} messages={ai.configurationError ? [ai.configurationError] : ai.configurationMessages} busy={ai.configurationLoading} onCheck={() => void ai.refreshConfiguration()} />}
+        {!ai.configured && !ai.configurationLoading && <FeatureAvailability aiSettings={ai.aiSettings} title="暂时无法获取分类建议" description={established ? "已有分类仍可手动调整和保存。" : "配置模型后，可由 AI 整理学习领域。记录天数、小节数量、学习日历和高频主题仍可查看。"} messages={ai.configurationError ? [ai.configurationError] : ai.configurationMessages} busy={ai.configurationLoading} onCheck={() => void ai.refreshConfiguration()} />}
         {ai.inputProblem && <p>{ai.inputProblem}</p>}
         {pendingRows.length > 200 && <p>本次最多处理 200 个标签，请缩小筛选范围。</p>}
         {ai.status && <p>{ai.status}</p>}

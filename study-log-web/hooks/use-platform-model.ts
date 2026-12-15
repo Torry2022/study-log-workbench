@@ -41,6 +41,8 @@ export function usePlatformModel(active: boolean) {
     try { return await requestAiOperation<T>(url, input, hosted ? selected : undefined, signal); }
     finally { void refresh(); }
   }
-  return { hosted, models, selected, select, remaining, issue, error, loading, refresh, request, ready: !hosted || !issue };
+  // A background refresh must not unmount a composer with a previously verified model.
+  const canCompose = !hosted || Boolean(selected && remaining !== null && !creditIssue(models.find(item => item.id === selected), remaining));
+  return { hosted, models, selected, select, remaining, issue, error, loading, refresh, request, canCompose, ready: !hosted || !issue };
 }
 export type PlatformModelController = ReturnType<typeof usePlatformModel>;

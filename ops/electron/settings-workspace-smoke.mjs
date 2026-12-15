@@ -20,7 +20,7 @@ try {
   const material = page.getByPlaceholder('粘贴笔记、代码片段、课程内容或项目进展');
   if (!await material.isVisible()) await page.getByRole('button', { name: 'AI生成', exact: true }).first().click();
   await material.fill('本机设置返回后保留的材料');
-  await page.getByRole('button', { name: '打开 AI 设置', exact: true }).first().click();
+  await page.getByRole('button', { name: '设置 AI 服务', exact: true }).first().click();
   const featureDialog = page.getByRole('dialog', { name: '设置', exact: true });
   await featureDialog.getByLabel('模型', { exact: true }).fill('feature-local-model');
   let capabilityReads = 0; page.on('request', request => { if (request.url().endsWith('/api/capabilities')) capabilityReads++; });

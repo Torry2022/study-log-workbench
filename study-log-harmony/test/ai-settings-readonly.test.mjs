@@ -7,7 +7,7 @@ import { aiSettingsFields } from '../../study-log-web/lib/ai-settings-schema.mjs
 import { summarizeAiSettings } from '../../study-log-web/lib/ai-settings-reader.ts';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { aiSettingsSupport, parseAiSettingsSummary } from '../entry/src/main/ets/app/AiSettingsSummary.ts';
+import { aiSettingsAction, aiSettingsSupport, parseAiSettingsSummary } from '../entry/src/main/ets/app/AiSettingsSummary.ts';
 import { validCapabilities } from '../entry/src/main/ets/common/network/InstanceConfig.ts';
 
 const first = '11111111-1111-1111-1111-111111111111', second = '22222222-2222-2222-2222-222222222222';
@@ -160,4 +160,28 @@ test('actual native read status stays read-only; edits require a distinct capabi
   assert.match(status, /@ObjectLink data: AiSettingsController/);
   assert.doesNotMatch(status, /TextInput|setToken|\.post\(|\.put\(|apiKey|尝试生成|保存设置/);
   assert.match(index, /this\.replacingConnection = true;\s*this\.connected = false;\s*this\.settingsOpen = false;/);
+});
+
+test('feature setup actions follow the validated instance permissions', () => {
+  assert.equal(aiSettingsAction(caps(settings)), '查看 AI 服务');
+  assert.equal(aiSettingsAction(caps({ ...settings, writable: true })), '设置 AI 服务');
+  assert.equal(aiSettingsAction(caps({ ...settings, writable: true, reauthRequired: false })), '查看 AI 服务');
+  assert.equal(aiSettingsAction({ ...caps(settings), authentication: { accounts: true } }), '');
+  for (const invalid of [undefined, { ...settings, readable: false }, { ...settings, protocolVersion: 9 }]) {
+    assert.equal(aiSettingsAction(caps(invalid)), '');
+  }
+});
+
+test('only a fresh same-workspace capability check can unlock the question composer', async () => {
+  const initial = caps(settings), f = fixture(initial);
+  const changes = [];
+  const data = new AiSettingsController(f.transport, () => initial, undefined, value => changes.push(value.features.rag.configured));
+  const ready = { ...initial, features: { ...features, rag: { supported: true, configured: true } } };
+  f.transport.get = async () => ready;
+  await data.load(true);
+  f.transport.get = async () => ({ ...initial, instanceId: second });
+  await data.load(true);
+  f.transport.get = async () => { f.binding('B:2'); return initial; };
+  await data.load(true);
+  assert.deepEqual(changes, [true]);
 });

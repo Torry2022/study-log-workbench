@@ -93,3 +93,36 @@ test('historical presentation uses only its own pair, with stable message ids an
   const messages = plain(f.taskMessages(value, saved, true)); assert.equal(messages.length, 2); assert.equal(messages[1].content, '旧回答');
   assert.equal(messages[1].id, `${value.id}:assistant`); assert.equal(messages[1].citations[0].date, '2026-09-01'); assert.equal(saved.messages[0].content, '后来的已保存内容');
 });
+
+test('an available task protocol still reconciles accepted tasks while QA is unconfigured', async t => {
+  const f = await fixture(); t.after(() => f.client.stop());
+  const accepted = submission(), waiting = submission(), get = f.transport.getForInstance;
+  const remote = task(accepted.sessionId, { submissionId: accepted.submissionId });
+  f.tasks.set(remote.id, remote); f.local.raw = JSON.stringify([accepted, waiting]);
+  let configured = false;
+  f.transport.getForInstance = async (...args) => {
+    const result = await get(...args);
+    if (args[0] === '/capabilities') result.features.rag = { supported: true, configured };
+    return result;
+  };
+  await f.client.connect(); await f.client.refresh();
+  assert.equal(f.client.ready, true); assert.equal(f.client.tasks[0].id, remote.id);
+  assert.deepEqual(JSON.parse(f.local.raw), [waiting]);
+  await assert.rejects(f.client.submit(submission()), /问答服务/);
+  assert.equal(f.requests.filter(item => item.method === 'POST').length, 0);
+  configured = true; await f.client.connect();
+  assert.deepEqual(f.requests.filter(item => item.method === 'POST').map(item => item.body), [waiting]);
+  assert.equal(f.client.pending.length, 0);
+});
+
+test('a loss of service while persisting a question defers replay until access returns', async t => {
+  const f = await fixture(); t.after(() => f.client.stop()); await f.client.connect();
+  const input = submission(), write = f.local.write;
+  let allowed = true;
+  f.client.allowSubmission = () => allowed;
+  f.local.write = async raw => { await write(raw); allowed = false; };
+  await f.client.submit(input); await f.client.refresh();
+  assert.equal(f.tasks.size, 0); assert.deepEqual(JSON.parse(f.local.raw), [input]);
+  allowed = true; await f.client.refresh();
+  assert.equal(f.tasks.size, 1); assert.equal(f.client.pending.length, 0);
+});

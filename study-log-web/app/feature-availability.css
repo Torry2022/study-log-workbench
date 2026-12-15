@@ -42,19 +42,3 @@
   color: var(--availability-text);
   font: inherit;
 }
-.feature-availability.compact { gap: 6px; padding: 0 10px; }
-.feature-availability.compact > svg { margin-top: 14px; }
-.feature-availability.compact summary {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  min-height: 44px;
-  margin: 0;
-}
-.feature-availability.compact summary::-webkit-details-marker { display: none; }
-.feature-availability.compact summary strong { margin-right: auto; font-size: 13px; font-weight: 500; }
-.feature-availability.compact summary span { color: var(--muted); }
-.feature-availability.compact details[open] summary svg { transform: rotate(180deg); }
-.feature-availability.compact .feature-availability-details { margin: 0 0 12px; }
-.feature-availability.compact button { min-height: 40px; margin-right: 6px; }

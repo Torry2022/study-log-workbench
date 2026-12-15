@@ -57,11 +57,6 @@
   overflow-y: auto;
 }
 
-.rag-workspace:has(.feature-availability details[open]) .rag-composer-slot {
-  position: relative;
-  bottom: auto;
-}
-
 @media (max-height: 520px) {
   .rag-workspace:not(.has-messages) .rag-conversation {
     contain: none;
@@ -409,6 +404,22 @@
   transition: opacity 140ms ease;
 }
 
+.rag-service-notice {
+  min-height: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+}
+.rag-service-notice .workspace-state-body {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rag-service-notice .workspace-state-actions { margin-top: 0; }
 .rag-composer-slot.is-hidden { pointer-events: none; background: transparent; box-shadow: none; }
 .rag-composer-slot > :not(.rag-scroll-bottom) { transition: opacity 140ms ease; }
 .rag-composer-slot.is-hidden > :not(.rag-scroll-bottom) { opacity: 0; pointer-events: none; }
@@ -449,6 +460,8 @@
 .rag-local-controls { display: contents; }
 .rag-hosted-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .rag-model-balance { font-size: 12px; color: var(--muted); }
+.rag-empty .workspace-state-actions select,
+.rag-service-notice select,
 .rag-hosted-controls select {
   max-width: 100%;
   min-height: 32px;
@@ -458,6 +471,11 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
   font: inherit;
+}
+.rag-empty .workspace-state-actions select,
+.rag-service-notice select {
+  min-width: 0;
+  min-height: 36px;
 }
 
 .rag-answer-mode {

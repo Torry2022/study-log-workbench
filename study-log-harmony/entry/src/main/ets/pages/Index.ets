@@ -21,7 +21,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { THEME_PREFERENCES } from '../common/AppConfig';
-import { InstanceCapabilities, activeInstance } from '../common/network/InstanceConfig';
+import { InstanceCapabilities, activeInstance, qaConfigured } from '../common/network/InstanceConfig';
 import { apiClient } from '../common/network/ApiClient';
 import { LogNavigationController } from '../features/logs/LogNavigationController';
 import { WorkspaceSearchController } from '../app/WorkspaceSearchController';
@@ -711,7 +711,7 @@ struct Index {
 
   private switchQaSession(id: string, focusQuestion: boolean = false): void {
     const view = this.workspaceNavigationView;
-    if (!view) return;
+    if (!view || !id && !qaConfigured(this.workspaceAiCapabilities)) return;
     if (this.modules.qaBusy) {
       appFeedback.show('当前回答会继续在后台生成，完成后即可切换会话');
       return;
@@ -1181,7 +1181,7 @@ struct Index {
     else if (command === 'newLog') this.requestModule(0, false, false, () => {
       if (this.workspaceNavigationView === view) view.openLogDatePicker('create');
     });
-    else if (command === 'newQa' && !this.modules.qaBusy) this.requestModule(3, false, false, () => {
+    else if (command === 'newQa' && !this.modules.qaBusy && qaConfigured(this.workspaceAiCapabilities)) this.requestModule(3, false, false, () => {
       if (this.workspaceNavigationView === view) this.switchQaSession('', true);
     });
   }

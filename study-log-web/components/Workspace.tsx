@@ -8,7 +8,7 @@ import { useSession } from "./AuthGate";
 import { closeDesktopWindow } from "@/lib/desktop-client";
 import { WorkspaceChrome } from "./WorkspaceChrome";
 import { LogReader } from "./LogReader";
-import { FeatureAvailability } from "./FeatureAvailability";
+import { AiSettingsAction } from "./FeatureAvailability";
 import { useLogWorkspace } from "@/hooks/use-log-workspace";
 import { useTheme } from "@study-log/ui";
 import { useLogDraft } from "@/hooks/use-log-draft";
@@ -321,7 +321,7 @@ export function Workspace() {
     moduleSidebar={logs.selection.view === "favorites" ? { title: <><Star size={15} /><span>收藏导航</span></>, label: "收藏导航", icon: <Star size={18} />, filtered: favorites.filters.group !== "all" || favorites.filters.month !== "all", onReset: () => favorites.filter({ group: "all", month: "all" }) }
       : logs.selection.view === "notes" ? { title: <><Lightbulb size={15} /><span>随记导航</span></>, label: "随记导航", icon: <Tag size={18} />, filtered: notes.yearFilter !== "all" || notes.tagFilter !== "all", onReset: notes.clearFilters, railActionBefore: <button className="sidebar-rail-button" type="button" title="新建随记" aria-label="新建随记" disabled={notes.saving} onClick={() => void notesWithExtraction.openNew()}><Plus size={18} /></button> }
       : logs.selection.view === "stats" ? { title: <><BarChart3 size={15} /><span>统计导航</span></>, label: "统计导航", icon: <CalendarDays size={18} />, filtered: Boolean(stats.months[0] && stats.selectedMonth !== stats.months[0].id), onReset: () => { if (stats.months[0]) void stats.changeMonth(stats.months[0].id); }, railAction: <button className="sidebar-rail-button" type="button" title="分类管理" aria-label="分类管理" onClick={stats.showManager}><Tags size={18} /></button> } : undefined}
-    ragNavigation={({ collapsed, visible, onCollapse, onExpand, onNavigate }) => <RagHistorySidebar active={active} visible={logs.selection.view === "qa" && visible} collapsed={collapsed}
+    ragNavigation={({ collapsed, visible, onCollapse, onExpand, onNavigate }) => <RagHistorySidebar canAsk={rag.canAsk} active={active} visible={logs.selection.view === "qa" && visible} collapsed={collapsed}
       sessions={rag.sessions} activeSessionId={rag.activeSessionId} sessionActivity={rag.sessionActivity} query={rag.query} loading={rag.loading} error={rag.historyError} onRetry={rag.retryHistory}
       onCollapse={onCollapse} onExpand={onExpand} onQueryChange={rag.setQuery} onNew={() => { void rag.newSession().then(accepted => { if (accepted) onNavigate(); }); }}
       onOpen={async id => { const accepted = await logs.selectRagSession(id); if (accepted) onNavigate(); return accepted; }} onRename={rag.rename} onDelete={rag.delete} />}
@@ -355,7 +355,7 @@ export function Workspace() {
         else setFeedback(null);
       }} />
     <div className="workspace-view" hidden={logs.selection.view !== "qa"}>
-      <RagWorkspace modelPicker={hosted ? rag.platform : undefined} history={rag.history} noLogs={!logs.navigationLoading && !logs.navigationError && !logs.months.length} onOpenLog={openLog} active={active} visible={logs.selection.view === "qa"} disabled={!rag.configured || rag.saving || rag.submissionBlocked || Boolean(rag.saveError)} answerActionBusy={rag.saving} messages={rag.messages} initializing={rag.initializing}
+      <RagWorkspace modelPicker={hosted && rag.configured ? rag.platform : undefined} history={rag.history} noLogs={!logs.navigationLoading && !logs.navigationError && !logs.months.length} onOpenLog={openLog} active={active} visible={logs.selection.view === "qa"} disabled={!rag.configured || rag.saving || rag.submissionBlocked || Boolean(rag.saveError)} answerActionBusy={rag.saving} messages={rag.messages} initializing={rag.initializing}
         messageTimes={rag.messageTimes} questionEditing={rag.questionEditing} editableQuestionIds={rag.editableQuestionIds} questionEdit={rag.questionEdit}
         historyUnavailable={Boolean(rag.error)}
         onBeginQuestionEdit={rag.beginQuestionEdit} onQuestionEditChange={rag.changeQuestionEdit} onCancelQuestionEdit={rag.cancelQuestionEdit}
@@ -365,7 +365,16 @@ export function Workspace() {
           <InlineStatus show={Boolean(rag.error && !rag.questionEdit?.orphaned)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.error}</span><button type="button" disabled={rag.saving || rag.generating || !active} onClick={() => void rag.reloadSession()}>重试</button>{!rag.questionEdit && <button type="button" onClick={rag.clearError}>关闭</button>}</div></InlineStatus>
           <InlineStatus show={Boolean(((!rag.serverTask || rag.savingSelection) && (rag.saveError || rag.saving)))}><div className={`rag-message-state ${rag.saveError ? "error" : "note"} rag-navigation-error`} role={rag.saveError ? "alert" : "status"}>{rag.saveError && <CircleAlert size={15} aria-hidden="true" />}<span>{rag.saveError || "正在保存问答历史…"}</span>{rag.saveError && <>{rag.canRetrySave && <button type="button" disabled={rag.saving || !active} onClick={rag.retrySave}>重试保存</button>}<button type="button" disabled={rag.saving || !active} onClick={() => void rag.reloadSession()}>{rag.savingSelection ? "重新读取会话" : rag.serverTask ? "放弃未保存回答并重新读取" : "放弃本地回答并重新读取"}</button></>}</div></InlineStatus>
         </>}
-        availability={rag.configurationError ? <FeatureAvailability compact title="暂时无法提问" description={hosted ? "已有问答仍可查看。可在 AI 服务中核对模型和额度。" : "提问需要模型和日志检索服务，已有问答仍可查看。"} messages={[rag.configurationError]} onCheck={() => void rag.refreshConfiguration()} /> : undefined}
+        availability={rag.canAsk ? undefined : {
+          title: rag.setupRequired ? (hosted ? "问答服务暂不可用，请联系管理员" : "问答服务尚未配置") :
+            rag.configurationError ? "问答服务暂不可用" : rag.taskConnectionError ? "无法连接问答服务" :
+            hosted && !rag.platform.loading ? rag.platform.issue : "",
+          description: rag.setupRequired && !hosted ? "提问需要模型和日志检索服务。已有问答仍可查看。" : "已有问答仍可查看。",
+          actions: !rag.configured && <>
+            {rag.setupRequired && !hosted && <AiSettingsAction aiSettings={rag.aiSettings} className="button secondary" />}
+            <button type="button" className="button secondary" onClick={() => void rag.refreshConfiguration()}>重新检查</button>
+          </>
+        }}
         question={rag.question} stage={rag.stage} generating={rag.generating} themeMode={theme} answerMode={rag.answerMode} focusRequestToken={rag.focusToken} sessionNavigationToken={rag.navigationToken} answerStartToken={rag.answerStartToken}
         onQuestionChange={rag.setQuestion} onAnswerModeChange={rag.setAnswerMode} onSubmit={() => void rag.submit()} onStop={rag.stop} viewingPreviousAnswer={rag.viewingPreviousAnswer} onAnswerVersion={rag.selectAnswerVersion} onSaveAnswer={id => void rag.saveAnswer(id)} onDiscardAnswer={id => void rag.discardAnswer(id)} onRegenerate={id => void rag.regenerate(id)} onCitation={citation => void openRagCitation(citation)} />
     </div>

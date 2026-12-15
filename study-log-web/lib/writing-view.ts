@@ -1,6 +1,7 @@
 import type { ExtractedDocument } from "./upload-extract.ts";
 
 export interface WritingCapabilities {
+  settings?: { ai?: import("./ai-settings-form.ts").AiSettingsCapability };
   features: { aiWriting: { supported: boolean; configured: boolean } };
   aiConfiguration?: {
     provider: { configured: boolean; issues: Array<{ message: string }> };

@@ -17,6 +17,7 @@ const source = await fs.readFile(new URL('../hooks/use-rag.ts', import.meta.url)
 
 // Run the actual retained-view hook. Layout/focus remain browser acceptance gates.
 function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
+  let serviceEnabled = true;
   const id = randomUUID(), requests = [], removed = [], clients = [], routes = [], allocatedIds = [], legacyRequests = [], slots = [], effects = new Map();
   let instanceId = randomUUID();
   let capabilityReads = 0;
@@ -57,7 +58,7 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
       if (gate) { gate.start(); await gate.wait; }
       if (capabilityError) throw capabilityError;
       return { instanceId, features: { ragTasks: { supported: taskSupported, configured: true,
-      questionEditing: taskSupported, protocolVersion: 1 }, rag: { supported: true, configured: true } } };
+      questionEditing: taskSupported, protocolVersion: 1 }, rag: { supported: true, configured: serviceEnabled } } };
     }
     if (path.startsWith('/api/rag/sessions?q=')) return { sessions: [clone(saved)] };
     if (path === `/api/rag/tasks?sessionId=${id}`) return { tasks: [] };
@@ -95,7 +96,7 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
     createdAt: '2026-10-22T02:00:00Z', updatedAt: '2026-10-22T02:00:00Z', revision: 1,
     question: '修改问题', editMessageId: 'question', questionMessageId: undefined, replaceLast: false,
     mode: 'logs_only', state: 'failed', saveState: 'pending', partial: '', stage: '', error: '合成失败', saveError: '', result: null, ...values });
-  return { saved, requests, removed, options, settingsSaved() { window.dispatchEvent(new Event('study-log:ai-settings-saved')); }, get capabilityReads() { return capabilityReads; }, clients, routes, allocatedIds, legacyRequests, setInstance(value) { instanceId = value; }, task, render, settle, flushEffects, ApiRequestError, failRead(error) { readError = error; }, get ui() { return ui; },
+  return { setService(value) { serviceEnabled = value; }, saved, requests, removed, options, settingsSaved() { window.dispatchEvent(new Event('study-log:ai-settings-saved')); }, get capabilityReads() { return capabilityReads; }, clients, routes, allocatedIds, legacyRequests, setInstance(value) { instanceId = value; }, task, render, settle, flushEffects, ApiRequestError, failRead(error) { readError = error; }, get ui() { return ui; },
     failCapabilities(error) { capabilityError = error; },
     holdCapabilities() { let release, start; const started = new Promise(resolve => start = resolve), wait = new Promise(resolve => release = resolve);
       capabilityGate = { start, wait }; return { started, release }; },
@@ -475,4 +476,17 @@ test('question editing waits for current credit and never sends an edit to a rep
   assert.equal(f.ui.questionEdit.body, '改写草稿');
   f.ui.platform.select(a.id); f.render(); await f.ui.sendQuestionEdit();
   assert.equal(f.requests[0].modelId, a.id);
+});
+
+test('disabling QA keeps history and the draft, blocks new work and allows recovery', async t => {
+  const f = fixture(); t.after(() => f.dispose()); await f.settle();
+  f.ui.setQuestion('保留在原会话中的草稿'); f.render();
+  f.setService(false); await f.ui.refreshConfiguration(); await f.settle();
+  assert.equal(f.ui.canAsk, false); assert.equal(f.ui.setupRequired, true);
+  f.ui.setQuestion('不可编辑'); f.render();
+  await f.ui.submit(); assert.equal(await f.ui.newSession(), false);
+  assert.equal(f.requests.length, 0); assert.equal(f.ui.messages.length, 2);
+  assert.equal(f.ui.question, '保留在原会话中的草稿');
+  f.setService(true); await f.ui.refreshConfiguration(); await f.settle();
+  assert.equal(f.ui.canAsk, true); assert.equal(f.ui.question, '保留在原会话中的草稿');
 });

@@ -3,6 +3,7 @@ import {
   LoadingHintAnchor, LoadingHintPlacement, ModulePageHeader, READING_MAX_WIDTH, ToolbarAction, WORKSPACE_TIPS,
   WorkspaceBreakpoint, appFeedback, textNavigationKey, workspaceKey, workspaceSansFamily
 } from '@study-log/arkui';
+import { AiSetupHint } from '../../app/components/AiSetupHint';
 import { KeyCode, inputDevice } from '@kit.InputKit';
 import { MarkdownReader } from '../../common/ui/MarkdownReader';
 import { apiClient } from '../../common/network/ApiClient';
@@ -69,7 +70,7 @@ export struct QaPage {
   @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
   @Prop themePreference: string = 'system';
   @Prop workspaceActive: boolean = true;
-  @Prop configured: boolean = false;
+  @Prop @Watch('configurationChanged') configured: boolean = false;
   @Prop navigationSessionId: string = '';
   @Prop @Watch('navigationRequestChanged') navigationRequestRevision: number = 0;
   @Prop @Watch('discardRequested') discardRevision: number = 0;
@@ -105,6 +106,7 @@ export struct QaPage {
     onSessionReady: () => this.onSessionReady(),
     onBeforeSessionChange: () => this.onBeforeSessionChange(),
     resetComposerScroll: () => this.resetComposerScroll(),
+    isConfigured: () => this.configured,
     beforeSend: () => { this.followAnswer = true; this.onDraftChange(false); this.getUIContext().getFocusController().clearFocus(); },
     showComposer: () => this.setComposerHidden(false),
     afterFrame: (action: () => void) => this.getUIContext().postFrameCallback(new FrameAction(action))
@@ -152,6 +154,11 @@ export struct QaPage {
     void this.data.loadPlatformModels();
   }
 
+  private configurationChanged(): void {
+    this.setComposerHidden(false);
+    if (this.configured && this.data.taskMode && !this.data.taskReady) void this.data.refreshTasks();
+  }
+
   private focusQuestion(): void {
     this.questionFocused = true;
     this.setComposerHidden(false);
@@ -192,7 +199,7 @@ export struct QaPage {
     const focusRevision = this.questionFocusRevision;
     const sessionRevision = this.data.sessionRequestRevision;
     setTimeout(() => {
-      if (this.data.pageDisposed || !this.workspaceActive || focusRevision !== this.questionFocusRevision ||
+      if (this.data.pageDisposed || !this.workspaceActive || !this.data.canSendModel() || focusRevision !== this.questionFocusRevision ||
         sessionRevision !== this.data.sessionRequestRevision) return;
       focusControl.requestFocus('qa_question_input');
     }, 20);
@@ -202,13 +209,13 @@ export struct QaPage {
     const revision = this.data.sessionRequestRevision;
     const question = this.data.question;
     setTimeout(() => {
-      if (this.data.pageDisposed || !this.workspaceActive || revision !== this.data.sessionRequestRevision || question !== this.data.question) return;
+      if (this.data.pageDisposed || !this.workspaceActive || !this.data.canSendModel() || revision !== this.data.sessionRequestRevision || question !== this.data.question) return;
       this.questionController.caretPosition(position);
     }, 0);
   }
 
   private useExampleQuestion(question: string): void {
-    if (this.data.sending || this.data.question.trim() || this.composingQuestion) return;
+    if (!this.data.canSendModel() || this.data.sending || this.data.question.trim() || this.composingQuestion) return;
     this.data.question = question;
     this.onDraftChange(true);
     this.setComposerHidden(false);
@@ -218,9 +225,9 @@ export struct QaPage {
 
   private editFailedQuestion(id: string): void {
     const attempt = this.data.failedAttempt;
-    if (!attempt || attempt.answerId !== id || this.data.sending) return;
+    if (!this.data.canSendModel() || !attempt || attempt.answerId !== id || this.data.sending) return;
     const restore = (): void => {
-      if (this.data.failedAttempt !== attempt || this.data.sending) return;
+      if (!this.data.canSendModel() || this.data.failedAttempt !== attempt || this.data.sending) return;
       this.data.question = attempt.request.question;
       this.data.editingFailedId = id;
       this.data.answerMode = attempt.request.mode || 'logs_only';
@@ -373,7 +380,7 @@ export struct QaPage {
       .width(44).height(44).padding(0).borderRadius(22)
       .backgroundColor(Color.Transparent).stateEffect(false)
       .id('qa_scroll_to_bottom').accessibilityText('回到底部').bindTips('回到底部', WORKSPACE_TIPS)
-      .position({ left: '50%', bottom: (this.composerHidden ? 0 : this.composerHeight) + 8 }).translate({ x: -22 })
+      .position({ left: '50%', bottom: (this.hideComposer() ? 0 : this.composerHeight) + 8 }).translate({ x: -22 })
       .onHover((hovered: boolean) => this.bottomControlHovered = hovered)
       .onFocus(() => this.bottomControlFocused = true)
       .onBlur(() => this.bottomControlFocused = false)
@@ -399,7 +406,7 @@ export struct QaPage {
     .height(48)
     .hitTestBehavior(HitTestMode.Transparent)
     .margin({ right: this.isLargeWorkspace() ? 24 : 14, bottom: this.isLargeWorkspace() ? 24 : 14 })
-    .translate({ y: this.isLargeWorkspace() || this.composerHidden ? 0 : -this.composerHeight })
+    .translate({ y: this.isLargeWorkspace() || this.hideComposer() ? 0 : -this.composerHeight })
     .animation({ duration: 140, curve: Curve.Ease })
     .zIndex(4)
   }
@@ -413,6 +420,7 @@ export struct QaPage {
   private conversationPayload(): string {
     const edit = this.data.questionEdit();
     const editRevision = this.data.questionEditRevision;
+    const canAsk = this.canAsk();
     let previousTime: number = 0;
     const messages: QaRenderMessage[] = this.data.visibleAnswerMessages().map((message: QaAnswerMessage): QaRenderMessage => ({
       id: message.id, copied: this.copiedAnswerId === message.id, citations: message.citations, versions: message.versions, versionIndex: message.versionIndex,
@@ -422,8 +430,8 @@ export struct QaPage {
       timeLabel: message.role === 'user' ? this.questionTimeLabel(message.questionCreatedAt, previousTime,
         (time: number) => previousTime = time) : '',
       canEdit: this.workspaceActive && message.role === 'user' && this.data.canEditQuestion(message.id),
-      editSupported: message.role === 'user' && this.data.questionEditingSupported(),
-      editBusy: !this.workspaceActive || this.data.sending || this.data.taskSaving,
+      editSupported: canAsk && message.role === 'user' && this.data.questionEditingSupported(),
+      editBusy: !canAsk || !this.workspaceActive || this.data.sending || this.data.taskSaving,
       editNeedsReview: edit?.messageId === message.id && (!edit.baseVersion || edit.baseVersion !== this.data.sessionVersion || !!edit.error),
       editContent: edit?.messageId === message.id ? edit.content : undefined,
       editError: edit?.messageId === message.id ? edit.error : undefined,
@@ -434,16 +442,22 @@ export struct QaPage {
       status: message.status,
       stage: message.role === 'assistant' && message.status === 'streaming' ? this.data.statusText : '',
       failure: this.data.failedAttempt?.answerId === message.id ? this.data.errorMessage : '',
-      attemptId: this.data.failedAttempt?.answerId === message.id ? message.id : '',
+      attemptId: this.data.failedAttempt?.answerId === message.id && (canAsk || this.data.failedAttempt.saveOnly) ? message.id : '',
       groundingWarning: message.groundingWarning
     }));
     this.data.orphanQuestionEdits().forEach((draft: QaQuestionEdit): void => {
       messages.push({ id: draft.messageId, role: 'user', content: draft.content, copied: this.copiedAnswerId === draft.messageId,
         editContent: draft.content, editToken: draft.token, editOrphan: true, editRevision,
-        editBusy: !this.workspaceActive || this.data.sending || this.data.taskSaving,
+        editBusy: !canAsk || !this.workspaceActive || this.data.sending || this.data.taskSaving,
         editError: draft.error || '原问题已不在当前会话中，编辑稿仍保留，可复制或取消', documentKey: this.data.sessionDocumentKey });
     });
     return JSON.stringify(messages);
+  }
+
+  private hideComposer(): boolean { return this.composerHidden && this.canAsk(); }
+
+  private canAsk(): boolean {
+    return this.configured && (!this.data.taskMode || this.data.taskReady) && this.data.canSendModel();
   }
 
   private hasConversation(): boolean { return this.data.messages.length > 0 || this.data.orphanQuestionEdits().length > 0; }
@@ -519,10 +533,10 @@ export struct QaPage {
         ModulePageHeader({ title: '知识问答',
           headerId: 'desktop_page_qa', onOpenLog: this.onOpenLog })
       }
-      if (this.data.taskMode && this.data.taskError || this.data.noticeMessage ||
+      if (this.configured && this.data.taskMode && this.data.taskError || this.data.noticeMessage ||
         !this.data.failedAttempt && !(this.data.failedSessionId && this.data.messages.length === 0) && this.data.errorMessage) {
         Column({ space: 0 }) {
-          if (this.data.taskMode && this.data.taskError) {
+          if (this.configured && this.data.taskMode && this.data.taskError) {
             InlineStatus({ compact: true, text: this.data.taskError, error: true, retry: true,
               onRetry: () => this.data.refreshTasks() })
           } else {
@@ -549,6 +563,16 @@ export struct QaPage {
                 LoadFailure({ title: '会话读取失败', message: this.data.errorMessage,
                   onRetry: () => this.retrySession() })
               }.width('100%').height('100%').padding({ bottom: this.composerHeight })
+            } else if (!this.hasConversation() && !this.configured) {
+              AiSetupHint({ emptyQuestion: true, message: this.data.platformAccounts ?
+                '请联系管理员。已有问答仍可查看。' : '提问需要模型和日志检索服务。已有问答仍可查看。', onOpen: this.onOpenAiSettings })
+            } else if (!this.hasConversation() && !this.canAsk()) {
+              if (this.data.taskMode && !this.data.taskReady && !this.data.taskError || this.data.platformLoading) {
+                ContentLoadingState({ text: '正在检查问答服务…' }).padding({ bottom: this.composerHeight })
+              } else {
+                EmptyState({ embedded: true, symbol: $r('sys.symbol.message'), title: '暂时无法提问',
+                  description: '已有问答仍可查看。' }).height('100%').padding({ bottom: this.composerHeight })
+              }
             } else if (!this.hasConversation()) {
               Column({ space: 12 }) {
                 EmptyState({ embedded: true, symbol: $r('sys.symbol.message'), title: '关于日志，你想了解什么？', description: '从已有记录中回顾收获、查找线索。也可以选择下面的问题，修改后再发送。' })
@@ -639,129 +663,129 @@ export struct QaPage {
             }
 
             Column({ space: 6 }) {
-              Column({ space: 8 }) {
-                if (this.data.platformAccounts) {
-                  Row({ space: 8 }) {
-                    Select(this.data.platformModels.map((model: QaPlatformModel): SelectOption => ({ value: model.name })))
-                      .selected(this.data.platformModels.findIndex((model: QaPlatformModel) => model.id === this.data.platformModelId))
-                      .value(this.data.platformModels.find((model: QaPlatformModel) => model.id === this.data.platformModelId)?.name || '选择模型')
-                      .controlSize(ControlSize.SMALL).font({ size: 12, family: workspaceSansFamily(this.workspaceBreakpoint) }).layoutWeight(1)
-                      .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
-                      .menuBackgroundColor($r('app.color.canvas')).optionBgColor($r('app.color.canvas'))
-                      .optionFont({ size: 14, family: workspaceSansFamily(this.workspaceBreakpoint) }).optionFontColor($r('app.color.ink'))
-                      .selectedOptionBgColor($r('app.color.surface_card')).selectedOptionFontColor($r('app.color.ink'))
-                      .height(36).padding({ left: 8, right: 8 }).borderRadius(8)
-                      .border({ width: 1, color: $r('app.color.hairline') })
-                      .enabled(!this.data.platformLoading && !this.data.sending && this.data.platformModels.length > 0)
-                      .onSelect((index: number) => { this.data.platformModelId = this.data.platformModels[index]?.id || ''; })
-                      .id('qa_platform_model')
-                    if (this.data.platformRemaining >= 0) {
-                      Text('本月可用额度：' + formatPlatformCredit(this.data.platformRemaining))
-                        .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
-                    }
-                    ToolbarAction({ label: '刷新', showIcon: false, controlHeight: 32, available: !this.data.platformLoading,
-                      onAction: () => { void this.data.loadPlatformModels(); } })
-                  }.width('100%')
-                  if (this.data.platformIssue()) Text(this.data.platformIssue()).fontSize(12)
-                    .fontColor(this.data.platformError ? $r('app.color.error') : $r('app.color.muted')).width('100%')
-                }
-                TextArea({ text: this.data.question, controller: this.questionController,
-                  placeholder: '询问学习日志中的内容' })
-                  .width('100%').constraintSize({ minHeight: 42, maxHeight: 126 }).fontSize(14)
-                  .padding({ left: 2, right: 2, top: 10, bottom: 10 })
-                  .enterKeyType(EnterKeyType.NEW_LINE)
-                  .key('qa_question_input').id('qa_question_input')
-                  .monopolizeEvents(true)
-                  .backgroundColor(Color.Transparent).border({ width: 0 }).borderRadius(0)
-                  .enabled(!this.data.sending && !this.data.questionEdit())
-                  .onFocus(() => this.focusQuestion())
-                  .onBlur(() => this.blurQuestion())
-                  .onTextSelectionChange((start: number, end: number) => {
-                    this.questionSelectionStart = start;
-                    this.questionSelectionEnd = end;
-                  })
-                  .onChange((value: string, preview?: PreviewText) => {
-                    this.composingQuestion = !!preview?.value;
-                    this.data.question = value;
-                    this.onDraftChange(!!value.trim());
-                    if (value.trim()) this.setComposerHidden(false);
-                  })
-                  .onKeyPreIme((event: KeyEvent) => {
-                    if (this.composingQuestion) return false;
-                    if (workspaceKey(event, KeyCode.KEYCODE_ENTER, false, true)) {
-                      const start = this.questionSelectionStart;
-                      this.data.question = this.data.question.slice(0, start) + '\n' + this.data.question.slice(this.questionSelectionEnd);
-                      this.scheduleQuestionCaret(start + 1);
-                      return true;
-                    }
-                    if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.configured && this.data.canSendModel()) this.data.send(); return true; }
-                    return false;
-                  })
-                  .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
-
-                if (!this.configured) {
-                  Row({ space: 8 }) {
-                    Text(this.data.platformAccounts ? '问答服务等待维护者配置' : '问答服务待配置，可查看历史。')
-                      .fontSize(12).fontColor($r('app.color.muted')).layoutWeight(1)
-                    if (!this.data.platformAccounts) ToolbarAction({ label: '设置 AI 服务', showIcon: false, controlHeight: 36, onAction: this.onOpenAiSettings })
-                  }.width('100%')
-                }
-
-                Row({ space: 8 }) {
-                  Row({ space: 0 }) {
-                    Button('仅依据日志', { type: ButtonType.Normal }).height(34).fontSize(12).fontWeight(FontWeight.Bold)
-                      .padding({ left: 9, right: 9 }).borderRadius(4)
-                      .clip(true)
-                      .fontColor(this.data.answerMode === 'logs_only' ? $r('app.color.ink') : $r('app.color.muted'))
-                      .backgroundColor(this.data.answerMode === 'logs_only' ? $r('app.color.canvas') : Color.Transparent)
-                      .onClick(() => this.data.answerMode = 'logs_only')
-                    Button('日志 + 通用知识', { type: ButtonType.Normal }).height(34).fontSize(12).fontWeight(FontWeight.Bold)
-                      .padding({ left: 9, right: 9 }).borderRadius(4)
-                      .clip(true)
-                      .fontColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.ink') : $r('app.color.muted'))
-                      .backgroundColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.canvas') : Color.Transparent)
-                      .onClick(() => this.data.answerMode = 'logs_and_general')
-                  }.height(42).padding(3).backgroundColor($r('app.color.surface_soft'))
-                  .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(6).clip(true)
-                  Blank()
-                  Button({ type: ButtonType.Normal }) {
-                    if (this.data.sending) Rect().width(13).height(13).fill(Color.White).radius(2)
-                    else Image($r('app.media.send')).width(17).height(17).objectFit(ImageFit.Contain)
+              if (!this.configured && this.hasConversation() && !this.data.sending) {
+                AiSetupHint({ message: this.data.platformAccounts ? '问答服务暂不可用，请联系管理员。' : '问答服务尚未配置。',
+                  onOpen: this.onOpenAiSettings })
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 }).backgroundColor($r('app.color.canvas'))
+              } else if (this.canAsk() || this.data.sending || this.configured && this.data.platformAccounts) {
+                Column({ space: 8 }) {
+                  if (this.configured && this.data.platformAccounts) {
+                    Row({ space: 8 }) {
+                      Select(this.data.platformModels.map((model: QaPlatformModel): SelectOption => ({ value: model.name })))
+                        .selected(this.data.platformModels.findIndex((model: QaPlatformModel) => model.id === this.data.platformModelId))
+                        .value(this.data.platformModels.find((model: QaPlatformModel) => model.id === this.data.platformModelId)?.name || '选择模型')
+                        .controlSize(ControlSize.SMALL).font({ size: 12, family: workspaceSansFamily(this.workspaceBreakpoint) }).layoutWeight(1)
+                        .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
+                        .menuBackgroundColor($r('app.color.canvas')).optionBgColor($r('app.color.canvas'))
+                        .optionFont({ size: 14, family: workspaceSansFamily(this.workspaceBreakpoint) }).optionFontColor($r('app.color.ink'))
+                        .selectedOptionBgColor($r('app.color.surface_card')).selectedOptionFontColor($r('app.color.ink'))
+                        .height(36).padding({ left: 8, right: 8 }).borderRadius(8)
+                        .border({ width: 1, color: $r('app.color.hairline') })
+                        .enabled(!this.data.platformLoading && !this.data.sending && this.data.platformModels.length > 0)
+                        .onSelect((index: number) => { this.data.platformModelId = this.data.platformModels[index]?.id || ''; })
+                        .id('qa_platform_model')
+                      if (this.data.platformRemaining >= 0) {
+                        Text('本月可用额度：' + formatPlatformCredit(this.data.platformRemaining))
+                          .fontSize(12).fontColor($r('app.color.muted')).maxLines(1).id('qa_platform_quota')
+                      }
+                      ToolbarAction({ label: '刷新', showIcon: false, controlHeight: 32, available: !this.data.platformLoading,
+                        onAction: () => { void this.data.loadPlatformModels(); } })
+                    }.width('100%')
+                    if (this.data.platformIssue()) Text(this.data.platformIssue()).fontSize(12)
+                      .fontColor(this.data.platformError ? $r('app.color.error') : $r('app.color.muted')).width('100%')
                   }
-                  .width(42).height(42).padding(0).borderRadius(6).clip(true)
-                  .id('qa_send')
-                  .backgroundColor(this.data.sending ? $r('app.color.surface_dark') : $r('app.color.primary'))
-                  .fontColor(Color.White)
-                  .opacity(this.data.sending && (this.data.receivedDone || !!this.data.pendingWrite) ||
-                    !this.data.sending && (this.data.sessionLoading || this.data.question.trim().length === 0) ? 0.58 : 1)
-                  .enabled(this.data.sending ? !this.data.receivedDone && !this.data.pendingWrite :
-                    this.configured && this.data.canSendModel() && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0)
-                  .accessibilityText(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
-                    '正在保存回答' : '停止生成') : '发送问题')
-                  .bindTips(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
-                    '正在保存回答' : '停止生成') : '发送问题', WORKSPACE_TIPS)
-                  .onClick(() => this.data.sending ? this.data.stop() : this.data.send())
+                  if (this.canAsk() || this.data.sending) {
+                    TextArea({ text: this.data.question, controller: this.questionController,
+                      placeholder: '询问学习日志中的内容' })
+                      .width('100%').constraintSize({ minHeight: 42, maxHeight: 126 }).fontSize(14)
+                      .padding({ left: 2, right: 2, top: 10, bottom: 10 })
+                      .enterKeyType(EnterKeyType.NEW_LINE)
+                      .key('qa_question_input').id('qa_question_input')
+                      .monopolizeEvents(true)
+                      .backgroundColor(Color.Transparent).border({ width: 0 }).borderRadius(0)
+                      .enabled(!this.data.sending && !this.data.questionEdit())
+                      .onFocus(() => this.focusQuestion())
+                      .onBlur(() => this.blurQuestion())
+                      .onTextSelectionChange((start: number, end: number) => {
+                        this.questionSelectionStart = start;
+                        this.questionSelectionEnd = end;
+                      })
+                      .onChange((value: string, preview?: PreviewText) => {
+                        this.composingQuestion = !!preview?.value;
+                        this.data.question = value;
+                        this.onDraftChange(!!value.trim());
+                        if (value.trim()) this.setComposerHidden(false);
+                      })
+                      .onKeyPreIme((event: KeyEvent) => {
+                        if (this.composingQuestion) return false;
+                        if (workspaceKey(event, KeyCode.KEYCODE_ENTER, false, true)) {
+                          const start = this.questionSelectionStart;
+                          this.data.question = this.data.question.slice(0, start) + '\n' + this.data.question.slice(this.questionSelectionEnd);
+                          this.scheduleQuestionCaret(start + 1);
+                          return true;
+                        }
+                        if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.canAsk()) this.data.send(); return true; }
+                        return false;
+                      })
+                      .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
+
+                    Row({ space: 8 }) {
+                      Row({ space: 0 }) {
+                        Button('仅依据日志', { type: ButtonType.Normal }).height(34).fontSize(12).fontWeight(FontWeight.Bold)
+                          .padding({ left: 9, right: 9 }).borderRadius(4)
+                          .clip(true)
+                          .fontColor(this.data.answerMode === 'logs_only' ? $r('app.color.ink') : $r('app.color.muted'))
+                          .backgroundColor(this.data.answerMode === 'logs_only' ? $r('app.color.canvas') : Color.Transparent)
+                          .onClick(() => this.data.answerMode = 'logs_only')
+                        Button('日志 + 通用知识', { type: ButtonType.Normal }).height(34).fontSize(12).fontWeight(FontWeight.Bold)
+                          .padding({ left: 9, right: 9 }).borderRadius(4)
+                          .clip(true)
+                          .fontColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.ink') : $r('app.color.muted'))
+                          .backgroundColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.canvas') : Color.Transparent)
+                          .onClick(() => this.data.answerMode = 'logs_and_general')
+                      }.height(42).padding(3).backgroundColor($r('app.color.surface_soft'))
+                      .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(6).clip(true)
+                      Blank()
+                      Button({ type: ButtonType.Normal }) {
+                        if (this.data.sending) Rect().width(13).height(13).fill(Color.White).radius(2)
+                        else Image($r('app.media.send')).width(17).height(17).objectFit(ImageFit.Contain)
+                      }
+                      .width(42).height(42).padding(0).borderRadius(6).clip(true)
+                      .id('qa_send')
+                      .backgroundColor(this.data.sending ? $r('app.color.surface_dark') : $r('app.color.primary'))
+                      .fontColor(Color.White)
+                      .opacity(this.data.sending && (this.data.receivedDone || !!this.data.pendingWrite) ||
+                        !this.data.sending && (this.data.sessionLoading || this.data.question.trim().length === 0) ? 0.58 : 1)
+                      .enabled(this.data.sending ? !this.data.receivedDone && !this.data.pendingWrite :
+                        this.canAsk() && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0)
+                      .accessibilityText(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
+                        '正在保存回答' : '停止生成') : '发送问题')
+                      .bindTips(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
+                        '正在保存回答' : '停止生成') : '发送问题', WORKSPACE_TIPS)
+                      .onClick(() => this.data.sending ? this.data.stop() : this.data.send())
+                    }
+                    .width('100%')
+                    .alignItems(VerticalAlign.Center)
+                  }
                 }
                 .width('100%')
-                .alignItems(VerticalAlign.Center)
+                .padding(10)
+                .backgroundColor($r('app.color.canvas'))
+                .border({ width: 0.5, color: $r('app.color.hairline_soft') })
+                .borderRadius(12)
+                .shadow({
+                  radius: this.getUIContext().vp2px(32),
+                  color: $r('app.color.popover_shadow'),
+                  offsetY: this.getUIContext().vp2px(12)
+                })
               }
-              .width('100%')
-              .padding(10)
-              .backgroundColor($r('app.color.canvas'))
-              .border({ width: 0.5, color: $r('app.color.hairline_soft') })
-              .borderRadius(12)
-              .shadow({
-                radius: this.getUIContext().vp2px(32),
-                color: $r('app.color.popover_shadow'),
-                offsetY: this.getUIContext().vp2px(12)
-              })
             }
             .width('100%')
             .padding({ left: this.composerHorizontalInset(), right: this.composerHorizontalInset(), bottom: 10 })
-            .opacity(this.composerHidden ? 0 : 1)
+            .opacity(this.hideComposer() ? 0 : 1)
             .onAreaChange((_old, area) => this.composerHeight = Number(area.height))
-            .translate({ y: this.composerHidden ? this.composerHeight : 0 })
-            .hitTestBehavior(this.composerHidden ? HitTestMode.None : HitTestMode.Default)
+            .translate({ y: this.hideComposer() ? this.composerHeight : 0 })
+            .hitTestBehavior(this.hideComposer() ? HitTestMode.None : HitTestMode.Default)
             .animation({ duration: 140, curve: Curve.Ease })
             this.qaScrollToBottomButton()
             if (!this.isLargeWorkspace()) this.qaBackToTopButton()

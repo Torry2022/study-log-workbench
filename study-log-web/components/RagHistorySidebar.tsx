@@ -21,6 +21,7 @@ interface RagHistorySidebarProps {
   sessionActivity: Record<string, "generating" | "saving" | "unsaved" | "unread">;
   onCollapse: () => void;
   onExpand: () => void;
+  canAsk: boolean;
   onNew: () => void;
   onQueryChange: (value: string) => void;
   onOpen: (id: string) => Promise<boolean>;
@@ -43,6 +44,7 @@ export function RagHistorySidebar({
   sessionActivity,
   onCollapse,
   onExpand,
+  canAsk,
   onNew,
   onQueryChange,
   onOpen,
@@ -295,7 +297,7 @@ export function RagHistorySidebar({
         <button className="sidebar-rail-button" onClick={onExpand} title="展开问答历史" aria-label="展开问答历史">
           <ChevronRight size={18} />
         </button>
-        <button className="sidebar-rail-button" onClick={onNew} title="新建问答" aria-label="新建问答">
+        <button className="sidebar-rail-button" disabled={!canAsk} onClick={onNew} title="新建问答" aria-label="新建问答">
           <SquarePen size={17} />
         </button>
         <button
@@ -339,7 +341,7 @@ export function RagHistorySidebar({
           <ChevronLeft size={16} />
         </button>
       </div>
-      <button className="button secondary full" type="button" onClick={onNew}>
+      <button className="button secondary full" type="button" disabled={!canAsk} onClick={onNew}>
         <Plus size={15} />
         新建问答
       </button>

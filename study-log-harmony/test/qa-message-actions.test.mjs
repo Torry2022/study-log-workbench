@@ -46,8 +46,8 @@ test('question date separators use only known original times, at day changes or 
 test('orphan drafts remain actual reader content even when no canonical messages remain', async () => {
   const Page = await pageMethods('  private conversationPayload(', '  private questionTimeLabel(');
   const draft = { messageId: 'removed', content: '可复制的草稿\n[S1]', token: 'edit-token', baseVersion: '', error: '' };
-  const page = Object.assign(new Page(), { workspaceActive: true, copiedAnswerId: '', data: {
-    questionEdit: () => draft, questionEditRevision: 2, sessionDocumentKey: 'session-key', messages: [],
+  const page = Object.assign(new Page(), { workspaceActive: true, configured: true, copiedAnswerId: '', data: {
+    canSendModel: () => true, questionEdit: () => draft, questionEditRevision: 2, sessionDocumentKey: 'session-key', messages: [],
     visibleAnswerMessages: () => [], orphanQuestionEdits: () => [draft], sending: false, taskSaving: false
   } });
   const payload = JSON.parse(page.conversationPayload());
@@ -55,6 +55,10 @@ test('orphan drafts remain actual reader content even when no canonical messages
   assert.equal(payload[0].editContent, draft.content); assert.equal(payload[0].editToken, draft.token);
   assert.equal(payload[0].editBusy, false); assert.equal(payload[0].documentKey, 'session-key');
   assert.equal(page.hasConversation(), true);
+  page.configured = false;
+  const [readOnly] = JSON.parse(page.conversationPayload());
+  assert.equal(readOnly.editContent, draft.content);
+  assert.equal(readOnly.editBusy, true);
 });
 
 test('reader edit bridge rejects old documents, hidden/disposed readers and malformed payloads', async () => {

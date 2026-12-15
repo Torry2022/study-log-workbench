@@ -2,6 +2,7 @@ import {
   AppDropdown, BottomScrollArea, EmptyState, FeedbackTone, InlineStatus, LoadFailure, SearchField,
   SearchPageHeader, WorkspaceBreakpoint, appFeedback, workspaceSerifFamily
 } from '@study-log/arkui';
+import { AiSetupHint } from '../../app/components/AiSetupHint';
 import { PlatformModelPicker } from '../../common/ui/PlatformModelPicker';
 import { apiClient } from '../../common/network/ApiClient';
 import { activeInstance, InstanceCapabilities } from '../../common/network/InstanceConfig';
@@ -334,13 +335,9 @@ export struct TaxonomyManagerPage {
                 $r('app.color.error') : $r('app.color.muted'))
             }
             if (!this.aiCapabilities?.features.aiTaxonomy.configured) {
-              Row({ space: 8 }) {
-                Text(this.data.classificationAvailable() ? '已有分类可手动调整。' : '配置模型后可由 AI 整理学习领域。')
-                  .fontSize(12).fontColor($r('app.color.muted')).layoutWeight(1)
-                Button('设置 AI 服务', { type: ButtonType.Normal }).height(36).padding({ left: 8, right: 8 })
-                  .borderRadius(8).fontSize(13).fontColor($r('app.color.primary_active'))
-                  .backgroundColor(Color.Transparent).onClick(this.onOpenAiSettings)
-              }.width('100%')
+              AiSetupHint({ message: this.data.classificationAvailable() ? '已有分类可手动调整。' :
+                (this.data.platform.hosted ? '暂时无法整理分类，请联系管理员。' : '配置 AI 服务后即可整理分类。'),
+                onOpen: this.onOpenAiSettings })
             } else if (!this.data.savedTaxonomy.domains.some((domain: string) => domain !== '其他')) {
               Text('点击 AI 整理分类，由已有小节提出领域和归类').fontSize(11).fontColor($r('app.color.muted'))
             } else if (this.data.hasChanges()) {

@@ -1,6 +1,6 @@
 import { LoadingHintPlacement, appFeedback, secondaryPageTransition } from '@study-log/arkui';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
-import { InstanceCapabilities } from '../../common/network/InstanceConfig';
+import { InstanceCapabilities, qaConfigured } from '../../common/network/InstanceConfig';
 import { QaPage } from '../../features/qa/QaPage';
 import { QaNavigationController } from '../../features/qa/QaNavigationController';
 import { RagSessionSummary } from '../../features/qa/QaModels';
@@ -51,7 +51,7 @@ export struct WorkspaceContent {
             themePreference: this.themePreference,
             navigationRequestRevision: this.modules.qaRequestRevision, discardRevision: this.modules.qaDiscardRevision,
             questionFocusRevision: this.modules.qaQuestionFocusRevision, topRevision: this.modules.topRequests[3],
-            configured: !!this.aiCapabilities?.features.rag.configured,
+            configured: qaConfigured(this.aiCapabilities),
             onOpenAiSettings: this.onOpenAiSettings,
             onSessionsChange: (sessions: RagSessionSummary[]) => this.qaNavigation.acceptQaNavigation(sessions),
             onTaskSessionsChange: (sessions: RagSessionSummary[]) => this.qaNavigation.acceptQaTaskNavigation(sessions),

@@ -1,3 +1,17 @@
+export type AiSettingsCapability = {
+  protocolVersion: number;
+  readable: boolean;
+  writable: boolean;
+  reauthRequired: boolean;
+  reason: string;
+};
+
+export function aiSettingsAccess(ai?: AiSettingsCapability) {
+  if (ai?.protocolVersion !== 1 || ai.readable !== true || typeof ai.writable !== "boolean" ||
+      typeof ai.reason !== "string" || typeof ai.reauthRequired !== "boolean") return "";
+  return ai.writable && ai.reauthRequired ? "edit" : "view";
+}
+
 export type AiSettingsSummary = {
   instanceId: string;
   revision: number;

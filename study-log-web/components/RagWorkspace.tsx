@@ -32,7 +32,7 @@ const RagAnswerBody = memo(function RagAnswerBody({ message, content, enabled, t
 
 interface RagWorkspaceProps {
   history?: RagHistoryControl;
-  availability?: ReactNode;
+  availability?: { title: string; description?: string; actions?: ReactNode };
   feedback?: ReactNode;
   historyUnavailable?: boolean;
   noLogs?: boolean;
@@ -133,6 +133,7 @@ export function RagWorkspace({
   const output = messages.at(-1);
   const presented = useSmoothRagAnswer(output, generating, sessionNavigationToken, answerStartToken, enabled);
   const presenting = generating || presented.pending;
+  const canAsk = !availability;
   const hasMessages = messages.length > 0;
 
   useEffect(() => {
@@ -150,8 +151,8 @@ export function RagWorkspace({
   }, [enabled, focusRequestToken]);
 
   useEffect(() => {
-    if (question.trim() || generating) setComposerHidden(false);
-  }, [generating, question]);
+    if (!canAsk || question.trim() || generating) setComposerHidden(false);
+  }, [canAsk, generating, question]);
 
   useLayoutEffect(() => {
     if (questionEdit?.error) followOutputRef.current = false;
@@ -216,7 +217,7 @@ export function RagWorkspace({
     textarea.style.height = 'auto';
     textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
     if (atBottom) { readingAnchorRef.current = null; followLatest(); }
-  }, [enabled, question, followLatest]);
+  }, [enabled, canAsk, question, followLatest]);
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -349,6 +350,7 @@ export function RagWorkspace({
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
+    if (!canAsk) return;
     if (!enabled || disabled || !question.trim() || generating || questionEdit) return;
     followOutputRef.current = true;
     onSubmit();
@@ -401,6 +403,33 @@ export function RagWorkspace({
   };
   const timeSeparators = ragTimeSeparators(messages.map(message => message.id), messageTimes || new Map());
 
+  const modelControls = modelPicker && <>
+    {modelPicker.models.length > 0 && <select aria-label="问答模型" value={modelPicker.selected}
+      onChange={event => modelPicker.select(event.target.value)} disabled={generating || modelPicker.loading}>
+      {!modelPicker.selected && <option value="" disabled>选择模型</option>}
+      {modelPicker.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+    </select>}
+    <button type="button" className={modelPicker.models.length ? "button icon-only" : "button secondary"}
+      aria-label="刷新模型与额度" title="刷新模型与额度" disabled={generating || modelPicker.loading} onClick={modelPicker.refresh}>
+      <RotateCcw size={16} />{!modelPicker.models.length && "刷新模型与额度"}
+    </button>
+    {canAsk && modelPicker.remaining !== null && <span className="rag-model-balance" role="status">{modelPicker.issue || "本月可用额度：" + formatPlatformCredit(modelPicker.remaining)}</span>}
+  </>;
+  const showNoticeBelow = hasMessages || Boolean(questionEdit?.orphaned);
+  const notice = availability && <WorkspaceState
+    kind={availability.title ? "empty" : "loading"}
+    icon={availability.title ? MessageSquareText : undefined}
+    layout={showNoticeBelow ? "compact" : "module"}
+    className={showNoticeBelow ? "rag-service-notice" : "rag-empty"}
+    title={availability.title || "正在检查问答服务"}
+    description={showNoticeBelow ? undefined : availability.description}
+    actions={(availability.title || generating) && <>
+      {availability.actions}
+      {modelControls}
+      {generating && <button type="button" className="button secondary" onClick={onStop}>停止生成</button>}
+    </>}
+  />;
+
   return (<>
     {enabled && <PageToolbar className="reader-toolbar-qa">
       <div className="module-title-block"><div className="reader-heading-row"><h2>知识问答</h2></div></div>
@@ -414,13 +443,13 @@ export function RagWorkspace({
           onInitialEnd={() => { followOutputRef.current = true; followLatest(); }} />
         {questionEdit?.orphaned && <div className="rag-question-editor" role="alert">
           <div className="rag-message-state error">原问题已不在当前会话中，修改稿仍保留。</div>
-          <textarea aria-label="保留的修改稿" value={questionEdit.body} maxLength={2000}
+          <textarea readOnly={!canAsk} aria-label="保留的修改稿" value={questionEdit.body} maxLength={2000}
             disabled={generating || answerActionBusy} onChange={event => onQuestionEditChange?.(event.target.value)} />
           <div className="rag-question-edit-actions"><button className="button secondary" type="button" onClick={() => void copyMessage({ id: questionEdit.id, role: "user", content: questionEdit.body })}>复制修改稿</button><button className="button secondary" type="button" onClick={onCancelQuestionEdit}>取消编辑</button></div>
         </div>}
         {initializing && messages.length === 0 ? (
           <WorkspaceState kind="loading" title="正在加载历史问答" className="rag-empty" />
-        ) : messages.length === 0 && historyUnavailable ? null : messages.length === 0 && !questionEdit?.orphaned ? (
+        ) : messages.length === 0 && historyUnavailable ? null : !showNoticeBelow && notice ? notice : !showNoticeBelow ? (
           <WorkspaceState
             kind="empty"
             icon={MessageSquareText}
@@ -460,7 +489,7 @@ export function RagWorkspace({
                       <div className="rag-message-state error" role="alert">
                         <CircleAlert size={15} aria-hidden="true" />
                         <span>{message.error || "回答生成失败"}</span>
-                        {(message.canRetry ?? index === messages.length - 1) && (
+                        {canAsk && (message.canRetry ?? index === messages.length - 1) && (
                           <button type="button" onClick={() => onRegenerate(message.id)} disabled={generating || disabled || !!question.trim() || message.canRetry === false}>
                             <RotateCcw size={13} />
                             重试
@@ -471,7 +500,7 @@ export function RagWorkspace({
                     {message.status === "stopped" && (
                       <div className="rag-message-state note" role="status">
                         <span>生成已停止</span>
-                        {(message.canRetry ?? index === messages.length - 1) && (
+                        {canAsk && (message.canRetry ?? index === messages.length - 1) && (
                           <button type="button" onClick={() => onRegenerate(message.id)} disabled={generating || disabled || !!question.trim() || message.canRetry === false}>
                             <RotateCcw size={13} />
                             重新生成
@@ -501,7 +530,7 @@ export function RagWorkspace({
                           {copiedMessageId === message.id ? <Check size={14} /> : <Copy size={14} />}
                           {copiedMessageId === message.id ? "已复制" : "复制"}
                         </button>
-                        {(message.canRegenerate ?? index === messages.length - 1) && (
+                        {canAsk && (message.canRegenerate ?? index === messages.length - 1) && (
                           <button type="button" onClick={() => onRegenerate(message.id)} disabled={generating || disabled || !!question.trim()}>
                             <RotateCcw size={14} />
                             重新生成
@@ -515,18 +544,18 @@ export function RagWorkspace({
                   </>
                 ) : (
                   questionEdit?.id === message.id ? <form className="rag-question-editor" onSubmit={event => { event.preventDefault(); followOutputRef.current = true; onSendQuestionEdit?.(); }}>
-                    <textarea autoFocus aria-label="编辑问题" value={questionEdit.body} maxLength={2000} disabled={generating || answerActionBusy}
+                    <textarea readOnly={!canAsk} autoFocus aria-label="编辑问题" value={questionEdit.body} maxLength={2000} disabled={generating || answerActionBusy}
                       onChange={event => onQuestionEditChange?.(event.target.value)} />
                     <div className="rag-question-edit-actions"><button className="button secondary" type="button" disabled={generating || answerActionBusy} onClick={onCancelQuestionEdit}>取消</button>
-                      <button className="button primary" type="submit" disabled={disabled || generating || answerActionBusy || !questionEdit.body.trim()}>发送</button></div>
+                      {canAsk && <button className="button primary" type="submit" disabled={disabled || generating || answerActionBusy || !questionEdit.body.trim()}>发送</button>}</div>
                   </form> : <>
                     <p>{message.content}</p>
                     <div className="rag-answer-actions rag-user-actions">
                       <button type="button" aria-label="复制问题" onClick={() => void copyMessage(message)}>{copiedMessageId === message.id ? <Check size={14} /> : <Copy size={14} />}{copiedMessageId === message.id ? "已复制" : "复制"}</button>
-                      <button type="button" aria-label="编辑此问题" disabled={!questionEditing || !editableQuestionIds.includes(message.id) || disabled || generating}
+                      {canAsk && <button type="button" aria-label="编辑此问题" disabled={!questionEditing || !editableQuestionIds.includes(message.id) || disabled || generating}
                         title={questionEditing ? "修改此问题并重新回答" : "当前会话暂不可修改问题"}
                         onClick={() => { followOutputRef.current = false; readingAnchorRef.current = null;
-                          scrollYRef.current = window.scrollY; onBeginQuestionEdit?.(message.id); }}><Pencil size={14} />编辑</button>
+                          scrollYRef.current = window.scrollY; onBeginQuestionEdit?.(message.id); }}><Pencil size={14} />编辑</button>}
                     </div>
                   </>
                 )}
@@ -537,12 +566,11 @@ export function RagWorkspace({
         )}
       </div>
 
-      <div className={`rag-composer-slot${composerHidden ? " is-hidden" : ""}`}>
+      <div className={`rag-composer-slot${canAsk && composerHidden ? " is-hidden" : ""}`}>
         {awayFromBottom && !initializing && <button className={`rag-scroll-bottom${presenting ? " is-generating" : ""}`} type="button" title="回到底部" aria-label="回到底部"
           onMouseDown={event => event.preventDefault()}
           onClick={returnToBottom}><span className="rag-scroll-busy" aria-hidden="true"><span /><span /><span /></span><ArrowDown className="rag-scroll-arrow" size={18} aria-hidden="true" /></button>}
-      <form className={`rag-composer${composerHidden ? " is-hidden" : ""}`} onSubmit={submit} ref={composerRef}>
-        {availability}
+      {canAsk ? <form className={`rag-composer${composerHidden ? " is-hidden" : ""}`} onSubmit={submit} ref={composerRef}>
         <textarea
           ref={textareaRef}
           value={question}
@@ -555,31 +583,25 @@ export function RagWorkspace({
           onFocus={() => setComposerHidden(false)}
         />
         <div className={modelPicker ? "rag-hosted-controls" : "rag-local-controls"}>
-        {modelPicker && <select aria-label="问答模型" value={modelPicker.selected} onChange={event => modelPicker.select(event.target.value)} disabled={generating || modelPicker.loading || !modelPicker.models.length}>
-          {!modelPicker.selected && modelPicker.models.length > 0 && <option value="" disabled>选择模型</option>}
-          {modelPicker.models.length ? modelPicker.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)
-            : <option value="">{modelPicker.loading ? "正在读取" : modelPicker.error || "暂无可用模型"}</option>}
-        </select>}
-        {modelPicker && <button type="button" className="button icon-only" aria-label="刷新模型与额度" title="刷新模型与额度" disabled={generating || modelPicker.loading} onClick={modelPicker.refresh}><RotateCcw size={16} /></button>}
-        {modelPicker && modelPicker.remaining !== null && <span className="rag-model-balance" role="status">{modelPicker.issue || "本月可用额度：" + formatPlatformCredit(modelPicker.remaining)}</span>}
-        <div className="rag-answer-mode" role="group" aria-label="回答知识范围">
-          <button
-            type="button"
-            className={answerMode === "logs_only" ? "active" : ""}
-            onClick={() => onAnswerModeChange("logs_only")}
-            disabled={generating}
-          >
-            仅依据日志
-          </button>
-          <button
-            type="button"
-            className={answerMode === "logs_and_general" ? "active" : ""}
-            onClick={() => onAnswerModeChange("logs_and_general")}
-            disabled={generating}
-          >
-            日志 + 通用知识
-          </button>
-        </div>
+          {modelControls}
+          <div className="rag-answer-mode" role="group" aria-label="回答知识范围">
+            <button
+              type="button"
+              className={answerMode === "logs_only" ? "active" : ""}
+              onClick={() => onAnswerModeChange("logs_only")}
+              disabled={generating}
+            >
+              仅依据日志
+            </button>
+            <button
+              type="button"
+              className={answerMode === "logs_and_general" ? "active" : ""}
+              onClick={() => onAnswerModeChange("logs_and_general")}
+              disabled={generating}
+            >
+              日志 + 通用知识
+            </button>
+          </div>
         </div>
         {generating ? (
           <button className="rag-send stop" type="button" onClick={onStop} title="停止生成" aria-label="停止生成">
@@ -590,7 +612,7 @@ export function RagWorkspace({
             <Send size={17} />
           </button>
         )}
-      </form>
+      </form> : showNoticeBelow && notice}
       </div>
     </div>
   </>);

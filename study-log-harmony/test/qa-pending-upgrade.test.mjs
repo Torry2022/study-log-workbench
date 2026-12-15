@@ -19,7 +19,7 @@ test('an unaccepted edit is invisible to the actual old app pending reader and s
   './ConnectionSelectionStore':{ConnectionSelectionStore:class{}}};
  const current=load(await readFile(new URL('../entry/src/main/ets/common/storage/InstanceStore.ets',import.meta.url),'utf8'),deps);
  const settings=new current.InstanceStore();await settings.initialize({});
- const get=f.transport.getForInstance;f.transport.getForInstance=async(...args)=>args[0]==='/capabilities'?{instanceId:f.instanceId,features:{ragTasks:{supported:true,configured:true,protocolVersion:1,questionEditing:true}}}:get(...args);
+ const get=f.transport.getForInstance;f.transport.getForInstance=async(...args)=>args[0]==='/capabilities'?{instanceId:f.instanceId,features:{rag:{supported:true,configured:true},ragTasks:{supported:true,configured:true,protocolVersion:1,questionEditing:true}}}:get(...args);
  let posts=0;f.transport.postForInstance=async()=>{posts++;throw Error('synthetic request never accepted');};
  const client=new f.QaTaskClient(f.transport,{read:()=>settings.readQaPending('synthetic'),write:raw=>settings.writeQaPending('synthetic',raw)},f.instanceId);t.after(()=>client.stop());
  await client.connect();const input={...submission(),baseVersion:'a'.repeat(64),editMessageId:'old-user'};

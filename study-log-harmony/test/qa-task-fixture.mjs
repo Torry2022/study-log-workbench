@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { randomUUID } from 'node:crypto';
 import ts from 'typescript';
+import { qaConfigured } from '../entry/src/main/ets/common/network/InstanceConfig.ts';
 
 export async function loadQaTasks(apiExports) {
   class ApiError extends Error { constructor(message, statusCode, code = '') { super(message); this.statusCode = statusCode; this.code = code; } }
   const network = apiExports || { ApiError, ApiStreamCancelledError: class extends Error {} };
-  const dependencies = { '../../common/network/ApiClient': network,
+  const dependencies = { '../../common/network/ApiClient': network, '../../common/network/InstanceConfig': { qaConfigured },
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } };
   const load = async name => {
     const source = await readFile(new URL(`../entry/src/main/ets/features/qa/${name}.ets`, import.meta.url), 'utf8');
@@ -41,7 +42,7 @@ export function submission(sessionId = randomUUID()) {
   return { submissionId: randomUUID(), sessionId, baseVersion: null, question: '待确认的合成问题', mode: 'logs_only' };
 }
 export function qaView() { return { onSessionsChange() {}, onSessionsError() {}, onActiveSessionChange() {}, onBusyChange() {}, onPendingChange() {},
-  onSessionReady() {}, onBeforeSessionChange: async () => {}, resetComposerScroll() {}, beforeSend() {}, showComposer() {}, afterFrame: action => action() }; }
+  onSessionReady() {}, onBeforeSessionChange: async () => {}, resetComposerScroll() {}, isConfigured: () => true, beforeSend() {}, showComposer() {}, afterFrame: action => action() }; }
 export const plain = value => JSON.parse(JSON.stringify(value));
 
 export async function fixture() {
@@ -65,7 +66,7 @@ export async function fixture() {
     },
     getForInstance: async (path, instance) => {
       requests.push({ method: 'GET', path, instance });
-      if (path === '/capabilities') return { instanceId, features: { ragTasks: { supported: true, configured: true, protocolVersion: 1 } } };
+      if (path === '/capabilities') return { instanceId, features: { rag: { supported: true, configured: true }, ragTasks: { supported: true, configured: true, protocolVersion: 1 } } };
       if (path === '/rag/tasks' || path.startsWith('/rag/tasks?sessionId=')) return { tasks: [...tasks.values()].filter(item => !path.includes('?') || item.sessionId === decodeURIComponent(path.split('sessionId=')[1])).map(plain) };
       const value = tasks.get(path.split('/').at(-1)); if (!value) throw new runtime.ApiError('deleted task', 404);
       return { task: plain(value) };

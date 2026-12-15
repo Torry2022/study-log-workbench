@@ -31,7 +31,7 @@ export function WritingPanel({ writing }: { writing: WritingController; themeMod
   }, [writing.instruction, writing.active, writing.visible]);
   if (!writing.active) return null;
   return <div className="writing-panel panel-body">
-    {(writing.configurationError || writing.configurationMessages.length > 0) && <FeatureAvailability title={writing.configurationError ? "暂时无法检查 AI 服务" : "暂时无法生成日志"} description="可以先整理学习材料，配置模型后再生成草稿。" messages={writing.configurationError ? [writing.configurationError] : writing.configurationMessages} busy={writing.configurationLoading} onCheck={() => void writing.refreshConfiguration()} />}
+    {(writing.configurationError || writing.configurationMessages.length > 0) && <FeatureAvailability aiSettings={writing.aiSettings} title={writing.configurationError ? "暂时无法检查 AI 服务" : "暂时无法生成日志"} description="可以先整理学习材料，配置模型后再生成草稿。" messages={writing.configurationError ? [writing.configurationError] : writing.configurationMessages} busy={writing.configurationLoading} onCheck={() => void writing.refreshConfiguration()} />}
     {!writing.date && <WorkspaceState kind="empty" title="未选择日志" description="选择记录日期后，可将学习材料整理成日志草稿。" layout="compact" className="inspector-empty-state" />}
     <PlatformModelPicker model={writing.platform} disabled={Boolean(writing.busy)} />
     <GenerationPresetControls presets={writing.presets} disabled={Boolean(writing.busy)} />

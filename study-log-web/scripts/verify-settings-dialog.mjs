@@ -5,19 +5,23 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { chromium, webkit, _electron as electron, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { initializeAiSettings } from '../../ops/ai-settings.mjs';
 
 const webRoot = path.resolve(import.meta.dirname, '..');
 const evidence = path.resolve(webRoot, '..', '.local', `settings-dialog-${Date.now()}`);
 const data = path.join(evidence, 'data');
 await fs.mkdir(data, { recursive: true });
-await fs.writeFile(path.join(data, '.instance.json'), JSON.stringify({ schemaVersion: 1, id: crypto.randomUUID() }));
+const instanceId = crypto.randomUUID(), config = path.join(evidence, 'config');
+await fs.writeFile(path.join(data, '.instance.json'), JSON.stringify({ schemaVersion: 1, id: instanceId }));
+await fs.mkdir(config);
+await initializeAiSettings({ root: config, instanceId, env: {} });
 await fs.writeFile(path.join(data, '2026-10_学习日志.md'), '## 2026-10-06\n\n### 合成记录\n\n用于测试。\n');
 const reservation = http.createServer();
 await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve));
 const port = reservation.address().port;
 await new Promise(resolve => reservation.close(resolve));
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(port)], {
-  cwd: webRoot, windowsHide: true, env: { ...process.env, LOG_ROOT: data, AI_SETTINGS_ROOT: path.join(evidence, 'config'), APP_PASSWORD: 'synthetic-password', SESSION_SECRET: crypto.randomBytes(32).toString('hex'), COOKIE_SECURE: 'false', CHAT_API_KEY: '', STUDY_LOG_MCP_TOKEN: '' }, stdio: ['ignore', 'pipe', 'pipe']
+  cwd: webRoot, windowsHide: true, env: { ...process.env, LOG_ROOT: data, AI_SETTINGS_ROOT: config, AI_SETTINGS_REMOTE_WRITE_ENABLED: 'false', APP_PASSWORD: 'synthetic-password', SESSION_SECRET: crypto.randomBytes(32).toString('hex'), COOKIE_SECURE: 'false', CHAT_API_KEY: '', STUDY_LOG_MCP_TOKEN: '' }, stdio: ['ignore', 'pipe', 'pipe']
 });
 let output = ''; server.stdout.on('data', chunk => { output += chunk; }); server.stderr.on('data', chunk => { output += chunk; });
 const url = `http://127.0.0.1:${port}/study-log`;
@@ -40,7 +44,7 @@ try {
           const material = page.getByPlaceholder('粘贴笔记、代码片段、课程内容或项目进展');
           if (!await material.isVisible()) await page.getByRole('button', { name: 'AI生成', exact: true }).first().click();
           await material.fill('需要保留的合成学习材料');
-          await page.getByRole('button', { name: '打开 AI 设置' }).first().click();
+          await page.getByRole('button', { name: '查看 AI 服务' }).first().click();
           const featureSettings = page.getByRole('dialog', { name: '设置', exact: true }); await expect(featureSettings).toBeVisible();
           await featureSettings.getByRole('button', { name: '关闭设置' }).click(); await expect(featureSettings).toBeHidden();
           await expect(material).toHaveValue('需要保留的合成学习材料');

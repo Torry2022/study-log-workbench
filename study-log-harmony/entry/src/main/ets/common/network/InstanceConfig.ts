@@ -53,6 +53,11 @@ function validFeature(feature: FeatureCapability): boolean {
   return !!feature && typeof feature.supported === 'boolean' && typeof feature.configured === 'boolean';
 }
 
+export function qaConfigured(capabilities?: InstanceCapabilities): boolean {
+  const rag = capabilities?.features.rag;
+  return !!rag?.supported && rag.configured;
+}
+
 export function validCapabilities(value: InstanceCapabilities): boolean {
   return !!value && value.apiContractVersion === 1 &&
     typeof value.instanceId === 'string' &&

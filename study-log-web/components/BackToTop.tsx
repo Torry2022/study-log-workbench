@@ -14,18 +14,17 @@ export function BackToTop({ view, active }: { view: WorkspaceView; active: boole
     if (!active) return;
     let timer: ReturnType<typeof setTimeout>, frame = 0;
     const reader = document.querySelector<HTMLElement>(`.view-${view} .reader`);
-    const composer = view === "qa" ? reader?.querySelector<HTMLElement>(".rag-composer") : null;
+    const slot = view === "qa" ? reader?.querySelector<HTMLElement>(".rag-composer-slot") : null;
     const surfaces = () => [document.scrollingElement, ...Array.from(reader?.querySelectorAll<HTMLElement>(".reader-preview-pane, .cm-scroller, .stats-shell-embedded") ?? [])]
       .filter((element): element is HTMLElement => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden]'));
     const update = (show = false) => {
       const items = surfaces();
       const top = Math.max(0, ...items.map(element => element.scrollTop));
       const progress = Math.max(0, ...items.map(element => element.scrollHeight > element.clientHeight ? element.scrollTop / (element.scrollHeight - element.clientHeight) : 0));
-      const slot = composer?.parentElement;
       const bounds = slot?.getBoundingClientRect();
       const button = control.current?.getBoundingClientRect();
       const overlaps = bounds && button && button.left < bounds.right && button.right > bounds.left;
-      const clearance = composer && slot && !composer.classList.contains("is-hidden") && overlaps ?
+      const clearance = slot && !slot.classList.contains("is-hidden") && overlaps ?
         slot.offsetHeight + Math.max(0, parseFloat(getComputedStyle(slot).bottom) || 0) + 12 : 0;
       // Keep a focused control mounted through the last pixels of smooth scrolling.
       setState(previous => ({ visible: !(view === "qa" && document.querySelector('.rag-workspace[data-history-paginated="true"]')) && top > 0 && ((show && top > 8) || previous.visible), progress: Math.min(1, progress), right: Math.max(24, innerWidth - (reader?.getBoundingClientRect().right ?? innerWidth) + 24), clearance }));
@@ -36,9 +35,9 @@ export function BackToTop({ view, active }: { view: WorkspaceView; active: boole
       cancelAnimationFrame(frame); frame = requestAnimationFrame(() => update(true)); scheduleHide();
     };
     const resize = new ResizeObserver(() => update()); if (reader) resize.observe(reader);
-    if (composer) resize.observe(composer);
+    if (slot) resize.observe(slot);
     const changes = new MutationObserver(() => update());
-    if (composer) changes.observe(composer, { attributes: true, attributeFilter: ["class"] });
+    if (slot) changes.observe(slot, { attributes: true, attributeFilter: ["class"] });
     if (control.current) changes.observe(control.current, { attributes: true, attributeFilter: ["style"] });
     const windowResize = () => update();
     window.addEventListener("resize", windowResize);

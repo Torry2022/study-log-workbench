@@ -1,3 +1,4 @@
+import { qaConfigured } from '../entry/src/main/ets/common/network/InstanceConfig.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -58,11 +59,12 @@ function fixture() {
   const module = { exports: {} }, focused = [], pending = [], actions = [];
   const code = `${bridgeSource.replace(/^import .*;\r?\n/gm, '')}\nexport class Root { ${methods} }`;
   runInNewContext(ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
-    { module, exports: module.exports, AppStorage: { get: () => false },
+    { module, exports: module.exports, qaConfigured, AppStorage: { get: () => false },
       focusControl: { requestFocus: id => { focused.push(id); return true; } } });
   const root = new module.exports.Root();
   Object.assign(root, { connected: true, isWide: () => true, focusRegion: -1, selectedModule: 0,
     sidebar: { collapsedModules: [false, false, false, false, false] }, reading: { logsReadingMode: false },
+    workspaceAiCapabilities: { features: { rag: { supported: true, configured: true } } },
     modules: {}, qaNavigation: {}, desktopWindowChrome: true, menuFocusRevision: 0, desktopCommands: { blocked: () => false },
     clearModuleNavigation: () => { root.workspaceNavigationView = undefined; },
     openHelp: () => actions.push('help'), requestModule: (tab, _notes, _qa, action) => pending.push({ tab, action }),
@@ -110,4 +112,13 @@ test('new-document commands wait for the shared leave-confirmation path and reje
   f.root.modules.qaBusy = true; f.commands.editorCommand('newQa'); assert.equal(f.pending.length, 2);
   f.commands.editorCommand('newLog'); f.root.registerWorkspaceNavigation({}); f.pending[2].action();
   assert.equal(f.actions.length, 3);
+});
+
+test('new question shortcut leaves the current document alone while Q&A is unavailable', () => {
+  const f = fixture();
+  for (const [supported, configured] of [[true, false], [false, true]]) {
+    f.root.workspaceAiCapabilities = { features: { rag: { supported, configured } } };
+    f.commands.editorCommand('newQa');
+    assert.deepEqual(f.pending, []);
+  }
 });

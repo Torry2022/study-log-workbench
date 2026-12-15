@@ -12,6 +12,7 @@ interface Options {
   onApply: (date: string, original: string, highlighted: string) => Promise<boolean>;
 }
 interface Capabilities {
+  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
   features: { aiHighlighting?: { supported: boolean; configured: boolean } };
   aiConfiguration?: { provider: { issues: Array<{ message: string }> }; templates: { highlighting?: { issue?: { message: string } } } };
 }
@@ -96,7 +97,7 @@ export function useHighlighting(options: Options) {
     } catch (error) { if (token === epoch.current) feedback(error instanceof Error ? error.message : "应用标注失败，当前草稿未修改", "error"); return false; }
     finally { if (token === epoch.current) { applying.current = false; setBusy(false); } }
   }
-  return { platform, active: options.active, visible: options.visible, date: options.date, review, busy, stale, status, statusKind,
+  return { platform, aiSettings: configurationError ? undefined : capabilities?.settings?.ai, active: options.active, visible: options.visible, date: options.date, review, busy, stale, status, statusKind,
     configured, inputProblem, configurationLoading, configurationError, configurationMessages,
     refreshConfiguration, request, cancel, closeReview, apply };
 }

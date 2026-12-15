@@ -10,6 +10,7 @@ import type { TaxonomySuggestion, TaxonomySuggestionResult } from "@/lib/ai-taxo
 
 interface Options { active: boolean; visible: boolean; busy: boolean; draft: Taxonomy; saved: Taxonomy; onApply: (taxonomy: Taxonomy) => void }
 interface Capabilities {
+  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
   features: { aiTaxonomy?: { supported: boolean; configured: boolean } };
   aiConfiguration?: { provider: { issues: Array<{ message: string }> } };
 }
@@ -112,7 +113,7 @@ export function useTaxonomySuggestions(options: Options) {
       if (requestRef.current === controller && !controller.signal.aborted) setStatus(error instanceof Error ? error.message : "核对分类版本失败，草稿未修改");
     } finally { if (requestRef.current === controller) { requestRef.current = null; setPhase("idle"); } }
   }
-  return { platform, review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, inputProblem,
+  return { platform, aiSettings: configurationError ? undefined : configuration?.settings?.ai, review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, inputProblem,
     refreshConfiguration, request, cancel: () => { cancel(); setStatus("已取消分类建议请求。"); }, discard, editSuggestion, apply };
 }
 export type TaxonomySuggestionsController = ReturnType<typeof useTaxonomySuggestions>;

@@ -17,6 +17,7 @@ const helpers = ['composerText', 'stopButton', 'savingAnswer'].map(name =>
 const module = { exports: {} };
 const code = ts.transpileModule(`export class ButtonState {
   ${helpers}
+  ${source.match(/  private canAsk\(\): boolean \{[\s\S]*?\n  \}/)[0]}
   enabled() { return ${expression('enabled', 'accessibilityText')}; }
   opacity() { return ${expression('opacity', 'enabled')}; }
   label() { return ${expression('accessibilityText', 'bindTips')}; }
@@ -37,6 +38,7 @@ test('native send stop and save states use the same action palette and disabled 
   for (const [values, enabled, label, color, opacity] of [
     [{}, false, '发送问题', 'primary', 0.58],
     [{ question: '合成输入' }, true, '发送问题', 'primary', 1],
+    [{ question: '合成输入', taskMode: true, taskReady: false }, false, '发送问题', 'primary', 1],
     [{ question: '合成输入', canSendModel: () => false }, false, '发送问题', 'primary', 1],
     [{ sending: true }, true, '停止生成', 'surface_dark', 1],
     [{ sending: true, receivedDone: true }, false, '正在保存回答', 'surface_dark', 0.58],

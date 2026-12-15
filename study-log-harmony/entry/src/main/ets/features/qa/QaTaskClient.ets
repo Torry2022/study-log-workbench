@@ -1,7 +1,7 @@
 import { ApiClient, ApiError } from '../../common/network/ApiClient';
 import { ReadCancellation } from '../../common/network/ReadCancellation';
 import { QaStreamParser } from './QaStreamParser';
-import { InstanceCapabilities } from '../../common/network/InstanceConfig';
+import { InstanceCapabilities, qaConfigured } from '../../common/network/InstanceConfig';
 import { QaTask, QaTaskListResponse, QaTaskResponse, QaTaskStorage, QaTaskSubmission, QaTaskSummary, taskActive, taskRetained, latestTask, validTask, validTaskSummary } from './QaTaskModels';
 
 interface RemoveResponse { removed: boolean; }
@@ -13,6 +13,8 @@ export class QaTaskClient {
   tasks: QaTask[] = [];
   pending: QaTaskSubmission[] = [];
   ready: boolean = false;
+  configured: boolean = false;
+  allowSubmission: () => boolean = () => true;
   questionEditing: boolean = false;
   error: string = '';
   connectionError: string = '';
@@ -47,7 +49,7 @@ export class QaTaskClient {
   }
   private pollDelay(): number {
     if (this.readFailures) return Math.min(15000, 1000 * Math.pow(2, Math.min(this.readFailures, 4)));
-    if (this.pending.length) return 1000;
+    if (this.pending.length && this.canSubmit()) return 1000;
     if (this.tasks.some(taskRetained)) return this.lastEventAt > Date.now() - 5000 ? 3000 : 1000;
     return 15000;
   }
@@ -158,6 +160,7 @@ export class QaTaskClient {
       if (legacy.length && this.storage.clearLegacy) await this.storage.clearLegacy();
       if (this.stopped || revision !== this.revision) return;
       const task = capability.features.ragTasks;
+      this.configured = qaConfigured(capability);
       this.questionEditing = task?.questionEditing === true;
       this.ready = !!task?.supported && task.configured && task.protocolVersion === 1;
       this.pending = values;
@@ -244,7 +247,7 @@ export class QaTaskClient {
           if (this.stopped || revision !== this.revision) return;
           const found = response.tasks.find((task: QaTaskSummary) => task.submissionId === input.submissionId);
           if (found) { await this.read(found.id); if (input.cancelRequested) await this.cancel(found.id); await this.updatePending(input, true); }
-          else await this.send(input);
+          else if (this.canSubmit()) await this.send(input);
         }
         this.readFailures = 0;
         if (!this.pending.length) this.error = ''; this.notify();
@@ -272,11 +275,15 @@ export class QaTaskClient {
       if (!this.tasks.some((old: QaTask) => old.id === task.id && old.revision >= task.revision && old.applicable === task.applicable)) await this.read(task.id);
     }
   }
+  private canSubmit(): boolean {
+    return this.ready && !this.stopped && this.configured && this.allowSubmission();
+  }
   async submit(input: QaTaskSubmission): Promise<void> {
     this.checkConnection();
     if (!this.ready || this.stopped) throw new Error('任务协议尚未就绪，请重试检查');
+    if (!this.canSubmit()) throw new Error('当前无法提问，请检查问答服务');
     if (input.editMessageId && !this.questionEditing) throw new Error('当前服务器不支持修改问题，请先更新服务器');
-    await this.updatePending(input); if (!this.stopped) await this.send(input);
+    await this.updatePending(input); if (this.canSubmit()) await this.send(input);
   }
   private async send(input: QaTaskSubmission): Promise<void> {
     if (input.editMessageId && !this.questionEditing) throw new Error('当前服务器不支持修改问题，待确认编辑仍保留');

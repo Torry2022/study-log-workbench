@@ -192,8 +192,11 @@ try {
     await page.route('**/api/rag/sessions?q=*', async route => { await pause(700); return route.fulfill({ status: 503, json: { error: '合成历史读取失败' } }); });
     await page.route('**/api/capabilities', route => route.fulfill({ status: 503, json: { error: '合成配置读取失败' } }));
     await page.getByRole('button', { name: '随记', exact: true }).click(); await page.getByRole('button', { name: '问答', exact: true }).click();
-    const availability = page.locator('.feature-availability'); await expect(availability).toBeVisible();
-    assert.ok((await availability.boundingBox()).height < 140); await availability.locator('summary').click(); await expect(availability).toContainText('合成配置读取失败');
+    const availability = workspace.locator('.rag-service-notice');
+    await expect(availability).toContainText('问答服务暂不可用');
+    assert.ok((await availability.boundingBox()).height < 140);
+    await expect(workspace.locator('.rag-composer, .rag-send, [aria-label="编辑此问题"]')).toHaveCount(0);
+    await expect(workspace.getByRole('button', { name: '复制问题', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: '历史问答更新失败，重试' })).toHaveAttribute('title', '合成历史读取失败');
     const afterFailure = await rowPosition(); (report.sidebarGeometry ||= []).push({ engine, before: beforeFailure, after: afterFailure });
     assert.ok(Math.abs((afterFailure.row - afterFailure.sidebar) - (beforeFailure.row - beforeFailure.sidebar)) < 1);

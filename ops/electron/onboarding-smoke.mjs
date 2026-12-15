@@ -38,14 +38,12 @@ async function check(page, entry) {
         await expect(page.locator('.favorites-empty-state')).toContainText('三级标题');
         await expect(page.locator('.favorites-empty-state').getByRole('button', { name:'前往日志', exact:true })).toBeVisible();
       } else if (view === 'qa') {
-        await expect(page.getByRole('group', { name:'示例问题', exact:true }).getByRole('button')).toHaveCount(3);
-        const notice = page.locator('.rag-composer .feature-availability');
-        await expect(notice).toBeVisible();
-        await expect(page.locator('.rag-example-question').last()).toBeInViewport({ratio:1});
-        await notice.locator('summary').click();
-        await expect(notice.getByRole('button', {name:'打开 AI 设置'})).toBeVisible();
-        await notice.locator('summary').click();
-        await expect(page.getByRole('button', { name:'发送问题', exact:true })).toBeDisabled();
+        const notice = page.locator('.rag-workspace .rag-empty');
+        await expect(notice).toContainText('问答服务尚未配置');
+        await expect(notice.getByRole('button', { name: entry === 'electron' ? '设置 AI 服务' : '查看 AI 服务' })).toBeInViewport({ratio:1});
+        await expect(page.getByRole('group', { name:'示例问题', exact:true })).toHaveCount(0);
+        await expect(page.getByLabel('输入知识库问题', { exact:true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name:'发送问题', exact:true })).toHaveCount(0);
       } else {
         await expect(page.locator('.stats-count-explanation')).toBeVisible();
         await expect(page.locator('.stats-count-explanation')).toContainText('数量不代表掌握程度');
@@ -61,8 +59,7 @@ async function check(page, entry) {
   await go('notes');
   await expect(page.getByRole('button', { name:'新建随记', exact:true })).toBeInViewport({ratio:1});
   await go('qa');
-  await expect(page.locator('.rag-example-question').last()).toBeInViewport({ratio:1});
-  await page.locator('.rag-composer .feature-availability summary').click();
+  await expect(page.getByRole('button', { name:'重新检查', exact:true })).toBeInViewport({ratio:1});
   await page.getByRole('button', { name:'重新检查', exact:true }).click();
   assert.equal(mutations, firstMutations, 'Viewing guidance must not create user data');
   assert.equal(modelCalls, 0);
@@ -92,15 +89,15 @@ async function check(page, entry) {
   await expect(page.locator('.favorites-empty-state')).toContainText('没有符合条件的收藏');
   await expect(page.locator('.favorites-empty-state').getByRole('button', { name:'前往日志', exact:true })).toHaveCount(0);
   const favorite = (await api('favorites')).favorites[0]; await api(`favorites?id=${encodeURIComponent(favorite.id)}`, { method:'DELETE' });
-  await go('qa'); const question = page.getByLabel('输入知识库问题', { exact:true });
-  await page.getByRole('group', { name:'示例问题', exact:true }).getByRole('button').first().click();
-  await expect(question).toHaveValue('帮我回顾最近记录的主要内容。'); await expect(question).toBeFocused();
-  await expect(page.getByRole('button', { name:'发送问题', exact:true })).toBeDisabled();
-  await question.fill('我自己正在写的问题'); await expect(page.getByRole('group', { name:'示例问题', exact:true })).toHaveCount(0);
-  await question.fill(''); await expect(page.getByRole('group', { name:'示例问题', exact:true })).toBeVisible();
   await page.route('**/api/capabilities', async route => {
     const response = await route.fetch(); const payload = await response.json(); payload.features.rag = { supported:true, configured:true }; await route.fulfill({ response, json:payload });
   });
+  await go('qa'); const question = page.getByLabel('输入知识库问题', { exact:true });
+  await page.getByRole('group', { name:'示例问题', exact:true }).getByRole('button').first().click();
+  await expect(question).toHaveValue('帮我回顾最近记录的主要内容。'); await expect(question).toBeFocused();
+  await expect(page.getByRole('button', { name:'发送问题', exact:true })).toBeEnabled();
+  await question.fill('我自己正在写的问题'); await expect(page.getByRole('group', { name:'示例问题', exact:true })).toHaveCount(0);
+  await question.fill(''); await expect(page.getByRole('group', { name:'示例问题', exact:true })).toBeVisible();
   await go('qa'); await page.getByRole('group', { name:'示例问题', exact:true }).getByRole('button').nth(1).click();
   await expect(question).toHaveValue('哪些记录讨论了同一个主题？'); await expect(page.getByRole('button', { name:'发送问题', exact:true })).toBeEnabled();
   assert.equal(modelCalls, 0); assert.equal((await api('rag/sessions')).sessions.length, 0);
@@ -130,6 +127,10 @@ try {
       const response = await fetch('/study-log/api/logs/day', { method:'DELETE', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ date, baseVersion:day.version }) });
       if (!response.ok) throw Error(`Synthetic log deletion: ${response.status}`);
     }, exampleDate);
+    await web.route('**/api/capabilities', async route => {
+      const response = await route.fetch(); const payload = await response.json();
+      payload.features.rag = { supported:true, configured:true }; await route.fulfill({ response, json:payload });
+    });
     for (const view of ['qa', 'stats']) {
       await web.goto(`${new URL(web.url()).origin}/study-log?view=${view}`);
       const empty = web.locator('.reader .workspace-state-module').filter({ visible:true });

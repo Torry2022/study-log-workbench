@@ -177,3 +177,24 @@ test('retry causal identity survives acknowledgement loss, pending cancellation 
   assert.equal(f.calls(),1);assert.equal(f.writes[0].retryTaskId,value.retryTaskId);assert.equal(f.local.values.size,0);
   assert.equal([...f.tasks.values()][0].state,'cancelled');second.stop();
 });
+
+test('read-only QA reconciles accepted tasks without submitting new or uncertain questions', async () => {
+  const f = fixture(), pending = input();
+  const key = 'study-log:rag-pending:v1:' + instance;
+  f.local.setItem(key, JSON.stringify([pending]));
+  let enabled = false;
+  const client = new RagTaskClient(instance, f.local, {
+    canSubmit: () => enabled, pending() {}, task() {}, rejected() {}, missing() {}, error() {}
+  }, f.request);
+  try {
+    await client.refresh();
+    await assert.rejects(client.submit(input()), /当前无法提问/);
+    assert.equal(f.writes.length, 0);
+    assert.deepEqual(JSON.parse(f.local.getItem(key)), [pending]);
+    enabled = true;
+    await client.refresh();
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.writes[0].submissionId, pending.submissionId);
+    assert.equal(f.local.getItem(key), null);
+  } finally { client.stop(); }
+});

@@ -84,3 +84,42 @@ test('a refresh keeps the chosen model through errors and requires consent to us
   assert.equal(controller.canSendModel(), true);
   controller.dispose();
 });
+
+test('missing service blocks every generation entry without losing drafts or history', async () => {
+  const { QaSessionController } = await loadQaTasks();
+  let configured = false, requests = 0;
+  const controller = new QaSessionController({ postStream: async () => { requests++; } },
+    { ...qaView(), isConfigured: () => configured });
+  const existing = [{ id: 'q', role: 'user', content: '已保存的问题' }, { id: 'a', role: 'assistant', content: '旧回答' }];
+  controller.messages = existing;
+  controller.question = '已输入的问题';
+  assert.equal(controller.canSendModel(), false);
+  await controller.send();
+  await controller.runAttempt({ request: { question: '重试' }, userId: 'q', answerId: 'a', saveOnly: false });
+  assert.equal(requests, 0);
+  assert.equal(controller.question, '已输入的问题');
+  assert.deepEqual(controller.messages, existing);
+  assert.equal(controller.messages[1].content, '旧回答');
+  configured = true;
+  assert.equal(controller.canSendModel(), true);
+  await controller.send();
+  assert.equal(requests, 1);
+  controller.dispose();
+});
+
+test('an unavailable service does not start a task or replace the current question on retry', async () => {
+  const { QaSessionController } = await loadQaTasks();
+  let writes = 0;
+  const client = { ready: true, questionEditing: true, submit: async () => { writes++; }, stop() {} };
+  const controller = new QaSessionController({}, { ...qaView(), isConfigured: () => false }, client);
+  controller.question = '等待服务恢复';
+  controller.taskCanRetry = true;
+  controller.selectedTask = { id: 'prior', question: '之前的提问' };
+  controller.blockTaskSubmission = () => false;
+  await controller.retryTask();
+  await controller.send();
+  assert.equal(writes, 0);
+  assert.equal(controller.question, '等待服务恢复');
+  assert.equal(controller.canEditQuestion('q'), false);
+  controller.dispose();
+});

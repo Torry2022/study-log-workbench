@@ -1,3 +1,4 @@
+import { InstanceCapabilities, qaConfigured } from '../../../common/network/InstanceConfig';
 import {
   BottomScrollArea, InlineStatus, InteractiveSurface, SearchField, WORKSPACE_TIPS, animateHover
 } from '@study-log/arkui';
@@ -5,6 +6,7 @@ import { RagSessionSummary } from '../QaModels';
 
 @Component
 export struct QaNavigation {
+  @Consume('workspaceAiCapabilities') private aiCapabilities: InstanceCapabilities | undefined;
   @Prop qaSessions: RagSessionSummary[] = [];
   @Prop qaSessionQuery: string = '';
   @Prop qaActiveSessionId: string = '';
@@ -200,7 +202,7 @@ export struct QaNavigation {
       }
       .width('100%').height(40).padding(0).backgroundColor($r('app.color.canvas'))
       .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8).clip(true)
-      .enabled(!this.qaBusy).onClick(() => this.onSession(''))
+      .enabled(!this.qaBusy && qaConfigured(this.aiCapabilities)).onClick(() => this.onSession(''))
       this.historySearch()
       List({ space: 4 }) {
         if (this.qaNavigationLoading && this.qaSessions.length === 0) {

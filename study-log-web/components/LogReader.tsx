@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -494,7 +494,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   const reloadLoading = <div className="log-reload-loading"><WorkspaceState kind="loading" title="正在加载日志" /></div>;
 
   return <>
-    <div className={`reader-toolbar-container${loading && content.trim() ? " pending" : ""}`} ref={toolbar}><div className={`reader-toolbar reader-toolbar-log${reading ? " reading-active" : ""}`}>
+    <PageToolbar ref={toolbar} pending={loading && Boolean(content.trim())} className={`reader-toolbar-log${reading ? " reading-active" : ""}`}>
       <div className="reading-mode-toolbar"><div className="reading-mode-identity"><BookOpen size={17} /><h2>{date}</h2></div><div className="reading-mode-actions">{dayNavigator()}{outlineButton}<button className="reading-mode-icon" type="button" aria-label="退出阅读" title="退出阅读模式" onClick={() => changeReading(false)}><Minimize2 size={17} /></button></div></div>
       <div className="reader-log-identity"><span className="eyebrow">{day?.fileName || reloadContext?.fileName || "学习日志"}</span><div className="reader-heading-row"><h2>{dateLabel}</h2></div></div>
       <div className="reader-controls reader-log-controls">
@@ -536,7 +536,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
         </div>
       </div>
       <div className="mobile-log-toolbar"><div className="mobile-log-identity"><strong>{dateLabel}</strong></div><div className="mobile-log-actions">{modeButtons(true)}{saveButton(true)}<button className="mobile-toolbar-icon" type="button" aria-label="更多日志操作" onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} /></button></div></div>
-    </div></div>
+    </PageToolbar>
     <div className={`reader-content editing-workspace mode-${mode}`} data-workspace-transition-surface>
     {mode !== "preview" && reloadLoading}
     <InlineStatus show={Boolean(linkError)}><div className="editor-navigation-status" role="alert">{linkError}</div></InlineStatus>

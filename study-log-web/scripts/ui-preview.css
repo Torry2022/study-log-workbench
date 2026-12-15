@@ -1,7 +1,7 @@
 main { width: min(840px, 100%); margin: auto; padding: 16px; }
-main > h1, main > section > h2 { font-family: var(--font-display); font-weight: 500; }
+main > h1, main > section h2 { font-family: var(--font-display); font-weight: 500; }
 h1 { font-size: 32px; }
-main > section > h2 { margin: 0; font-size: 22px; }
+main > section h2 { margin: 0; font-size: 22px; }
 main > section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -14,3 +14,4 @@ main > section {
 .preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .preview-alert { color: var(--error); line-height: 1.5; }
 .preview-actions label { display: flex; gap: 6px; align-items: center; }
+.preview-title { display: flex; justify-content: space-between; align-items: center; }

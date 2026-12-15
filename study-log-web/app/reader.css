@@ -1,8 +1,4 @@
 /* Reader rules retained from the established workspace. */
-.reader-toolbar-container {
-  display: contents;
-}
-
 @media (min-width: 1024px) {
   .view-log .reader-toolbar-container {
     display: block;
@@ -12,35 +8,6 @@
     container-name: reader-workspace;
     container-type: inline-size;
   }
-}
-
-.reader-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 32px 14px;
-  border-bottom: 1px solid var(--hairline-soft);
-  background: var(--canvas);
-}
-
-.reader-controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  min-width: 0;
-}
-
-.reader-toolbar h2 {
-  margin: 4px 0 0;
-  font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 500;
-  line-height: 1.1;
 }
 
 .reader-heading-row {

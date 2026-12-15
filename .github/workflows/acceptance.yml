@@ -46,6 +46,8 @@ jobs:
       - run: cd study-log-web && npx --no-install playwright install --with-deps chromium webkit
       - id: browser-build
         run: npm --prefix study-log-web run build 2>&1 | tee "$RUNNER_TEMP/ci-evidence/web-build.log"
+      - name: Verify shared UI package integrity
+        run: npm --prefix study-log-web run pack:ui -- "$RUNNER_TEMP/ui"
       - name: Shared controls and dialog behavior
         run: npm --prefix study-log-web run test:ui 2>&1 | tee "$RUNNER_TEMP/ci-evidence/ui.log"
       - name: Question editing

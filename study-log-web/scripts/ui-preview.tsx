@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Info, Monitor, RefreshCw } from "lucide-react";
 import {
   AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, IconButton, InlineStatus, Meter, PasswordInput,
-  QuickSettingsSheet, SettingsWindow, StatusMark, ThemeOptions, WorkspaceState, useFeedback, useMobileViewport,
-  type DialogHandle, type ThemePreference,
+  QuickSettingsSheet, SettingsWindow, StatusMark, ThemeOptions, ThemeMenu, WorkspaceState, useFeedback, useMobileViewport, useTheme,
+  type DialogHandle,
 } from "@study-log/ui";
 import "@study-log/ui/styles/ui.css";
 import "./ui-preview.css";
@@ -20,7 +20,7 @@ const clear = async () => {};
 
 function Preview() {
   useMobileViewport(true);
-  const [theme, setTheme] = useState<ThemePreference>("system");
+  const { preference: theme, theme: resolved, chooseTheme: changeTheme } = useTheme("preview-theme");
   const [feedback, notify] = useFeedback();
   const [warning, warn] = useState(false);
   const [confirm, ask] = useState(false);
@@ -30,10 +30,6 @@ function Preview() {
   const [page, select] = useState<"menu" | "appearance" | "about" | "diagnostics">("menu");
   const [dirty, change] = useState(false);
   const dialog = useRef<DialogHandle>(null);
-  function changeTheme(next: typeof theme) {
-    setTheme(next);
-    document.documentElement.dataset.theme = next === "system" ? matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" : next;
-  }
   const dismiss = () => notify(null);
   const done = () => notify({ tone: "success", message: "设置已保存" });
   const close = () => { change(false); open(null); };
@@ -61,7 +57,7 @@ function Preview() {
         : <WorkspaceState layout="compact" kind={loading ? "loading" : "empty"} title={loading ? "正在加载" : "没有符合条件的记录"} />}
     </section>
     <section>
-      <h2>主题与表单</h2>
+      <div className="preview-title"><h2>主题与表单</h2><ThemeMenu theme={resolved} preference={theme} onTheme={changeTheme} /></div>
       <ThemeOptions theme={theme} onTheme={changeTheme} />
       <div className="preview-actions">
         <label><input type="checkbox" /> 保留记录</label>

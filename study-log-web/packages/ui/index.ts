@@ -3,10 +3,15 @@ export { Button, IconButton, Meter, PasswordInput, Segmented, StatusMark } from 
 export { DiagnosticsExport } from "./components/DiagnosticsExport";
 export { Dialog, DialogFrame, DialogHeader, Sheet, type DialogHandle } from "./components/Dialog";
 export { SettingsWindow } from "./components/SettingsWindow";
-export { useMobileViewport } from "./hooks/use-mobile-viewport";
+export { useCompactLayout, useMobileViewport } from "./hooks/use-mobile-viewport";
 export { ConfirmDialog, type ConfirmationOptions } from "./components/ConfirmDialog";
 export { InlineStatus } from "./components/InlineStatus";
 export { QuickSettings, QuickSettingsSheet, QuickSettingsLink, ThemeOptions, type ThemePreference } from "./components/QuickSettings";
 export { WorkspaceState } from "./components/WorkspaceState";
 export { useDelayedBusy } from "./hooks/use-delayed-busy";
-export { containModalFocus, lockBodyScroll, useDialogExit } from "./hooks/use-dialog-exit";
+export { activateDrawer, containModalFocus, lockBodyScroll, useDialogExit } from "./hooks/use-dialog-exit";
+export { LoginIdentity } from "./components/LoginIdentity";
+export { Popover } from "./components/Popover";
+export { PageToolbar, SearchForm, ThemeLogo, ThemeMenu, WorkspaceHeader } from "./components/WorkspaceHeader";
+export { SidebarRail, SidebarToggle, WorkspaceSidebar } from "./components/WorkspaceSidebar";
+export { useTheme } from "./hooks/use-theme";

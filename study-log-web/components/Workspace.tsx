@@ -10,7 +10,7 @@ import { WorkspaceChrome } from "./WorkspaceChrome";
 import { LogReader } from "./LogReader";
 import { FeatureAvailability } from "./FeatureAvailability";
 import { useLogWorkspace } from "@/hooks/use-log-workspace";
-import { useTheme } from "@/hooks/use-theme";
+import { useTheme } from "@study-log/ui";
 import { useLogDraft } from "@/hooks/use-log-draft";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import { DraftRecoveryDialog } from "./DraftRecoveryDialog";

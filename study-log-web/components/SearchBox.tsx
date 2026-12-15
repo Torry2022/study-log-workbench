@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
 import type { SearchResult } from "@/lib/log-search";
-import { WorkspaceState } from "@study-log/ui";
+import { SearchForm, WorkspaceState } from "@study-log/ui";
 import { useSearchHistory } from "@/hooks/use-search-history";
 import "@/app/search.css";
 
@@ -129,8 +129,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
   }
 
   return <div className="search-area" ref={area}>
-    <form className="search-form" onSubmit={event => { event.preventDefault(); remember(trimmed); void runSearch(); }}>
-      <Search size={16} aria-hidden="true" />
+    <SearchForm onSubmit={event => { event.preventDefault(); remember(trimmed); void runSearch(); }}>
       <input ref={input} value={query} disabled={!active || selecting} maxLength={500}
         onChange={event => changeQuery(event.target.value)} onKeyDown={keyDown}
         onFocus={() => { if (showingHistory || submitted || loading || error) setOpen(true); }}
@@ -149,7 +148,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
       <button className="search-submit" type="submit" disabled={!active || !trimmed || loading || selecting} aria-label="搜索" title="搜索"><Search size={14} /></button>
       {(query || submitted) && <button className="search-clear" type="button" disabled={!active || selecting}
         onClick={() => { changeQuery(""); input.current?.focus(); }} aria-label="清空搜索"><X size={15} /></button>}
-    </form>
+    </SearchForm>
     {visible && <div className="search-popover" id="global-search-popover" role="listbox" aria-label="日志搜索结果" aria-busy={loading || selecting}>
       {loading ? <WorkspaceState kind="loading" title="正在搜索日志" layout="compact" /> : showingHistory ? <div className="search-history">
         <div className="search-history-header"><span>最近搜索</span><button type="button" onClick={() => { clear(); close(); }}>清除</button></div>

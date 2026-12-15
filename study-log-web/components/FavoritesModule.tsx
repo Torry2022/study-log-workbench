@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ArrowUpDown, ChevronDown, FileText, Grid2X2, LayoutList, Search, Star, X } from "lucide-react";
@@ -37,7 +37,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
   }
   if (!active || !favorites.active) return null;
   return <>
-    <div className={`reader-toolbar-container${favorites.loading && favorites.loaded ? " pending" : ""}`}><div className="reader-toolbar favorites-toolbar">
+    <PageToolbar pending={favorites.loading && favorites.loaded} className="favorites-toolbar">
       <div className="favorites-title-block module-title-block"><div className="reader-heading-row favorites-title-row"><h2>收藏中心</h2></div></div>
       <div className="reader-controls favorites-header-actions">
         <form className="favorites-search" onSubmit={event => { event.preventDefault(); favorites.filter({ query }); }}>
@@ -51,7 +51,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
         {viewSwitch("favorites-view-switch-desktop")}{viewSwitch("favorites-view-switch-mobile")}
         {onOpenLog && (!favorites.loaded || favorites.favorites.length > 0) && <button className="button secondary" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}
       </div>
-    </div></div>
+    </PageToolbar>
     <div className="reader-content reader-content-favorites"><div className="favorites-view">
       <InlineStatus show={Boolean(favorites.loaded && favorites.error)}><div className="favorites-error" role="alert">{favorites.error}<button className="button secondary" type="button" disabled={favorites.loading || favorites.busy} onClick={() => void favorites.reload()}>重试</button></div></InlineStatus>
       {!favorites.loaded ? favorites.error ? <WorkspaceState kind="error" title="收藏加载失败" description={favorites.error} className="favorites-empty-state" actions={<button className="button secondary" type="button" disabled={favorites.loading} onClick={() => void favorites.reload()}>重试</button>} /> : showInitialLoading ? <WorkspaceState kind="loading" title="正在加载收藏" className="favorites-empty-state" /> : null : <div className="result-surface-reveal" key={`${favorites.view}:${favorites.filters.sort}:${favorites.filters.group}:${favorites.filters.month}:${favorites.filters.query}:${favorites.filters.headingsOnly}:${favorites.filters.ignoreCase}`}>

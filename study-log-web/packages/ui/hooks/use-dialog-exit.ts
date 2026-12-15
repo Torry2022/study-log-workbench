@@ -6,6 +6,7 @@ const DIALOG_EXIT_DURATION_MS = 160;
 const modalStack: HTMLElement[] = [];
 const inertLocks = new WeakMap<HTMLElement, { count: number; previous: boolean }>();
 let lastPointerControl: HTMLElement | null = null;
+let pendingReturn: HTMLElement | null = null;
 let interactionSubscribers = 0;
 let bodyScrollLocks = 0;
 let restoreScroll: (() => void) | undefined;
@@ -53,9 +54,11 @@ function clearPointerControl() { lastPointerControl = null; }
 export function containModalFocus(container: HTMLElement, onEscape?: () => void) {
   container.inert = false;
   // WebKit does not focus a button when it is tapped; remember the actual opener.
-  const previousFocus = lastPointerControl?.isConnected && !container.contains(lastPointerControl)
-    ? lastPointerControl
+  // Replacing a sheet with a subpage must retain the original opener across the handoff.
+  const previousFocus = pendingReturn?.isConnected ? pendingReturn
+    : lastPointerControl?.isConnected && !container.contains(lastPointerControl) ? lastPointerControl
     : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  pendingReturn = null;
   const isolated: HTMLElement[] = [];
   let branch: HTMLElement = container;
   while (branch.parentElement && branch !== document.body) {
@@ -108,11 +111,19 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
     }
     // React can detach a form and its discard prompt in the same commit, in either order.
     // Restore focus after all sibling locks have been released.
+    pendingReturn = previousFocus;
     queueMicrotask(() => {
+      if (pendingReturn === previousFocus) pendingReturn = null;
       if (previousFocus?.isConnected && !previousFocus.closest('[inert]') &&
           (!modalStack.length || modalStack.at(-1)?.contains(previousFocus))) previousFocus.focus({ preventScroll: true });
     });
   };
+}
+
+export function activateDrawer(container: HTMLElement, onEscape: () => void) {
+  const unlockScroll = lockBodyScroll();
+  const releaseFocus = containModalFocus(container, onEscape);
+  return () => { releaseFocus(); unlockScroll(); };
 }
 
 export function useDialogExit<T extends HTMLElement = HTMLDivElement>(onEscape?: () => void) {

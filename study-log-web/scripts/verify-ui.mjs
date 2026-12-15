@@ -12,6 +12,27 @@ try {
       const button = name => page.getByRole('button', { name, exact: true });
       await page.goto(site.url);
       await page.evaluate(() => document.fonts.ready);
+      const trigger = button('切换主题模式');
+      await trigger.focus();
+      await page.keyboard.press('ArrowDown');
+      const menu = page.locator('.theme-popover');
+      await expect(menu.locator('button').first()).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(button('夜间模式')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(trigger).toBeFocused();
+      await expect(menu).toHaveCount(0);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await trigger.click();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await page.locator('h1').click();
+      await expect(menu).toHaveCount(0);
+      await button('跟随系统').click();
+      await page.emulateMedia({ colorScheme: 'light' });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       const toast = page.locator('.toast');
       await button('保存').click();
       await expect(toast).toHaveText('设置已保存');
@@ -121,6 +142,7 @@ try {
         await button('返回').click();
         await expect(overlay).toHaveAccessibleName('应用设置');
         await closeWindow();
+        await expect(button('快捷面板')).toBeFocused();
       }
       // Simulate a phone keyboard that shrinks and pans the visual viewport.
       await page.setViewportSize({ width: 390, height: 844 });

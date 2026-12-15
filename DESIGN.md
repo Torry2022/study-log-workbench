@@ -297,7 +297,7 @@ Web 的公共入口在 `study-log-web/packages/ui`。组件与交互从 `@study-
 
 在 `study-log-web` 执行 `npm run ui:preview` 可在本机查看开发用组件页。安装 Playwright 的 Chromium 和 WebKit 后运行 `npm run test:ui`，检查不同窗口下的键盘焦点、弹窗边界和反馈。组件页不随应用发布。
 
-需要在其他构建中使用时，运行 `npm run pack:ui -- <输出目录>`。压缩包包含 TSX 源码、样式、图标、字体和许可，使用方需编译 TSX 并提供对应的静态资源。固定包版本和完整性，升级时同步更新锁文件。使用相同版本号的已交付包不得覆盖。
+需要在其他构建中使用时，运行 `npm run pack:ui -- <输出目录>`。压缩包包含 TSX 源码、样式、图标、字体和许可，使用方需编译 TSX 并提供对应的静态资源。固定包版本和完整性，升级时同步更新锁文件。变动包内文件需递增版本，在 `scripts/ui-integrity.json` 追加构建输出的 SHA-512。旧版本的校验值保留，验收时重新打包核对。
 
 ## 工作台弹窗
 

@@ -28,3 +28,23 @@ test('shared components and hooks have no shadow copy in the application', async
     }
   }
 });
+
+test('applications do not redeclare base surfaces or the global feedback timer', async () => {
+  for (const file of await readdir(path.join(web, 'app'), { recursive: true })) {
+    if (!file.endsWith('.css')) continue;
+    const css = await readFile(path.join(web, 'app', file), 'utf8');
+    // Match only bare root declarations. Scoped layouts and content remain application-owned.
+    assert.doesNotMatch(css, /^\s*\.(?:button|ui-dialog|ui-backdrop|toast|theme-logo|theme-menu|topbar|confirmation-backdrop|settings-dialog|mobile-action-sheet|mobile-sheet-backdrop)\s*\{/m, file);
+  }
+  for (const file of await readdir(path.join(web, 'components'), { recursive: true })) {
+    if (!file.endsWith('.tsx')) continue;
+    const body = await readFile(path.join(web, 'components', file), 'utf8');
+    assert.doesNotMatch(body, /className="(?:toast|confirmation-backdrop|ui-backdrop|mobile-sheet-backdrop)"|setTimeout\(\(\)\s*=>\s*setFeedback\(null\)/, file);
+  }
+});
+
+test('desktop chrome and small-screen actions use the public package entry', async () => {
+  const chrome = await readFile(path.join(web, 'components/WorkspaceChrome.tsx'), 'utf8');
+  for (const name of ['WorkspaceHeader', 'WorkspaceSidebar', 'QuickSettingsSheet']) assert.ok(chrome.includes('<' + name));
+  assert.match(await readFile(path.join(web, 'app/layout.tsx'), 'utf8'), /@study-log\/ui\/styles\/ui.css/);
+});

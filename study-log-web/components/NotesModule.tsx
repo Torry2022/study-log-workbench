@@ -1,7 +1,7 @@
 "use client";
 
 import { NewNoteDraftRow } from "./DraftRecoveryDialog";
-import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { Bold, Check, ChevronLeft, FileImage, FileText, Italic, Lightbulb, Link2, MoreHorizontal, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
@@ -304,7 +304,7 @@ export function NotesModule({ notes, themeMode, onOpenLogTarget, exportAction, e
   const showInitialLoading = useDelayedBusy(notes.loading && !notes.loaded);
   if (!notes.active || !notes.visible) return null;
   return <>
-    <div className={`reader-toolbar-container${notes.loading && notes.loaded ? " pending" : ""}`}><div className="reader-toolbar notes-toolbar">
+    <PageToolbar pending={notes.loading && notes.loaded} className="notes-toolbar">
       <div className="notes-title-block module-title-block"><div className="reader-heading-row"><h2>随记</h2></div></div>
       <div className="reader-controls notes-header-actions">
         <form className="notes-search" onSubmit={event => { event.preventDefault(); notes.submitSearch(); }}>
@@ -317,7 +317,7 @@ export function NotesModule({ notes, themeMode, onOpenLogTarget, exportAction, e
         <button className="button secondary notes-new-mobile" type="button" disabled={notes.saving} onClick={() => void notes.openNew()} aria-label="新建随记"><Plus size={20} /></button>
         {onOpenLog && <button className="button secondary notes-open-log" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}
       </div>
-    </div></div>
+    </PageToolbar>
     <div className="reader-content reader-content-notes"><div className={`notes-workspace${notes.editorOpen ? " notes-workspace-editor secondary-page-reveal" : extraction ? " notes-workspace-tool secondary-page-reveal" : ""}`}>
       <InlineStatus show={Boolean((notes.loaded || notes.editorOpen || extraction) && notes.loadError)}><div className="notes-error" role="alert">{notes.loadError}<button className="button secondary" type="button" disabled={notes.loading} onClick={() => void notes.reload()}>重试</button></div></InlineStatus>
       <InlineStatus show={Boolean(notes.insertions.status)}><div className={notes.insertions.failed ? "notes-error" : "notes-feedback"} role={notes.insertions.failed ? "alert" : "status"}>{notes.insertions.status}</div></InlineStatus>

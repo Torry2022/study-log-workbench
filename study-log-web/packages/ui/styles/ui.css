@@ -11,3 +11,6 @@
 @import "./diagnostics.css";
 @import "./confirmation.css";
 @import "./quick-settings.css";
+@import "./chrome.css";
+@import "./search.css";
+@import "./login.css";

@@ -1,33 +1,11 @@
 "use client";
+import { withBasePath } from "@/lib/base-path";
 import { diagnosticFetch } from "@/lib/diagnostics";
-import { Button, PasswordInput } from "@study-log/ui";
+import { Button, LoginIdentity, PasswordInput } from "@study-log/ui";
 import { DiagnosticsDialog } from "./DiagnosticsPanel";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CircleAlert } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
-import { withBasePath } from "@/lib/base-path";
-
-function LoginKnowledgeTexture() {
-  return (
-    <span className="login-knowledge-texture" aria-hidden="true">
-      <span className="login-knowledge-belt login-knowledge-belt-falling" />
-      <span className="login-knowledge-belt login-knowledge-belt-rising" />
-      <span className="login-knowledge-details" />
-      <span className="login-knowledge-nodes" />
-      <span className="login-knowledge-marker login-knowledge-marker-falling" />
-      <span className="login-knowledge-marker login-knowledge-marker-rising" />
-    </span>
-  );
-}
-
-function ThemeLogo({ className = "" }: { className?: string }) {
-  return (
-    <span className={`${className} theme-logo`.trim()} aria-hidden="true">
-      <img className="theme-logo-light" src={withBasePath("/app-logo-light.svg")} alt="" />
-      <img className="theme-logo-dark" src={withBasePath("/app-logo-dark.svg")} alt="" />
-    </span>
-  );
-}
 
 type LoginProps = { onAuthenticated: () => void; notice?: string; accounts?: boolean };
 
@@ -136,19 +114,9 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
       : invitation === "expired" ? "邀请已失效" : invitation === "error" ? "暂时无法验证邀请" : "正在验证邀请";
     return (
       <main className="login-screen invitation-screen" aria-labelledby="invitation-title">
-        <section className="login-identity">
-          <LoginKnowledgeTexture />
-          <div className="login-brand-row">
-            <ThemeLogo className="brand-mark login-brand-mark" />
-            <span>学习日志</span>
-          </div>
-          <div className="login-statement invitation-welcome">
-            <h1 id="invitation-title" aria-label="欢迎使用学习日志工作台">欢迎使用<br />学习日志工作台</h1>
-            <div className="login-statement-copy">
-              <p>记录每天的技术学习<br />让日志易于检索、关联与回顾</p>
-            </div>
-          </div>
-        </section>
+        <LoginIdentity className="invitation-welcome">
+          <h1 id="invitation-title" aria-label="欢迎使用学习日志工作台">欢迎使用<br />学习日志工作台</h1>
+        </LoginIdentity>
         <section className="login-access" aria-labelledby="invitation-form-title">
           <div className="login-access-inner invitation-form">
             <h2 id="invitation-form-title" aria-live="polite">{title}</h2>
@@ -170,28 +138,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   }
 
   return (<main className="login-screen" aria-labelledby="login-title">
-        <section className="login-identity">
-          <LoginKnowledgeTexture />
-          <div className="login-brand-row">
-            <ThemeLogo className="brand-mark login-brand-mark" />
-            <span>学习日志</span>
-          </div>
-
-          <div className="login-statement">
-            <h1 id="login-title">
-              学习日志
-              <br />
-              工作台
-            </h1>
-            <div className="login-statement-copy">
-              <p>
-                记录每天的技术学习
-                <br />
-                让日志易于检索、关联与回顾
-              </p>
-            </div>
-          </div>
-        </section>
+        <LoginIdentity />
 
         <section className="login-access" aria-labelledby="login-form-title">
           <div className="login-access-inner">

@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, WorkspaceState, useDelayedBusy } from "@study-log/ui";
 
 import { BarChart3, CalendarDays, FileText, Tags } from "lucide-react";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
@@ -35,10 +35,10 @@ export function StudyStatsPage({ stats, onOpenEntry, onOpenLog }: Props) {
   const monthOptions = stats.months.some(month => month.id === stats.selectedMonth) ? stats.months :
     [...stats.months, { id: stats.selectedMonth, label: stats.selectedMonth, dayCount: 0, firstDate: null, lastDate: null }].filter(month => month.id);
   return <>
-    <div className="reader-toolbar-container"><div className="reader-toolbar reader-toolbar-stats">
+    <PageToolbar className="reader-toolbar-stats">
       <div className="module-title-block"><div className="reader-heading-row"><h2>学习统计</h2></div></div>
       <div className="reader-controls">{onOpenLog && <button className="button secondary" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}</div>
-    </div></div>
+    </PageToolbar>
     <div className="stats-shell stats-shell-embedded" inert={!stats.active}>
     <section className="stats-workspace stats-workspace-embedded stats-workspace-v2">
       <InlineStatus show={Boolean(stats.taxonomyError)}><div className="stats-feedback error" role="alert"><span>{stats.taxonomyError}</span>

@@ -10,7 +10,7 @@ import { ArrowDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, 
 import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RagSources, type RagSourceRequest } from "@/components/RagSources";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
-import { WorkspaceState } from "@study-log/ui";
+import { PageToolbar, WorkspaceState } from "@study-log/ui";
 import type { RagAnswerMode, RagChatMessage, RagCitation } from "@/lib/rag-types";
 import { stripRagCitationLabels } from "@/lib/rag-answer";
 import type { RagAnswerMessage } from "@/lib/rag-answer-versions";
@@ -402,10 +402,10 @@ export function RagWorkspace({
   const timeSeparators = ragTimeSeparators(messages.map(message => message.id), messageTimes || new Map());
 
   return (<>
-    {enabled && <div className="reader-toolbar-container"><div className="reader-toolbar reader-toolbar-qa">
+    {enabled && <PageToolbar className="reader-toolbar-qa">
       <div className="module-title-block"><div className="reader-heading-row"><h2>知识问答</h2></div></div>
       <div className="reader-controls">{onOpenLog && <button className="button secondary" type="button" onClick={onOpenLog}><FileText size={15} />日志</button>}</div>
-    </div></div>}
+    </PageToolbar>}
     <div onPointerDownCapture={releaseFollowing} onKeyDownCapture={releaseFollowing} ref={workspaceRef} data-history-paginated={Boolean(history?.window?.paginated)} className={`rag-workspace${messages.length > 0 ? " has-messages" : ""}`} hidden={!enabled}>
       <div className="rag-feedback">{feedback}</div>
       <div className="rag-conversation" aria-live="polite">

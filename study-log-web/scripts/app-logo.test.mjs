@@ -65,7 +65,7 @@ test('launch-only generation needs no browser dependency and leaves other platfo
 
 
 test('page Logos use white while application icons and page canvases retain their surfaces', async () => {
-  for (const file of ['app/login.css', 'app/workspace.css', '../ops/electron/connection.css', '../ops/desktop/ui.css']) {
+  for (const file of ['packages/ui/styles/chrome.css', '../ops/electron/connection.css', '../ops/desktop/ui.css']) {
     const css = await read(file);
     assert.equal(css.match(/\.theme-logo\s*\{[^}]*background:\s*(#[a-f0-9]+)/i)?.[1].toLowerCase(), '#ffffff', file);
     assert.match(css, /\.theme-logo\s*\{[^}]*background:\s*#1c1a17/i, `${file}: dark Logo surface`);

@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { BarChart3, CalendarDays, CircleHelp, ChevronLeft, ChevronRight, FileText, Highlighter, Lightbulb, LogOut, Menu, MessageSquareText, Monitor, Moon, MoreHorizontal, PanelRightOpen, Plus, Search, Settings, Star, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronLeft, ChevronRight, FileText, Highlighter, Lightbulb, MessageSquareText, PanelRightOpen, Plus, Search, Star, Wand2, X } from "lucide-react";
 import type { WorkspaceView } from "@/hooks/use-log-workspace";
 import type { DaySummary, MonthSummary } from "@/lib/types";
-import { withBasePath } from "@/lib/base-path";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { HelpDialog } from "./HelpDialog";
 import type { useExport } from "@/hooks/use-export";
-import { QuickSettingsSheet, useMobileViewport, QuickSettingsLink, WorkspaceState, useDelayedBusy, lockBodyScroll } from "@study-log/ui";
+import { WorkspaceHeader, WorkspaceSidebar, SidebarRail, SidebarToggle, QuickSettingsSheet, useMobileViewport, QuickSettingsLink, WorkspaceState, useDelayedBusy, activateDrawer, useCompactLayout } from "@study-log/ui";
 import { SettingsDialog, settingsSections, type SettingsSection } from "./SettingsDialog";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 import { BackToTop } from "./BackToTop";
@@ -65,16 +64,10 @@ export interface WorkspaceChromeProps {
 
 const SIDEBAR_VIEWS: WorkspaceView[] = ["log", "notes", "favorites", "stats", "qa"];
 const sidebarCookie = (view: WorkspaceView) => `study-log-sidebar-${view}`;
-const themes = [
-  { value: "system", label: "跟随系统", Icon: Monitor },
-  { value: "light", label: "日间模式", Icon: Sun },
-  { value: "dark", label: "夜间模式", Icon: Moon }
-] as const;
-
 /** Presentation and navigation only; authentication and document state belong to Workspace. */
 export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigation, moduleSidebar, ragNavigation, inspector, openAiRequest = 0, inspectorTab, onInspectorTab, months, days, selectedMonth, selectedDate, dayQuery: query, onDayQueryChange: setQuery, selectedLogLabel, loading, error,
   monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onOpenGuide, onServiceInformation, onRetry, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
-  const [compact, setCompact] = useState(false);
+  const compact = useCompactLayout();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFromFeature, setSettingsFromFeature] = useState(false);
   const [settingsPage, setSettingsPage] = useState<"menu" | SettingsSection>("menu");
@@ -136,18 +129,15 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   const shownMonths = monthsExpanded ? months : collapsedMonths;
   const hiddenMonthCount = months.length - collapsedMonths.length;
   const [customDate, setCustomDate] = useState(todayInShanghai());
-  const [themeOpen, setThemeOpen] = useState(false);
   const [dateJumpRequest, setDateJumpRequest] = useState(0);
   const dateJumpSequence = useRef(0);
   const sidebar = useRef<HTMLElement>(null);
   const globalSearch = useRef<HTMLDivElement>(null);
-  const themeButton = useRef<HTMLButtonElement>(null);
-  const themeMenu = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
   const monthHeading = useRef<HTMLDivElement>(null);
   const dateSearch = useRef<HTMLInputElement>(null);
   const datesEnd = useRef<HTMLSpanElement>(null);
   const keyboardOpen = useMobileViewport(compact);
+  useEffect(() => setPanel(null), [compact]);
   const drawerOpen = compact && panel !== null;
   const effectiveCollapsed = !compact && collapsed;
   const writingExpanded = compact ? panel === "writing" : !inspectorCollapsed;
@@ -176,10 +166,6 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   useEffect(() => {
     const cookies = document.cookie.split("; ");
     setSidebarPreferences(Object.fromEntries(SIDEBAR_VIEWS.map(item => [item, cookies.includes(`${sidebarCookie(item)}=collapsed`)])));
-    const media = window.matchMedia("(max-width: 1023px)");
-    const update = () => { setCompact(media.matches); setPanel(null); setThemeOpen(false); };
-    update(); media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
   }, []);
 
   useEffect(() => {
@@ -189,11 +175,11 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
     else setInspectorCollapsed(false);
   }, [active, view, hasInspector, openAiRequest, compact]);
 
-  useEffect(() => { if (readingMode) { setPanel(null); setThemeOpen(false); } }, [readingMode]);
+  useEffect(() => { if (readingMode) { setPanel(null); } }, [readingMode]);
   useEffect(() => { if (!hasInspector) setPanel(current => current === "writing" ? null : current); }, [hasInspector]);
   useEffect(() => () => { resizeCleanup.current?.(); }, []);
   useEffect(() => {
-    if (!active) { setPanel(null); setThemeOpen(false); setHelpOrigin(null); setSettingsOpen(false); }
+    if (!active) { setPanel(null); setHelpOrigin(null); setSettingsOpen(false); }
     if (!active || (compact && panel !== "navigation")) setDateJumpRequest(0);
   }, [active, compact, panel]);
   useEffect(() => {
@@ -209,8 +195,8 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   }, [active, view, compact, collapsed, panel, readingMode]);
 
   useEffect(() => {
-    const showHelp = () => { if (active && !workspaceShortcutBlocked()) { setPanel(null); setThemeOpen(false); setHelpOrigin("workspace"); } };
-    const showSettings = (event: Event) => { event.preventDefault(); const fromFeature = event instanceof CustomEvent && event.detail === "feature"; if (active && (fromFeature || !workspaceShortcutBlocked())) { if (!fromFeature) setPanel(null); setThemeOpen(false); setSettingsFromQuick(false); setSettingsFromFeature(fromFeature); setSettingsPage("ai"); setSettingsOpen(true); } };
+    const showHelp = () => { if (active && !workspaceShortcutBlocked()) { setPanel(null); setHelpOrigin("workspace"); } };
+    const showSettings = (event: Event) => { event.preventDefault(); const fromFeature = event instanceof CustomEvent && event.detail === "feature"; if (active && (fromFeature || !workspaceShortcutBlocked())) { if (!fromFeature) setPanel(null); setSettingsFromQuick(false); setSettingsFromFeature(fromFeature); setSettingsPage("ai"); setSettingsOpen(true); } };
     const keydown = (event: KeyboardEvent) => {
       if (!active || workspaceShortcutBlocked(event) || !(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
@@ -253,37 +239,16 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   }
 
   function openPanel(value: "navigation" | "account" | "search" | "writing") {
-    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPanel(value);
   }
 
   useEffect(() => {
     if (!drawerOpen || panel === "account") return;
     const dialog = panel === "navigation" ? sidebar.current : panel === "search" ? globalSearch.current : writingPanel.current;
-    const unlockScroll = lockBodyScroll();
-    const frame = requestAnimationFrame(() => dialog?.querySelector<HTMLElement>(panel === "search" ? "input" : "button")?.focus());
-    const keydown = (event: KeyboardEvent) => {
-      // A leave-confirmation above this drawer owns Escape and keyboard focus.
-      if (document.querySelector('[role="alertdialog"]')) return;
-      if (event.key === "Escape") { event.preventDefault(); setPanel(null); return; }
-      if (event.key !== "Tab" || !dialog) return;
-      const items = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]'))
-        .filter(item => item.getClientRects().length > 0);
-      const first = items[0], last = items.at(-1);
-      if (!first || !last) { event.preventDefault(); return; }
-      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
-        event.preventDefault(); last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
-        event.preventDefault(); first.focus();
-      }
-    };
-    document.addEventListener("keydown", keydown);
-    return () => {
-      cancelAnimationFrame(frame); unlockScroll();
-      document.removeEventListener("keydown", keydown);
-      const target = returnFocus.current;
-      if (target?.isConnected && target.getClientRects().length) target.focus();
-    };
+    if (!dialog) return;
+    const release = activateDrawer(dialog, () => setPanel(null));
+    if (panel === "search") dialog.querySelector("input")?.focus({ preventScroll: true });
+    return release;
   }, [drawerOpen, panel]);
 
   useEffect(() => {
@@ -291,23 +256,6 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
     const frame = requestAnimationFrame(() => { sidebar.current?.querySelector<HTMLInputElement>('input[type="date"]')?.focus(); setNewDateFocus(0); });
     return () => cancelAnimationFrame(frame);
   }, [newDateFocus, view, active, panel]);
-
-  useEffect(() => {
-    if (!themeOpen) return;
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setThemeOpen(false); themeButton.current?.focus(); }
-    };
-    const outside = (event: PointerEvent) => {
-      if (!themeMenu.current?.contains(event.target as Node)) setThemeOpen(false);
-    };
-    document.addEventListener("keydown", keydown); document.addEventListener("pointerdown", outside);
-    return () => { document.removeEventListener("keydown", keydown); document.removeEventListener("pointerdown", outside); };
-  }, [themeOpen]);
-
-  function chooseTheme(value: "system" | "light" | "dark") {
-    onTheme(value); setThemeOpen(false);
-    if (!compact) themeButton.current?.focus();
-  }
 
   function openQuickSettings(page: SettingsSection) {
     setPanel(null);
@@ -353,45 +301,37 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   </>;
 
   return <main className={`app-shell view-${view} public-reading-shell${readingMode ? " reading-mode" : ""}${keyboardOpen ? " mobile-keyboard-open" : ""}`}>
-    <header className="topbar" inert={drawerOpen && panel !== "search"}>
-      <div className="mobile-topbar">
-        <button className="mobile-topbar-button" type="button" onClick={() => openPanel("navigation")} aria-label={navigationLabel} aria-expanded={panel === "navigation"}><Menu size={20} /></button>
-        <div className="mobile-topbar-title"><strong>{viewLabel}</strong></div>
-        <div className="mobile-topbar-actions"><button className="mobile-topbar-button" type="button" onClick={() => openPanel("search")} aria-label="全局搜索" hidden={view !== "log" && view !== "qa"}><Search size={19} /></button><button className="mobile-topbar-button" type="button" onClick={() => openPanel("account")} aria-label="更多设置"><MoreHorizontal size={20} /></button></div>
-      </div>
-      <div className="brand">
-        <span className="brand-mark theme-logo" aria-hidden="true"><img className="theme-logo-light" src={withBasePath("/app-logo-light.svg")} alt="" /><img className="theme-logo-dark" src={withBasePath("/app-logo-dark.svg")} alt="" /></span>
-        <div><strong>学习日志工作台</strong><span>{view === "log" ? selectedLogLabel || (selectedDate ? days.find(day => day.date === selectedDate)?.headings.join(" / ") || "未命名日志" : "未选择日志") : viewLabel}</span></div>
-      </div>
-      <div ref={globalSearch} className={`workspace-global-search${panel === "search" ? " mobile-search-active" : ""}`} inert={compact && panel !== "search"} role={compact && panel === "search" ? "dialog" : undefined} aria-modal={compact && panel === "search" ? true : undefined} aria-label={compact && panel === "search" ? "搜索全部日志" : undefined}>
-        <div className="mobile-search-header"><button type="button" aria-label="关闭搜索" onClick={() => setPanel(null)}><ChevronLeft size={20} /></button><strong>搜索全部日志</strong></div>
-        <SearchBox noLogs={!loading && !error && !months.length} active={active && (!compact || panel === "search")} onQueryChange={onSearchChange} onSelect={async result => { const accepted = await onSearchSelect(result); if (accepted && compact) setPanel(null); return accepted; }} />
-      </div>
-      <div className="topbar-actions">
+    <WorkspaceHeader subtitle={view === "log" ? selectedLogLabel || (selectedDate
+      ? days.find(day => day.date === selectedDate)?.headings.join(" / ") || "未命名日志" : "未选择日志") : viewLabel}
+      theme={theme} preference={themePreference} onTheme={onTheme} onLogout={onLogout}
+      onSettings={() => { setSettingsFromQuick(false); setSettingsFromFeature(false); setSettingsPage("menu"); setSettingsOpen(true); }}
+      onHelp={() => setHelpOrigin("workspace")} active={active && !readingMode && !compact && !helpOrigin && !settingsOpen}
+      mobile={{
+        title: viewLabel, label: navigationLabel, expanded: panel === "navigation", onNavigate: () => openPanel("navigation"),
+        onSearch: view === "log" || view === "qa" ? () => openPanel("search") : undefined, onMore: () => openPanel("account"),
+      }} search={
+        <div ref={globalSearch} className={`workspace-global-search${panel === "search" ? " mobile-search-active" : ""}`} inert={compact && panel !== "search"} role={compact && panel === "search" ? "dialog" : undefined} aria-modal={compact && panel === "search" ? true : undefined} aria-label={compact && panel === "search" ? "搜索全部日志" : undefined}>
+          <div className="mobile-search-header"><button type="button" aria-label="关闭搜索" onClick={() => setPanel(null)}><ChevronLeft size={20} /></button><strong>搜索全部日志</strong></div>
+          <SearchBox noLogs={!loading && !error && !months.length} active={active && (!compact || panel === "search")} onQueryChange={onSearchChange} onSelect={async result => { const accepted = await onSearchSelect(result); if (accepted && compact) setPanel(null); return accepted; }} />
+        </div>
+      }>
         <button className={`button secondary app-nav-link${view === "notes" ? " active" : ""}`} type="button" aria-current={view === "notes" ? "page" : undefined} onClick={() => void switchView("notes")}><Lightbulb size={16} />随记</button>
         <button className={`button secondary app-nav-link${view === "favorites" ? " active" : ""}`} type="button" aria-current={view === "favorites" ? "page" : undefined} onClick={() => void switchView("favorites")}><Star size={16} />收藏</button>
         <button className={`button secondary app-nav-link${view === "qa" ? " active" : ""}`} type="button" aria-current={view === "qa" ? "page" : undefined} onClick={() => void switchView("qa")}><MessageSquareText size={16} />问答</button>
         <button className={`button secondary app-nav-link${view === "stats" ? " active" : ""}`} type="button" aria-current={view === "stats" ? "page" : undefined} onClick={() => void switchView("stats")}><BarChart3 size={16} />统计</button>
-        <button className="button icon-only" type="button" onClick={() => { setSettingsFromQuick(false); setSettingsFromFeature(false); setSettingsPage("menu"); setSettingsOpen(true); }} aria-label="打开设置" title="设置"><Settings size={17} /></button>
-        <div className="theme-menu" ref={themeMenu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setThemeOpen(false); }}>
-          <button className="button icon-only" ref={themeButton} type="button" onClick={() => setThemeOpen(value => !value)} aria-label="切换主题模式" aria-expanded={themeOpen} title="切换主题模式">{themePreference === "system" ? <Monitor size={17} /> : theme === "dark" ? <Moon size={17} /> : <Sun size={17} />}</button>
-          {themeOpen && <div className="theme-popover" role="group" aria-label="主题模式">{themes.map(({ value, label, Icon }) => <button key={value} className={themePreference === value ? "active" : ""} type="button" aria-pressed={themePreference === value} onClick={() => chooseTheme(value)}><Icon size={15} />{label}{value === "system" && <small>{theme === "dark" ? "夜间" : "日间"}</small>}</button>)}</div>}
-        </div>
-        <button className="button icon-only" type="button" title="使用帮助" aria-label="使用帮助" onClick={() => setHelpOrigin("workspace")}><CircleHelp size={17} /></button>
-        <button className="button ghost" type="button" onClick={onLogout}><LogOut size={16} />退出</button>
-      </div>
-    </header>
+    </WorkspaceHeader>
     <section className={`workspace ${hasInspector ? "with-writing" : "without-inspector"}${writingExpanded ? " writing-expanded" : ""}${readingMode ? " reading-mode-workspace" : ""}${effectiveCollapsed ? " sidebar-collapsed" : ""}`} style={{ "--inspector-width": `${writingExpanded ? inspectorWidth : 52}px` } as CSSProperties}>
-      <aside ref={sidebar} className={`sidebar${view === "qa" ? " qa-sidebar" : ""}${effectiveCollapsed ? " collapsed" : ""}${panel === "navigation" ? " mobile-open" : ""}`}
-        inert={compact && panel !== "navigation"} role={compact ? "dialog" : undefined} aria-modal={compact && panel === "navigation" ? true : undefined} aria-label={sidebarLabel}>
-        <div className="mobile-drawer-header"><div><strong>{sidebarLabel}</strong><span>{{ log: "按月份和日期浏览", notes: "按年份和标签筛选", favorites: "按分组和日志月份筛选", qa: "历史会话", stats: "切换月份与管理分类" }[view]}</span></div><button className="mobile-drawer-close" type="button" onClick={() => setPanel(null)} aria-label={`关闭${sidebarLabel}`}><X size={19} /></button></div>
-        {view === "qa" && ragNavigation ? ragNavigation({ collapsed: effectiveCollapsed, visible: !compact || panel === "navigation", onCollapse: () => changeCollapsed(true), onExpand: () => changeCollapsed(false), onNavigate: () => setPanel(null) }) : effectiveCollapsed ? <div className="sidebar-rail">
-          <button className="sidebar-rail-button" onClick={() => changeCollapsed(false)} aria-label={`展开${sidebarLabel}`} title={`展开${sidebarLabel}`}><ChevronRight size={18} /></button>
+      <WorkspaceSidebar ref={sidebar} className={view === "qa" ? "qa-sidebar" : undefined} collapsed={effectiveCollapsed}
+        aria-label={sidebarLabel} mobile={compact ? {
+          open: panel === "navigation", title: sidebarLabel, onClose: () => setPanel(null),
+          description: { log: "按月份和日期浏览", notes: "按年份和标签筛选", favorites: "按分组和日志月份筛选", qa: "历史会话", stats: "切换月份与管理分类" }[view],
+        } : undefined}>
+        {view === "qa" && ragNavigation ? ragNavigation({ collapsed: effectiveCollapsed, visible: !compact || panel === "navigation", onCollapse: () => changeCollapsed(true), onExpand: () => changeCollapsed(false), onNavigate: () => setPanel(null) }) : effectiveCollapsed ? <SidebarRail label={`展开${sidebarLabel}`} onExpand={() => changeCollapsed(false)}>
           {view !== "log" ? moduleSidebar ? <>{moduleSidebar.railActionBefore}<SidebarFilterPopover key={view} active={active} label={moduleSidebar.label} icon={moduleSidebar.icon} filtered={moduleSidebar.filtered} onReset={moduleSidebar.onReset}>{moduleNavigation(() => {}, true)}</SidebarFilterPopover>{moduleSidebar.railAction}</> : <button className="sidebar-rail-button" onClick={() => changeCollapsed(false)} aria-label={`展开${viewLabel}筛选`} title={`${viewLabel}筛选`}><ViewIcon size={17} /></button> : <>
           <button className="sidebar-rail-button" onClick={() => changeCollapsed(false, "months")} aria-label="展开日志月份" title="日志月份"><CalendarDays size={17} /></button>
           <button className="sidebar-rail-button" onClick={() => changeCollapsed(false, "dates")} aria-label="展开日志日期" title="日志日期"><FileText size={17} /></button>
           <button className="sidebar-rail-button" disabled={creationBlocked} onClick={() => onNewDate(todayInShanghai())} aria-label="新建今日日志" title="新建今日日志"><Plus size={17} /></button></>}
-        </div> : view !== "log" ? <>{moduleSidebar ? <SidebarFilterHeading collapseLabel={`折叠${sidebarLabel}`} title={moduleSidebar.title} filtered={moduleSidebar.filtered} onReset={moduleSidebar.onReset} onCollapse={() => changeCollapsed(true)} /> : <div className="sidebar-heading"><div className="section-title inline"><ViewIcon size={15} />{viewLabel}</div><button className="sidebar-collapse-button" onClick={() => changeCollapsed(true)} aria-label="折叠左侧栏"><ChevronLeft size={16} /></button></div>}{moduleNavigation(() => setPanel(null))}</> : <>
+        </SidebarRail> : view !== "log" ? <>{moduleSidebar ? <SidebarFilterHeading collapseLabel={`折叠${sidebarLabel}`} title={moduleSidebar.title} filtered={moduleSidebar.filtered} onReset={moduleSidebar.onReset} onCollapse={() => changeCollapsed(true)} /> : <div className="sidebar-heading"><div className="section-title inline"><ViewIcon size={15} />{viewLabel}</div><SidebarToggle collapsed={false} label="折叠左侧栏" onClick={() => changeCollapsed(true)} /></div>}{moduleNavigation(() => setPanel(null))}</> : <>
           {compact && <div className="sidebar-section mobile-log-create">{logDateCreation}</div>}
           {!compact && <div className="sidebar-heading"><div className="section-title inline"><FileText size={15} /><span>日志导航</span></div><button className="sidebar-collapse-button" onClick={() => changeCollapsed(true)} aria-label="折叠日志导航" title="折叠日志导航"><ChevronLeft size={16} /></button></div>}
           <div className="sidebar-section" data-log-section="months">
@@ -415,8 +355,8 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
             previousDate={dateIndex > 0 ? filteredDays[dateIndex - 1].date : null} nextDate={dateIndex >= 0 ? filteredDays[dateIndex + 1]?.date || null : null}
             busy={dayOperationBusy || loading} query={query} onQuery={setQuery} onDate={date => selectSidebarDate(date)} selectionRevision={compactDateSelection}>{renderDayList()}</CompactDayNavigator>}
         </>}
-      </aside>
-      <section className="reader reader-preview" data-workspace-transition-shell inert={drawerOpen}>{children}</section>
+      </WorkspaceSidebar>
+      <section className="reader reader-preview" data-workspace-transition-shell>{children}</section>
       {hasInspector && <aside ref={writingPanel} className={`writing-inspector${writingExpanded ? " expanded" : " collapsed"}${panel === "writing" ? " mobile-open" : ""}`} inert={compact && panel !== "writing"} role={compact ? "dialog" : undefined} aria-modal={compact && panel === "writing" ? true : undefined} aria-label="AI 工具">
         {!compact && !writingExpanded && <div className="inspector-rail"><button className="rail-button" type="button" aria-label="展开右侧栏" title="展开右侧栏" onClick={() => setInspectorCollapsed(false)}><ChevronLeft size={18} /></button><button className={`rail-button${inspectorTab === "writing" ? " active" : ""}`} type="button" aria-label="AI生成" title="AI生成" onClick={() => { onInspectorTab("writing"); setInspectorCollapsed(false); }}><Wand2 size={17} /></button><button className={`rail-button${inspectorTab === "highlighting" ? " active" : ""}`} type="button" aria-label="重点标注" title="重点标注" onClick={() => { onInspectorTab("highlighting"); setInspectorCollapsed(false); }}><Highlighter size={17} /></button></div>}
         <div className="writing-inspector-content" hidden={!writingExpanded}>
@@ -433,7 +373,7 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
       </aside>}
     </section>
     <BackToTop view={view} active={active && !drawerOpen} />
-    <nav className="mobile-bottom-nav" aria-label="主要功能" inert={drawerOpen}>
+    <nav className="mobile-bottom-nav" aria-label="主要功能">
       <button className={view === "log" ? "active" : ""} type="button" aria-current={view === "log" ? "page" : undefined} onClick={() => void switchView("log")}><FileText size={20} /><span>日志</span></button>
       <button className={view === "notes" ? "active" : ""} type="button" aria-current={view === "notes" ? "page" : undefined} onClick={() => void switchView("notes")}><Lightbulb size={20} /><span>随记</span></button>
       <button className={view === "favorites" ? "active" : ""} type="button" aria-current={view === "favorites" ? "page" : undefined} onClick={() => void switchView("favorites")}><Star size={20} /><span>收藏</span></button>
@@ -441,7 +381,7 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
       <button className={view === "stats" ? "active" : ""} type="button" aria-current={view === "stats" ? "page" : undefined} onClick={() => void switchView("stats")}><BarChart3 size={20} /><span>统计</span></button>
     </nav>
     {compact && (panel === "navigation" || panel === "writing") && <div className="mobile-overlay-backdrop" aria-hidden="true" onClick={() => setPanel(null)} />}
-    {compact && panel === "account" && <QuickSettingsSheet theme={themePreference} onTheme={chooseTheme} onClose={() => setPanel(null)}
+    {compact && panel === "account" && <QuickSettingsSheet theme={themePreference} onTheme={onTheme} onClose={() => setPanel(null)}
         onHelp={() => { setPanel(null); setHelpOrigin("quick"); }}
         onAbout={() => openQuickSettings("about")} onLogout={() => { setPanel(null); onLogout(); }}>
         {settingsSections.map(({ id, label, Icon }) => id !== "appearance" && id !== "about" &&

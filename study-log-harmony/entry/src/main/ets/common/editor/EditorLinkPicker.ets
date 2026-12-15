@@ -1,10 +1,7 @@
-import { ActionPanelHeader } from '../ui/WorkspaceChrome';
-import { SearchField } from '../ui/FormControls';
-import { InlineStatus } from '../ui/FeedbackStates';
-import { WORKSPACE_TIPS } from '../ui/WorkspaceTips';
-import { WorkspaceBreakpoint } from '../AppConfig';
-import { workspaceSerifFamily } from '../ui/Typography';
-import { iconTint } from '../ui/IconTint';
+import {
+  ActionPanelHeader, InlineStatus, SearchField, WORKSPACE_TIPS, WorkspaceBreakpoint, iconTint,
+  workspaceSerifFamily
+} from '@study-log/arkui';
 import { apiClient } from '../network/ApiClient';
 import { ReadCancellation } from '../network/ReadCancellation';
 import { EditorLinkCandidate, EditorLinksResponse, editorLinkMarkup, editorLinkSearchPath } from './EditorLinks';

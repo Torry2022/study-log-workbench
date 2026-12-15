@@ -1,8 +1,6 @@
+import { AppModalScrim, ToolbarAction, WorkspaceBreakpoint } from '@study-log/arkui';
 import { webview } from '@kit.ArkWeb';
-import { AppModalScrim } from '../../../common/ui/AppModalScrim';
 import { KeyCode } from '@kit.InputKit';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
 
 @Component
 export struct LogHighlightReview {

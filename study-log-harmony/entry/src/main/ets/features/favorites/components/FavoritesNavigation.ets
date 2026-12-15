@@ -1,14 +1,9 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
-import { MonthNavigationGroups, NavigationMonthOption } from '../../../common/ui/MonthNavigationGroups';
+import {
+  BottomScrollArea, FeedbackTone, FormKeyboardContext, InlineStatus, InteractiveSurface,
+  MonthNavigationGroups, NavigationCountStyle, NavigationLabelStyle, NavigationMonthOption,
+  NavigationSectionStyle, WORKSPACE_TIPS, animateHover, appFeedback, expandSection, iconTint
+} from '@study-log/arkui';
 import { currentShanghaiYear } from '../../../common/ui/MonthNavigation';
-import { FormKeyboardContext } from '../../../common/ui/FormKeyboardContext';
-import { NavigationLabelStyle, NavigationCountStyle, NavigationSectionStyle } from '../../../common/ui/NavigationRowStyle';
-import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
-import { appFeedback, FeedbackTone } from '../../../common/ui/AppFeedback';
-import { InlineStatus } from '../../../common/ui/FeedbackStates';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
-import { iconTint } from '../../../common/ui/IconTint';
-import { expandSection } from '../../../common/ui/WorkspaceMotion';
 import { FavoriteGroup, FavoriteHeading } from '../FavoriteModels';
 import { FavoritesController } from '../FavoritesController';
 

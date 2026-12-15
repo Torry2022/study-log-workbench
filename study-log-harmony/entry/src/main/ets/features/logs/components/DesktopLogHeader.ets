@@ -1,5 +1,4 @@
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { workspaceDateFamily, workspacePaperMonoFamily } from '../../../common/ui/Typography';
+import { WorkspaceBreakpoint, workspaceDateFamily, workspacePaperMonoFamily } from '@study-log/arkui';
 
 @Component
 export struct DesktopLogHeader {

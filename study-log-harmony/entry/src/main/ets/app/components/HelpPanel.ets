@@ -1,10 +1,7 @@
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceCodeFamily, workspaceSerifFamily } from '../../common/ui/Typography';
-import { iconTint } from '../../common/ui/IconTint';
-import { FrameAction } from '../../common/ui/FrameAction';
-import { expandSection } from '../../common/ui/WorkspaceMotion';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
+import {
+  AppModalScrim, FrameAction, WORKSPACE_TIPS, WorkspaceBreakpoint, expandSection, iconTint,
+  workspaceCodeFamily, workspaceSerifFamily
+} from '@study-log/arkui';
 
 @Component
 export struct HelpPanel {

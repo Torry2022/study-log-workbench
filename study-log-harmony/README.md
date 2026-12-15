@@ -15,6 +15,16 @@
 
 远程访问建议使用受信 HTTPS；局域网 HTTP 可在连接选项中显式开启。
 
+## 公共界面库
+
+`workbench_ui` 是工程内的 HAR 源码模块。入口模块通过 `@study-log/arkui` 引用窗口适配、主题资源、弹窗、快捷设置和基础控件。认证、网络、资料及各业务页保留在 `entry`。克隆后可直接用下方指令安装依赖，无需额外下载组件库。
+
+变更共享文件时，更新 `workbench_ui/oh-package.json5` 版本，执行 `ohpm install` 刷新入口模块锁文件。在 `study-log-harmony` 执行以下命令，把对应版本与输出的 SHA-512 追加至 `scripts/arkui-integrity.json`，再运行测试。保留已有版本的摘要。检查范围包括源码、资源、模块配置和许可，也会统一文本换行。
+
+```powershell
+node --input-type=module -e "import { arkuiSources } from './scripts/arkui-sources.mjs'; console.log((await arkuiSources('workbench_ui')).integrity)"
+```
+
 ## 依赖与测试
 
 以下 PowerShell 命令从仓库根目录执行，将 DevEco Studio 路径替换为本机路径：

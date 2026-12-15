@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-const source = await readFile(new URL('../entry/src/main/ets/common/ui/NavigationRowStyle.ets', import.meta.url), 'utf8');
+const source = await readFile(new URL('../workbench_ui/src/main/ets/common/ui/NavigationRowStyle.ets', import.meta.url), 'utf8');
 const module = { exports: {} };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
   { module, exports: module.exports, FontWeight: { Regular: 400, Medium: 500 }, TextAlign: { End: 'end' }, $r: key => key });

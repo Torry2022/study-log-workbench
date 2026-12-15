@@ -1,8 +1,6 @@
+import { WorkspaceBreakpoint, appFeedback, workspaceCodeFamily, workspaceSansFamily } from '@study-log/arkui';
 import { common } from '@kit.AbilityKit';
 import { noteSpans, NoteSpan } from '../NoteInlineMarkdown';
-import { appFeedback } from '../../../common/ui/AppFeedback';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { workspaceCodeFamily, workspaceSansFamily } from '../../../common/ui/Typography';
 import { NoteImage } from './NoteImage';
 
 interface NoteContentPart { text: string; source: string; alt: string; }

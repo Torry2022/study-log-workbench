@@ -1,8 +1,4 @@
-import { iconTint } from '../../../common/ui/IconTint';
-import { toolbarActionWidth } from '../../../common/ui/ToolbarLayout';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
-import { SegmentIndicator } from '../../../common/ui/SegmentIndicator';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
+import { SegmentIndicator, ToolbarAction, WORKSPACE_TIPS, iconTint, toolbarActionWidth } from '@study-log/arkui';
 
 @Component
 export struct LogDisplayModeControl {

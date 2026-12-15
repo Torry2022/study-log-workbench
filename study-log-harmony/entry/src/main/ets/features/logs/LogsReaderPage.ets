@@ -1,16 +1,18 @@
-import { AppSheetFrame, linkSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
-import { BottomScrollArea, SafeAreaBackground, BottomPanelArea } from '../../common/ui/SafeAreaBackground';
+import {
+  ActionPanelHeader, AppModalFrame, AppModalScrim, AppSheetFrame, BackToTopControl, BottomPanelArea,
+  BottomScrollArea, ContentRefresh, DesktopMenuEntry, EmptyState, FrameAction, InteractiveSurface,
+  LoadFailure, LoadingHintAnchor, LoadingHintPlacement, SafeAreaBackground, ToolbarAction, WORKSPACE_TIPS,
+  WorkspaceBreakpoint, WorkspaceTransitionCoordinator, animateHover, appFeedback, floatingSurfaceTransition,
+  iconTint, linkSheetOptions, revealPanel, toolbarActionWidth, useBottomSheet, workspaceKey,
+  workspaceSansFamily
+} from '@study-log/arkui';
 import { editorDrafts, EditorDraft } from '../../common/storage/EditorDraftStore';
 import { diagnostics } from '../../common/diagnostics/Diagnostics';
-import { AppModalFrame } from '../../common/ui/AppModalFrame';
 import { WorkspaceSidebarState } from '../../app/WorkspaceSidebarState';
 import { WorkspaceReadingState } from '../../app/WorkspaceReadingState';
-import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../../common/AppConfig';
 import { apiClient, ApiError, ApiUploadFile } from '../../common/network/ApiClient';
 import { activeInstance, InstanceCapabilities } from '../../common/network/InstanceConfig';
-import { EmptyState, LoadFailure } from '../../common/ui/FeedbackStates';
 import { MarkdownReader } from '../../common/ui/MarkdownReader';
-import { workspaceSansFamily } from '../../common/ui/Typography';
 import { SourceEditor, SourceEditorSession, EditorSnapshot, EditorImageData } from '../../common/editor/SourceEditor';
 import { common } from '@kit.AbilityKit';
 import { saveExport } from '../../common/files/DocumentExport';
@@ -28,25 +30,12 @@ import { CompactLogHeader } from './components/CompactLogHeader';
 import { BackupPanel } from './components/BackupPanel';
 import { LogImageUpload } from './LogImageUpload';
 import { LogSearchResult } from './LogSearchPanel';
-import { ContentRefresh } from '../../common/ui/ContentRefresh';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
 import { LogDisplayModeControl } from './components/LogDisplayModeControl';
-import { ActionPanelHeader } from '../../common/ui/WorkspaceChrome';
-import { workspaceKey } from '../../common/ui/WorkspaceKeys';
 import { KeyCode, pointer } from '@kit.InputKit';
-import { FrameAction } from '../../common/ui/FrameAction';
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
-import { LoadingHintAnchor, LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
-import { floatingSurfaceTransition, revealPanel, secondaryPageTransition } from '../../common/ui/WorkspaceMotion';
-import { DesktopLogCommands, DesktopMenuEntry } from '../../app/DesktopMenu';
-import { iconTint } from '../../common/ui/IconTint';
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
-import { toolbarActionWidth } from '../../common/ui/ToolbarLayout';
+import { DesktopLogCommands } from '../../app/DesktopMenu';
 import { FavoritesController } from '../favorites/FavoritesController';
 import { FavoriteHeading } from '../favorites/FavoriteModels';
 import { LogFavoriteGroupPanel } from './components/LogFavoriteGroupPanel';
-import { appFeedback } from '../../common/ui/AppFeedback';
 import { WorkspaceSearchController } from '../../app/WorkspaceSearchController';
 import { LogAiController } from './LogAiController';
 import { LogAiMaterialImport } from './LogAiMaterialImport';
@@ -56,8 +45,6 @@ import { QaNavigationController } from '../qa/QaNavigationController';
 import { WorkspaceNavigationView, WorkspaceNavigationCommands } from '../../app/WorkspaceNavigationBridge';
 import { WorkspaceModuleState } from '../../app/WorkspaceModuleState';
 import { PreservedLogDraft, restoredLogDraft } from './LogDraftPolicy';
-import { WorkspaceTransitionCoordinator } from '../../app/WorkspaceTransitionCoordinator';
-import { BackToTopControl } from '../../common/ui/BackToTopControl';
 
 export { PreservedLogDraft } from './LogDraftPolicy';
 

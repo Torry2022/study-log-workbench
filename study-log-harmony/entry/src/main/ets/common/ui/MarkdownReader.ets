@@ -1,12 +1,10 @@
-import { appFeedback } from './AppFeedback';
+import {
+  BackToTopControl, FrameAction, READING_MAX_WIDTH, WorkspaceBreakpoint, appFeedback, usesWideTypography
+} from '@study-log/arkui';
 import { webview } from '@kit.ArkWeb';
 import common from '@ohos.app.ability.common';
 import { apiClient } from '../network/ApiClient';
 import { activeInstance } from '../network/InstanceConfig';
-import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../AppConfig';
-import { usesWideTypography } from './Typography';
-import { BackToTopControl } from './BackToTopControl';
-import { FrameAction } from './FrameAction';
 
 class ReaderFrameBridge {
   previewImage(source: string): void {

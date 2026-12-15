@@ -1,9 +1,10 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const root = new URL('../entry/src/main/', import.meta.url);
+const root = new URL('../workbench_ui/src/main/', import.meta.url);
 test('animated launch logo uses the shared light and dark logo surface', async () => {
-  const source = await readFile(new URL('ets/app/components/LaunchIntro.ets', root), 'utf8');
+  const source = await readFile(uiSource('app/components/LaunchIntro.ets'), 'utf8');
   const start = source.indexOf('  private introContent()');
   const end = source.indexOf("        Image($r('app.media.launch_nodes'))", start);
   assert.ok(start >= 0 && end > start);

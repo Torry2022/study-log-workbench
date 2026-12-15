@@ -1,10 +1,7 @@
+import {
+  AppModalScrim, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, iconTint, workspaceSerifFamily
+} from '@study-log/arkui';
 import { KeyCode } from '@kit.InputKit';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { AppModalScrim } from '../../../common/ui/AppModalScrim';
-import { iconTint } from '../../../common/ui/IconTint';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
-import { workspaceSerifFamily } from '../../../common/ui/Typography';
-import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
 
 @Component
 export struct BackupVersionRow {

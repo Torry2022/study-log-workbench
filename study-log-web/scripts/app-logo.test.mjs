@@ -16,9 +16,9 @@ test('Logo foregrounds and compatibility icons derive from the same drawing', as
   assert.equal(await read('public/app-logo-dark.svg'), dark);
   for (const [theme, foreground, background, border] of [['base', light, '#F5F0E8', '#e6dfd8'], ['dark', dark, '#1C1A17', '#353028']]) {
     const media = `../study-log-harmony/entry/src/main/resources/${theme}/media`;
-    assert.equal(await read(`${media}/app_icon_foreground.svg`), foreground);
+    assert.equal(await read(`../study-log-harmony/workbench_ui/src/main/resources/${theme}/media/app_icon_foreground.svg`), foreground);
     assert.match(await read(`${media}/app_icon_background.svg`), new RegExp(`fill="${background}"`));
-    const colors = JSON.parse(await read(`../study-log-harmony/entry/src/main/resources/${theme}/element/color.json`));
+    const colors = JSON.parse(await read(`../study-log-harmony/workbench_ui/src/main/resources/${theme}/element/color.json`));
     assert.equal(colors.color.find(item => item.name === 'logo_surface').value, theme === 'base' ? '#FFFFFF' : background);
     const icon = await read(theme === 'base' ? 'app/icon.svg' : 'public/icon-dark.svg');
     assert.equal(icon, foreground.replace('<g ', `<rect x="16" y="16" width="992" height="992" rx="208" fill="${background}" stroke="${border}" stroke-width="32"/>\n  <g `));
@@ -30,10 +30,27 @@ test('Logo foregrounds and compatibility icons derive from the same drawing', as
 });
 
 
+test('Windows startup uses the packaged light and dark launch layers', async () => {
+  const electron = '../ops/electron/';
+  const { build } = JSON.parse(await read(electron + 'package.json'));
+  const layers = build.extraResources.find(entry => entry.to === 'launch-logo');
+  assert.ok(layers);
+  const folder = path.resolve(web, electron, layers.from);
+  const devSource = path.relative(path.dirname(web), folder).split(path.sep).join('/');
+  assert.ok((await read(electron + 'main.mjs')).includes(devSource));
+  for (const theme of ['base', 'dark']) {
+    assert.ok(layers.filter.includes(theme + '/media/launch_*.svg'));
+    for (const name of ['nodes', 'top', 'arrow', 'bottom']) {
+      const file = path.join(folder, theme, 'media', 'launch_' + name + '.svg');
+      assert.match(await read(file), /viewBox="0 0 1024 1024"/);
+    }
+  }
+});
+
 test('launch-only generation needs no browser dependency and leaves other platform assets untouched', async () => {
   const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'study-logo-launch-'));
   const fixtureWeb = path.join(fixture, 'study-log-web');
-  const resourceRoot = path.join(fixture, 'study-log-harmony/entry/src/main/resources');
+  const resourceRoot = path.join(fixture, 'study-log-harmony/workbench_ui/src/main/resources');
   const script = path.join(fixtureWeb, 'scripts/generate-app-logo.mjs');
   const run = promisify(execFile);
   try {
@@ -70,7 +87,7 @@ test('page Logos use white while application icons and page canvases retain thei
     assert.equal(css.match(/\.theme-logo\s*\{[^}]*background:\s*(#[a-f0-9]+)/i)?.[1].toLowerCase(), '#ffffff', file);
     assert.match(css, /\.theme-logo\s*\{[^}]*background:\s*#1c1a17/i, `${file}: dark Logo surface`);
   }
-  const palette = JSON.parse(await read('../study-log-harmony/entry/src/main/resources/base/element/color.json'));
+  const palette = JSON.parse(await read('../study-log-harmony/workbench_ui/src/main/resources/base/element/color.json'));
   for (const name of ['canvas', 'start_window_background']) assert.equal(palette.color.find(item => item.name === name).value, '#FAF9F5');
   const windows = await read('../ops/electron/package.mjs');
   assert.match(windows, /<rect width="256" height="256" rx="48" fill="#F5F0E8"\/>/);

@@ -11,6 +11,6 @@ test('QA feedback occupies its own full-width row before the reader, with no cop
   assert.ok(header >= 0 && feedback > header && reader > feedback);
   assert.match(layout.slice(header, reader), /InlineStatus\(\{ compact: true/);
   assert.doesNotMatch(layout.slice(reader), /InlineStatus\(/);
-  const component = await readFile(new URL('../entry/src/main/ets/common/ui/FeedbackStates.ets', import.meta.url), 'utf8');
+  const component = await readFile(new URL('../workbench_ui/src/main/ets/common/ui/FeedbackStates.ets', import.meta.url), 'utf8');
   assert.match(component, /@Prop(?: @Watch\('[^']+'\))? compact: boolean = false/);
 });

@@ -1,6 +1,5 @@
+import { AppModalScrim, ToolbarAction } from '@study-log/arkui';
 import { EditorDraft } from '../storage/EditorDraftStore';
-import { AppModalScrim } from './AppModalScrim';
-import { ToolbarAction } from './ToolbarAction';
 
 @Component
 export struct EditorDraftRecovery {

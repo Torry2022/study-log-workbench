@@ -1,17 +1,12 @@
-import { BackToTopControl } from '../../common/ui/BackToTopControl';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { EmptyState, InlineStatus, LoadFailure } from '../../common/ui/FeedbackStates';
-import { ModulePageHeader } from '../../common/ui/WorkspaceChrome';
+import {
+  BackToTopControl, ContentLoadingState, EmptyState, FrameAction, InlineStatus, LoadFailure,
+  LoadingHintAnchor, LoadingHintPlacement, ModulePageHeader, READING_MAX_WIDTH, ToolbarAction, WORKSPACE_TIPS,
+  WorkspaceBreakpoint, appFeedback, textNavigationKey, workspaceKey, workspaceSansFamily
+} from '@study-log/arkui';
 import { KeyCode, inputDevice } from '@kit.InputKit';
-import { workspaceKey, textNavigationKey } from '../../common/ui/WorkspaceKeys';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
-import { LoadingHintAnchor, LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
-import { ContentLoadingState } from '../../common/ui/ContentLoadingState';
 import { MarkdownReader } from '../../common/ui/MarkdownReader';
 import { apiClient } from '../../common/network/ApiClient';
 import { activeInstance } from '../../common/network/InstanceConfig';
-import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../../common/AppConfig';
-import { FrameAction } from '../../common/ui/FrameAction';
 import { PlatformModel as QaPlatformModel } from '../../common/network/PlatformModelAccess';
 import { RagChatMessage, RagCitation, RagSessionSummary } from './QaModels';
 import { QaSessionController, QaQuestionEdit } from './QaSessionController';
@@ -19,8 +14,6 @@ import { createQaTaskConnection } from './QaTaskConnection';
 import { QaAnswerMessage } from './QaTaskModels';
 import { QaHistoryPresentation } from './QaHistory';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { appFeedback } from '../../common/ui/AppFeedback';
-import { workspaceSansFamily } from '../../common/ui/Typography';
 import { formatPlatformCredit } from '../../common/ui/PlatformCredit';
 
 interface QaRenderMessage {

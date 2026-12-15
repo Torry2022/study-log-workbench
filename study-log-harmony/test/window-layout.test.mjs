@@ -1,3 +1,4 @@
+import { uiRoot, readUi } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -6,9 +7,9 @@ import ts from 'typescript';
 
 const root = new URL('../entry/src/main/ets/', import.meta.url);
 const source = file => readFile(new URL(file, root), 'utf8');
-const config = await source('common/AppConfig.ets');
+const config = await readUi('common/AppConfig.ets');
 const height = Number(config.match(/DESKTOP_TITLE_HEIGHT: number = (\d+)/)[1]);
-const code = ts.transpileModule((await source('app/WorkspaceWindow.ets')).replace(/^import .*;\r?\n/gm, ''), {
+const code = ts.transpileModule((await readUi('app/WorkspaceWindow.ets')).replace(/^import .*;\r?\n/gm, ''), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 
@@ -110,7 +111,7 @@ test('rotation and keyboard changes recalculate the available bounds without add
 });
 
 test('short touch windows use the bottom sheet inset without padding centered or desktop sheets', async () => {
-  const frame = await source('common/ui/AppSheetFrame.ets');
+  const frame = await readUi('common/ui/AppSheetFrame.ets');
   const placement = frame.slice(frame.indexOf('export function useBottomSheet'), frame.indexOf('export function actionSheetOptions'));
   const padding = frame.slice(frame.indexOf('  private bottomPadding'), frame.indexOf('  build()'));
   const { outputText } = ts.transpileModule(placement + 'export class Frame {' + padding + '}', {
@@ -141,32 +142,38 @@ test('pages delegate system edges, keyboard geometry and sheet placement to thei
   const edgeOwners = new Set(['common/ui/SafeAreaBackground.ets', 'common/ui/ContentRefresh.ets',
     'common/ui/AppModalScrim.ets', 'app/components/WorkspaceDrawerFrame.ets']);
   const insetOwners = new Set(['app/WorkspaceWindow.ets', 'common/ui/AppFeedback.ets', 'common/ui/AppSheetFrame.ets']);
-  for (const path of await readdir(root, { recursive: true })) {
-    if (!path.endsWith('.ets')) continue;
-    const file = path.replaceAll('\\', '/');
-    const text = await source(file);
-    if (file !== 'app/WorkspaceWindow.ets') {
-      assert.doesNotMatch(text, /\.getWindowAvoidArea\(|\.on\(['"](?:avoidAreaChange|keyboardHeightChange|freeWindowModeChange)['"]/, file);
-    }
-    if (!edgeOwners.has(file)) assert.doesNotMatch(text, /\.(?:expandSafeArea|ignoreLayoutSafeArea)\(/, file);
-    if (!insetOwners.has(file)) assert.doesNotMatch(text, /windowBottomAvoidPx/, file);
-    if (file !== 'common/ui/AppSheetFrame.ets') assert.doesNotMatch(text, /SheetType\.(?:CENTER|BOTTOM)/, file);
-    for (const match of text.matchAll(/\.bindSheet\(([^;]{0,230})/g)) {
-      const binding = match[1].match(/^[^,]+,\s*this\.(\w+)\(\),\s*(?:action|link)SheetOptions\(/);
-      assert.ok(binding, file);
-      assert.match(text, new RegExp(binding[1] + '\\(\\)\\s*\\{\\s*AppSheetFrame\\('), file);
+  const shared = new Set((await readdir(uiRoot, { recursive: true })).map(path => path.replaceAll('\\', '/')));
+  for (const tree of [root, uiRoot]) {
+    for (const path of await readdir(tree, { recursive: true })) {
+      if (!path.endsWith('.ets')) continue;
+      const file = path.replaceAll('\\', '/');
+      if (tree === root) {
+        assert.ok(!shared.has(file) || file === 'app/DesktopMenu.ets' || file === 'common/AppConfig.ets', file);
+      }
+      const text = await readFile(new URL(file, tree), 'utf8');
+      if (file !== 'app/WorkspaceWindow.ets') {
+        assert.doesNotMatch(text, /\.getWindowAvoidArea\(|\.on\(['"](?:avoidAreaChange|keyboardHeightChange|freeWindowModeChange)['"]/, file);
+      }
+      if (!edgeOwners.has(file)) assert.doesNotMatch(text, /\.(?:expandSafeArea|ignoreLayoutSafeArea)\(/, file);
+      if (!insetOwners.has(file)) assert.doesNotMatch(text, /windowBottomAvoidPx/, file);
+      if (file !== 'common/ui/AppSheetFrame.ets') assert.doesNotMatch(text, /SheetType\.(?:CENTER|BOTTOM)/, file);
+      for (const match of text.matchAll(/\.bindSheet\(([^;]{0,230})/g)) {
+        const binding = match[1].match(/^[^,]+,\s*this\.(\w+)\(\),\s*(?:action|link)SheetOptions\(/);
+        assert.ok(binding, file);
+        assert.match(text, new RegExp(binding[1] + '\\(\\)\\s*\\{\\s*AppSheetFrame\\('), file);
+      }
     }
   }
 });
 
 test('the login background is outside the clipped form and the desktop inset follows its title bar', async () => {
-  const frame = await source('app/components/LoginFrame.ets');
+  const frame = await readUi('app/components/LoginFrame.ets');
   const texture = frame.slice(frame.indexOf('  build()'), frame.indexOf("id('login_welcome_backdrop')"));
   assert.match(texture, /LoginBackdrop\(/);
   assert.doesNotMatch(texture, /\.clip\(true\)|Scroll\(/);
-  assert.match(await source('app/components/LoginBackdrop.ets'), /SafeAreaBackground\(/);
-  assert.match(await source('app/components/DesktopTitleBar.ets'), /\.height\(DESKTOP_TITLE_HEIGHT\)/);
-  const modal = await source('common/ui/AppModalFrame.ets');
+  assert.match(await readUi('app/components/LoginBackdrop.ets'), /SafeAreaBackground\(/);
+  assert.match(await readUi('app/components/DesktopTitleBar.ets'), /\.height\(DESKTOP_TITLE_HEIGHT\)/);
+  const modal = await readUi('common/ui/AppModalFrame.ets');
   assert.match(modal, /desktopWindowChrome \? DESKTOP_TITLE_HEIGHT : 0/);
   assert.match(modal, /bottom: keyboardFrameInset\(/);
 });

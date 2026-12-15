@@ -1,17 +1,13 @@
+import {
+  AppLogo, InteractiveSurface, SearchField, ToolbarAction, ToolbarDensity, WORKSPACE_TIPS,
+  WorkspaceBreakpoint, animateHover, iconTint, resolveToolbarDensity, toolbarActionWidth, toolbarActionsWidth,
+  workspaceKey, workspaceSansFamily
+} from '@study-log/arkui';
 import { WorkspaceSearchController } from '../WorkspaceSearchController';
 import { GlobalSearchCandidates } from './GlobalSearchCandidates';
 import { LogSearchResult } from '../../features/logs/LogSearchPanel';
-import { SearchField } from '../../common/ui/FormControls';
-import { workspaceKey } from '../../common/ui/WorkspaceKeys';
 import { KeyCode } from '@kit.InputKit';
-import { WorkspaceBreakpoint, WORKSPACE_TABS, TabDefinition } from '../../common/AppConfig';
-import { AppLogo } from '../../common/ui/AppLogo';
-import { workspaceSansFamily } from '../../common/ui/Typography';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { ToolbarDensity, resolveToolbarDensity, toolbarActionsWidth, toolbarActionWidth } from '../../common/ui/ToolbarLayout';
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
-import { iconTint } from '../../common/ui/IconTint';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
+import { WORKSPACE_TABS, TabDefinition } from '../../common/AppConfig';
 
 @Component
 export struct DesktopWorkspaceTopBar {

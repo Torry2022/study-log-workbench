@@ -1,3 +1,4 @@
+import { uiSource } from './arkui-source.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -19,7 +20,7 @@ async function methods(file, names, globals = {}) {
 
 test('content refresh coalesces pulls, settles failure and permits an explicit retry', async () => {
   const feedback = [];
-  const Host = await methods('common/ui/ContentRefresh.ets', ['refresh'], {
+  const Host = await methods(uiSource('common/ui/ContentRefresh.ets'), ['refresh'], {
     appFeedback: { show: (...args) => feedback.push(args), dismissScope() {} }
   });
   let reject, calls = 0;
@@ -42,7 +43,7 @@ test('content refresh coalesces pulls, settles failure and permits an explicit r
 test('disabled editor content never starts refresh; a removed surface receives no late feedback', async () => {
   let calls = 0, reject;
   const feedback = [];
-  const Host = await methods('common/ui/ContentRefresh.ets', ['refresh'], {
+  const Host = await methods(uiSource('common/ui/ContentRefresh.ets'), ['refresh'], {
     appFeedback: { show: (...args) => feedback.push(args), dismissScope: () => feedback.push('dismiss') }
   });
   const h = Object.assign(new Host(), { alive: true, refreshSupported: true, refreshEnabled: false, inFlight: false,
@@ -207,14 +208,14 @@ test('a preview arriving after Back cannot reopen the history detail', async () 
 
 
 test('unsupported refresh settles native state without requesting and bounds supported pulls', async () => {
-  const Host = await methods('common/ui/ContentRefresh.ets', ['refresh'], { appFeedback: {} });
+  const Host = await methods(uiSource('common/ui/ContentRefresh.ets'), ['refresh'], { appFeedback: {} });
   let calls = 0;
   const h = Object.assign(new Host(), { alive: true, refreshSupported: false, refreshEnabled: true,
     inFlight: false, refreshing: true, onRefresh: async () => calls++ });
   await h.refresh();
   assert.equal(calls, 0);
   assert.equal(h.refreshing, false);
-  const source = await readFile(new URL('common/ui/ContentRefresh.ets', base), 'utf8');
+  const source = await readFile(uiSource('common/ui/ContentRefresh.ets'), 'utf8');
   assert.match(source, /if \(this.refreshSupported\) \{[\s\S]*Refresh\(/);
   assert.match(source, /maxPullDownDistance\(this.refreshEnabled \|\| this.refreshing \? 96 : 0\)/);
   assert.match(source, /else \{\s*this.content\(\)/);
@@ -239,7 +240,7 @@ test('compact saved documents share capture readiness without enabling unrelated
 });
 
 test('shared month list retains labels and source order while filling cross-year rows', async () => {
-  const Host = await methods('common/ui/MonthNavigationGroups.ets', ['sortedMonths', 'gridHeight']);
+  const Host = await methods(uiSource('common/ui/MonthNavigationGroups.ets'), ['sortedMonths', 'gridHeight']);
   const months = ['2024-12', '2026-01', '2025-03', '2026-10', '2025-12'].map((id, count) => ({ id, label: id, count }));
   const original = structuredClone(months);
   const h = Object.assign(new Host(), { months, wide: false });

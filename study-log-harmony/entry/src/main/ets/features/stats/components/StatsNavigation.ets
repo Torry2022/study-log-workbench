@@ -1,9 +1,8 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
-import { MonthNavigationGroups, NavigationMonthOption } from '../../../common/ui/MonthNavigationGroups';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
+import {
+  BottomScrollArea, InlineStatus, MonthNavigationGroups, NavigationMonthOption, NavigationSectionStyle,
+  WorkspaceBreakpoint
+} from '@study-log/arkui';
 import { MonthSummary } from '../../logs/LogModels';
-import { InlineStatus } from '../../../common/ui/FeedbackStates';
-import { NavigationSectionStyle } from '../../../common/ui/NavigationRowStyle';
 
 @Component
 export struct StatsNavigation {

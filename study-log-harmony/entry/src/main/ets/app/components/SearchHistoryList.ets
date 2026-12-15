@@ -1,7 +1,6 @@
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSansFamily } from '../../common/ui/Typography';
-import { iconTint } from '../../common/ui/IconTint';
+import {
+  InteractiveSurface, WorkspaceBreakpoint, animateHover, iconTint, workspaceSansFamily
+} from '@study-log/arkui';
 
 @Component
 export struct SearchHistoryList {

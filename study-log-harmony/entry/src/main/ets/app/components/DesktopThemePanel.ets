@@ -1,7 +1,4 @@
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSansFamily } from '../../common/ui/Typography';
-import { FrameAction } from '../../common/ui/FrameAction';
-import { floatingSurfaceTransition } from '../../common/ui/WorkspaceMotion';
+import { FrameAction, WorkspaceBreakpoint, floatingSurfaceTransition, workspaceSansFamily } from '@study-log/arkui';
 
 @Component
 export struct DesktopThemePanel {

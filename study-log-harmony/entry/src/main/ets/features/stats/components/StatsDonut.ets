@@ -1,6 +1,5 @@
+import { WorkspaceBreakpoint, workspaceLatinSerifFamily } from '@study-log/arkui';
 import { DomainCount } from '../StatsModels';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { workspaceLatinSerifFamily } from '../../../common/ui/Typography';
 
 interface DomainSegment {
   domain: DomainCount;

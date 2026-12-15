@@ -1,11 +1,7 @@
+import { AppLogo, AppModalScrim, ToolbarAction, WorkspaceBreakpoint, workspaceSerifFamily } from '@study-log/arkui';
 import { bundleManager, common } from '@kit.AbilityKit';
-import { AppLogo } from '../../common/ui/AppLogo';
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
 import { util } from '@kit.ArkTS';
 import { KeyCode } from '@kit.InputKit';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSerifFamily } from '../../common/ui/Typography';
 
 interface BundledLicense {
   value: string;

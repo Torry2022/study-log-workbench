@@ -1,12 +1,10 @@
+import {
+  ToolbarAction, WorkspaceBreakpoint, expandSection, iconTint, workspaceLatinSerifFamily
+} from '@study-log/arkui';
 import { AiSettingsController } from '../AiSettingsController';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { iconTint } from '../../common/ui/IconTint';
-import { expandSection } from '../../common/ui/WorkspaceMotion';
 import { PlatformModel, modelIssue } from '../../common/network/PlatformModelAccess';
 import { PlatformAiController } from '../../common/network/PlatformAiController';
 import { apiClient } from '../../common/network/ApiClient';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceLatinSerifFamily } from '../../common/ui/Typography';
 import { formatPlatformCredit } from '../../common/ui/PlatformCredit';
 
 @Component

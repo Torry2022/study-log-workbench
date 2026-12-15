@@ -1,5 +1,5 @@
+import { WorkspaceTransitionCoordinator } from '@study-log/arkui';
 import { BottomNavigation } from './WorkspaceNavigation';
-import { WorkspaceTransitionCoordinator } from '../WorkspaceTransitionCoordinator';
 
 // Layout ownership follows Index.workspace; feature content stays in its slots.
 @Component

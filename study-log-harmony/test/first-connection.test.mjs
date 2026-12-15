@@ -1,3 +1,4 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -283,7 +284,7 @@ test('real first-use view shows the HTTP choice directly, keeps context explanat
   assert.match(options, /Button[\s\S]*this.localHttp = !this.localHttp/);
   assert.match(loginSource, /请输入工作台地址和访问密码/);
   assert.doesNotMatch(loginSource, /稍后连接|login_defer_connection|skipConnection/);
-  const frame = await readFile(new URL('app/components/LoginFrame.ets', root), 'utf8');
+  const frame = await readFile(uiSource('app/components/LoginFrame.ets'), 'utf8');
   assert.match(loginSource, /LoginFrame\(\{ formScroller: this\.formScroller,[\s\S]*this\.accessContent\(\)/);
   assert.equal((frame.match(/Scroll\(this\.formScroller\)/g) || []).length, 1);
   assert.match(frame, /this\.identityContent\(false\)[\s\S]*this\.form\(this\.wideLayout\(\)\)/);

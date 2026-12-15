@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const source = await fs.readFile(new URL('../entry/src/main/ets/entryability/EntryAbility.ets', import.meta.url), 'utf8');
-const insets = await fs.readFile(new URL('../entry/src/main/ets/app/WorkspaceWindow.ets', import.meta.url), 'utf8');
+const insets = await fs.readFile(new URL('../workbench_ui/src/main/ets/app/WorkspaceWindow.ets', import.meta.url), 'utf8');
 const code = ts.transpileModule((insets + '\n' + source).replace(/^import .*;\r?\n/gm, ''), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;

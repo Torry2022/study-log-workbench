@@ -1,3 +1,4 @@
+import { readUi } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +23,7 @@ async function fixture() {
   assert.ok(labelStart >= 0 && labelEnd > labelStart);
   const notices = [], requests = [], transitions = [];
   const { Page } = compile(`export class Page { ${pageSource.slice(begin, end)} ${pageSource.slice(labelStart, labelEnd)} }`, { appFeedback: { show: (...args) => notices.push(args) } });
-  const motion = await read('common/ui/WorkspaceMotion'), gateStart = motion.indexOf('export class ResultChangeGate');
+  const motion = await readUi('common/ui/WorkspaceMotion.ets'), gateStart = motion.indexOf('export class ResultChangeGate');
   assert.ok(gateStart >= 0);
   const { ResultChangeGate } = compile(motion.slice(gateStart));
   const { StatsController } = compile(await read('features/stats/StatsController'));

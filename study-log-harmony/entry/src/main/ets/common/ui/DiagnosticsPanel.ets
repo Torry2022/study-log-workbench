@@ -1,11 +1,8 @@
+import { InlineStatus, InteractiveSurface, ToolbarAction, animateHover, appFeedback } from '@study-log/arkui';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { DiagnosticRecord, diagnostics } from '../diagnostics/Diagnostics';
 import { saveExport } from '../files/DocumentExport';
-import { ToolbarAction } from './ToolbarAction';
-import { InlineStatus } from './FeedbackStates';
-import { appFeedback } from './AppFeedback';
-import { InteractiveSurface, animateHover } from './InteractiveSurface';
 
 class DiagnosticBundle { records: DiagnosticRecord[] = []; }
 

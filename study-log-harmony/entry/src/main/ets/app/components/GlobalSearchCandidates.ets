@@ -1,7 +1,5 @@
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
+import { InteractiveSurface, WorkspaceBreakpoint, animateHover, workspaceSansFamily } from '@study-log/arkui';
 import { SearchHistoryList } from './SearchHistoryList';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSansFamily } from '../../common/ui/Typography';
 import { LogSearchResult as SearchResult } from '../../features/logs/LogSearchPanel';
 
 @Component

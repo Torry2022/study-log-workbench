@@ -1,4 +1,4 @@
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
+import { WorkspaceBreakpoint } from '@study-log/arkui';
 import { beijingNoteTimestamp, notePickerDate } from '../NoteTime';
 
 @Component

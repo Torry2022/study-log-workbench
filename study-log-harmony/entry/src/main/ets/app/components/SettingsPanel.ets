@@ -1,32 +1,26 @@
+import {
+  AppLogo, AppModalScrim, FormKeyboardContext, FrameAction, InteractiveSurface, ToolbarAction,
+  WorkspaceBreakpoint, animateHover, appFeedback, iconTint, revealResults, secondaryPageTransition,
+  workspaceSansFamily, workspaceSerifFamily
+} from '@study-log/arkui';
 import { DiagnosticsPanel } from '../../common/ui/DiagnosticsPanel';
 import { KeyCode } from '@kit.InputKit';
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { appFeedback } from '../../common/ui/AppFeedback';
 import { EDITOR_SIZES, READING_SCALES, workspacePreferences } from '../../common/storage/WorkspacePreferences';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSansFamily, workspaceSerifFamily } from '../../common/ui/Typography';
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
 import { AiSettingsStatus } from './AiSettingsStatus';
 import { AiSettingsController } from '../AiSettingsController';
 import { apiClient } from '../../common/network/ApiClient';
 import { activeInstance } from '../../common/network/InstanceConfig';
 import { bundleManager } from '@kit.AbilityKit';
-import { FrameAction } from '../../common/ui/FrameAction';
 import { AiSettingsEditor } from '../AiSettingsEditor';
 import { AiSettingsSummary } from '../AiSettingsSummary';
 import { AiSettingsForm } from './AiSettingsForm';
 import { instanceStore } from '../../common/storage/InstanceStore';
-import { FormKeyboardContext } from '../../common/ui/FormKeyboardContext';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
-import { iconTint } from '../../common/ui/IconTint';
 import { ConnectionController } from '../ConnectionController';
 import { ConnectionFields } from './ConnectionPanel';
 import { ConnectionAction } from './ConnectionAction';
-import { AppLogo } from '../../common/ui/AppLogo';
 import { SettingsConfirmation } from '../SettingsConfirmation';
 import { SettingsConfirmDialog } from './SettingsConfirmDialog';
-import { revealResults, secondaryPageTransition } from '../../common/ui/WorkspaceMotion';
 
 @Component
 export struct SettingsPanel {

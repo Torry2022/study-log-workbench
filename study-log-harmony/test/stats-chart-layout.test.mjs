@@ -1,3 +1,4 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -46,7 +47,7 @@ test('actual donut geometry keeps every domain and maps only the ring to its ori
 });
 
 test('actual month layout fills cross-year rows without clipping a partial last row', async () => {
-  const view = await actualMethods('common/ui/MonthNavigationGroups.ets', ['sortedMonths', 'gridHeight']);
+  const view = await actualMethods(uiSource('common/ui/MonthNavigationGroups.ets'), ['sortedMonths', 'gridHeight']);
   view.months = ['2025-02', '2026-10', '2026-08', '2026-09'].map(id => ({ id, label: id, count: 1 }));
   const before = structuredClone(view.months);
   assert.deepEqual(view.sortedMonths().map(month => month.id), ['2026-10', '2026-09', '2026-08', '2025-02']);

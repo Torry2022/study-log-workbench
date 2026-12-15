@@ -1,8 +1,6 @@
+import { ToolbarAction, WorkspaceBreakpoint, workspaceSansFamily } from '@study-log/arkui';
 import { PlatformModel } from '../network/PlatformModelAccess';
 import { PlatformAiController } from '../network/PlatformAiController';
-import { ToolbarAction } from './ToolbarAction';
-import { workspaceSansFamily } from './Typography';
-import { WorkspaceBreakpoint } from '../AppConfig';
 import { formatPlatformCredit } from './PlatformCredit';
 
 @Component

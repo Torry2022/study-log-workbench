@@ -1,11 +1,9 @@
+import {
+  AppModalScrim, FormKeyboardContext, ToolbarAction, WorkspaceBreakpoint, workspaceSansFamily
+} from '@study-log/arkui';
 import { ConnectionAction } from './ConnectionAction';
 import { ConnectionController } from '../ConnectionController';
 import { activeInstance } from '../../common/network/InstanceConfig';
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { FormKeyboardContext } from '../../common/ui/FormKeyboardContext';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSansFamily } from '../../common/ui/Typography';
 import { ConnectionOptions } from './ConnectionOptions';
 import { KeyCode } from '@kit.InputKit';
 import { ConnectionProbe } from '../../common/network/ConnectionProbe';

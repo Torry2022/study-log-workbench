@@ -5,5 +5,7 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": {
+    "@study-log/arkui": "file:../workbench_ui"
+  }
 }

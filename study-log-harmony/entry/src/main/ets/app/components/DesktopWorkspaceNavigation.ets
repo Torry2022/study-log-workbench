@@ -1,9 +1,6 @@
-import { BottomPanelArea } from '../../common/ui/SafeAreaBackground';
-import { WORKSPACE_TABS, WorkspaceBreakpoint } from '../../common/AppConfig';
+import { BottomPanelArea, WORKSPACE_TIPS, WorkspaceBreakpoint, animateHover, iconTint } from '@study-log/arkui';
+import { WORKSPACE_TABS } from '../../common/AppConfig';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
-import { animateHover } from '../../common/ui/InteractiveSurface';
-import { iconTint } from '../../common/ui/IconTint';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
 
 @Component
 export struct DesktopWorkspaceNavigation {

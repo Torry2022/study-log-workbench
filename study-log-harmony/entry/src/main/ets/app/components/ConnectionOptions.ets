@@ -1,4 +1,4 @@
-import { InteractiveSurface, animateHover } from '../../common/ui/InteractiveSurface';
+import { InteractiveSurface, animateHover } from '@study-log/arkui';
 
 @Component
 export struct ConnectionOptions {

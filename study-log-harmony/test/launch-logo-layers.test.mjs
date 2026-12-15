@@ -1,9 +1,10 @@
+import { uiSource } from './arkui-source.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 test('four launch layers exactly partition the official foreground in both themes and retain gather directions', async () => {
-  const main = new URL('../entry/src/main/', import.meta.url);
+  const main = new URL('../workbench_ui/src/main/', import.meta.url);
   const canonical = (await readFile(new URL('../../study-log-web/public/app-logo-light.svg', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   const parts = svg => {
     const group = svg.match(/(<g\b[^>]*>)([\s\S]*?)(<\/g>)/);
@@ -26,7 +27,7 @@ test('four launch layers exactly partition the official foreground in both theme
     }
     assert.deepEqual(combined, official.shapes, `${theme}: no changed, duplicated or omitted geometry/paint`);
   }
-  const source = (await readFile(new URL('ets/app/components/LaunchIntro.ets', main), 'utf8')).replace(/\r\n/g, '\n');
+  const source = (await readFile(uiSource('app/components/LaunchIntro.ets'), 'utf8')).replace(/\r\n/g, '\n');
   for (const [name, axis, travel] of [['nodes', 'x', '-this.gatherX'],
     ['top', 'y', '-this.gatherY'], ['arrow', 'x', 'this.gatherX'], ['bottom', 'y', 'this.gatherY']]) {
     const image = source.slice(source.indexOf(`Image($r('app.media.launch_${name}'))`));

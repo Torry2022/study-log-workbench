@@ -1,3 +1,4 @@
+import { readUi } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ function compile(source, globals = {}) {
 async function fixture(from = 'source', wide = true, options = {}) {
   const frames = [], fades = [], timers = new Map(); let nextTimer = 0, captures = 0, releases = 0;
   const pixel = { release: () => { releases++; } };
-  const { WorkspaceTransitionCoordinator } = compile(await read('app/WorkspaceTransitionCoordinator'), {
+  const { WorkspaceTransitionCoordinator } = compile(await readUi('app/WorkspaceTransitionCoordinator.ets'), {
     setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id)
   });
   const transition = new WorkspaceTransitionCoordinator({

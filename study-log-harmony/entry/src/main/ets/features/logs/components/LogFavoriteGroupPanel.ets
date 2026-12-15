@@ -1,7 +1,6 @@
+import { AppModalScrim, WORKSPACE_TIPS } from '@study-log/arkui';
 import { FavoritesController } from '../../favorites/FavoritesController';
 import { FavoriteGroup, FavoriteHeading } from '../../favorites/FavoriteModels';
-import { AppModalScrim } from '../../../common/ui/AppModalScrim';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
 
 @Component
 export struct LogFavoriteGroupPanel {

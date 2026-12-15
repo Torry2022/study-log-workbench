@@ -1,6 +1,6 @@
+import { InlineStatus, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, iconTint } from '@study-log/arkui';
 import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
 import { PlatformAiController } from '../../../common/network/PlatformAiController';
-import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { droppedFileUris } from '../../../common/files/DroppedFiles';
@@ -8,13 +8,9 @@ import { ApiError, apiClient, ApiUploadFile } from '../../../common/network/ApiC
 import { activeInstance, InstanceCapabilities } from '../../../common/network/InstanceConfig';
 import { StudyNoteBatchResponse, StudyNoteBatchRequest, StudyNoteBatchItem, StudyNoteCandidate, StudyNoteCandidateResponse, StudyNoteFacet } from '../NoteModels';
 import { cacheImportUri, NoteImportFile } from '../../../common/files/NoteImportFile';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { InlineStatus } from '../../../common/ui/FeedbackStates';
 import { NoteEditorFields } from './NoteEditorFields';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
 import { NoteRecordedAt } from './NoteRecordedAt';
 import { beijingNoteTimestamp } from '../NoteTime';
-import { iconTint } from '../../../common/ui/IconTint';
 
 @Observed
 class CandidateDraft {

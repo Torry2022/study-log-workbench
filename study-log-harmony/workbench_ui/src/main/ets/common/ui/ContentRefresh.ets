@@ -5,7 +5,7 @@ export struct ContentRefresh {
   @Prop refreshSupported: boolean = true;
   @Prop extendBottomSafeArea: boolean = false;
   @Prop refreshEnabled: boolean = true;
-  @Prop feedbackScope: string = 'content-refresh';
+  @Prop feedbackScope: string = '';
   @Prop failureText: string = '刷新失败，已保留原内容，请下拉重试';
   @Prop refreshId: string = 'content_refresh';
   @BuilderParam content: () => void;
@@ -26,11 +26,12 @@ export struct ContentRefresh {
     }
     this.inFlight = true;
     this.refreshing = true;
+    const scope = this.feedbackScope || this.refreshId;
     try {
       await this.onRefresh();
-      if (this.alive) appFeedback.dismissScope(this.feedbackScope);
+      if (this.alive) appFeedback.dismissScope(scope);
     } catch (_) {
-      if (this.alive) appFeedback.show(this.failureText, 'error', 3600, this.feedbackScope);
+      if (this.alive) appFeedback.show(this.failureText, 'error', 3600, scope);
     } finally {
       this.inFlight = false;
       if (this.alive) this.refreshing = false;

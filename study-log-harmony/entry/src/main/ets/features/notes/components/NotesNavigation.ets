@@ -1,9 +1,8 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
+import {
+  BottomScrollArea, InteractiveSurface, NavigationCountStyle, NavigationLabelStyle, NavigationRowStyle,
+  NavigationSectionStyle, WORKSPACE_TIPS, WorkspaceBreakpoint, animateHover
+} from '@study-log/arkui';
 import { StudyNoteFacet } from '../NoteModels';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
-import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
-import { NavigationRowStyle, NavigationLabelStyle, NavigationCountStyle, NavigationSectionStyle } from '../../../common/ui/NavigationRowStyle';
 
 @Component
 export struct NotesNavigation {

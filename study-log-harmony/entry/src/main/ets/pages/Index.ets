@@ -1,10 +1,13 @@
-import { SafeAreaBackground } from '../common/ui/SafeAreaBackground';
+import {
+  AppModalFrame, DesktopMenuEntry, DesktopTitleBar, FrameAction, LaunchIntro, LoadingHintPlacement,
+  READING_MAX_WIDTH, SafeAreaBackground, WorkspaceBreakpoint, WorkspaceTransitionCoordinator, appFeedback,
+  floatingSurfaceTransition, revealPanel, workspaceKey
+} from '@study-log/arkui';
 import { editorDrafts, EditorDraft, EditorDraftCapture } from '../common/storage/EditorDraftStore';
 import { EditorDraftRecovery } from '../common/ui/EditorDraftRecovery';
 import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { WorkspaceSurface } from '../app/components/WorkspaceSurface';
 import { LogSession } from '../features/logs/LogSession';
-import { LoadingHintPlacement } from '../common/ui/LoadingHintAnchor';
 import { NavigationRefreshController, NavigationSnapshot } from '../app/NavigationRefreshController';
 import { LogSearchResult } from '../features/logs/LogSearchPanel';
 import { DaySummary, LogSourceTarget } from '../features/logs/LogModels';
@@ -17,15 +20,13 @@ import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { fileIo } from '@kit.CoreFileKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { WorkspaceBreakpoint, READING_MAX_WIDTH, THEME_PREFERENCES } from '../common/AppConfig';
+import { THEME_PREFERENCES } from '../common/AppConfig';
 import { InstanceCapabilities, activeInstance } from '../common/network/InstanceConfig';
 import { apiClient } from '../common/network/ApiClient';
 import { LogNavigationController } from '../features/logs/LogNavigationController';
 import { WorkspaceSearchController } from '../app/WorkspaceSearchController';
 import { LogSearchRepository } from '../features/logs/LogSearchRepository';
 import { WorkspaceNavigationView, WorkspaceNavigationCommands } from '../app/WorkspaceNavigationBridge';
-import { WorkspaceTransitionCoordinator } from '../app/WorkspaceTransitionCoordinator';
-import { FrameAction } from '../common/ui/FrameAction';
 import { WorkspaceModuleState } from '../app/WorkspaceModuleState';
 import { FavoritesController } from '../features/favorites/FavoritesController';
 import { RagSessionSummary } from '../features/qa/QaModels';
@@ -40,21 +41,15 @@ import { LogsReaderPage, PreservedLogDraft } from '../features/logs/LogsReaderPa
 import { logDraftStore } from '../features/logs/LogDraftStore';
 import { noteDraftStore } from '../features/notes/NoteDraftStore';
 import { taxonomyDraftStore } from '../features/stats/TaxonomyDraftStore';
-import { DesktopLogCommands, DesktopMenuEntry } from '../app/DesktopMenu';
-import { DesktopTitleBar } from '../app/components/DesktopTitleBar';
+import { DesktopLogCommands } from '../app/DesktopMenu';
 import { ImagePreview } from '../common/ui/ImagePreview';
-import { appFeedback } from '../common/ui/AppFeedback';
 import { workspacePreferences } from '../common/storage/WorkspacePreferences';
 import { SettingsPanel } from '../app/components/SettingsPanel';
 import { SettingsConfirmation } from '../app/SettingsConfirmation';
 import { SettingsConfirmDialog } from '../app/components/SettingsConfirmDialog';
 import { AboutPanel } from '../app/components/AboutPanel';
 import { HelpPanel } from '../app/components/HelpPanel';
-import { LaunchIntro } from '../app/components/LaunchIntro';
 import { KeyCode } from '@kit.InputKit';
-import { workspaceKey } from '../common/ui/WorkspaceKeys';
-import { revealPanel, floatingSurfaceTransition } from '../common/ui/WorkspaceMotion';
-import { AppModalFrame } from '../common/ui/AppModalFrame';
 
 @Entry
 @Component

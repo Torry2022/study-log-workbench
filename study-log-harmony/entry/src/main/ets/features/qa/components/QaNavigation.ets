@@ -1,9 +1,7 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
+import {
+  BottomScrollArea, InlineStatus, InteractiveSurface, SearchField, WORKSPACE_TIPS, animateHover
+} from '@study-log/arkui';
 import { RagSessionSummary } from '../QaModels';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
-import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
-import { InlineStatus } from '../../../common/ui/FeedbackStates';
-import { SearchField } from '../../../common/ui/FormControls';
 
 @Component
 export struct QaNavigation {

@@ -1,5 +1,5 @@
+import { textNavigationKey, workspaceKey } from '@study-log/arkui';
 import { webview } from '@kit.ArkWeb';
-import { textNavigationKey, workspaceKey } from '../ui/WorkspaceKeys';
 import { KeyCode } from '@kit.InputKit';
 
 export interface EditorSnapshot {

@@ -100,7 +100,7 @@ async function showStartup(remote = false) {
   });
   current.once('closed', () => { if (startupWindow === current) startupWindow = null; });
   const assets = app.isPackaged ? path.join(process.resourcesPath, 'launch-logo')
-    : path.join(repository, 'study-log-harmony/entry/src/main/resources');
+    : path.join(repository, 'study-log-harmony/workbench_ui/src/main/resources');
   try {
     await loadDesktopPage(current, 'startup.html', { query: { assets: pathToFileURL(assets + path.sep).href,
       message: remote ? '正在连接服务器…' : '正在准备工作台…' } });

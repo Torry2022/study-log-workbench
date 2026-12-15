@@ -1,10 +1,11 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 const root = new URL('../entry/src/main/ets/', import.meta.url);
-const source = await readFile(new URL('common/ui/FormKeyboardContext.ets', root), 'utf8');
+const source = await readFile(uiSource('common/ui/FormKeyboardContext.ets'), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
 } }).outputText;

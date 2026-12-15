@@ -1,6 +1,6 @@
+import { appFeedback } from '@study-log/arkui';
 import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
-import { appFeedback } from '../ui/AppFeedback';
 
 export interface EditorDraft {
   scope: string;

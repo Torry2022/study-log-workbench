@@ -1,10 +1,7 @@
-import { AppSheetFrame, actionSheetOptions } from '../../../common/ui/AppSheetFrame';
-import { AppModalFrame } from '../../../common/ui/AppModalFrame';
-import { floatingSurfaceTransition } from '../../../common/ui/WorkspaceMotion';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { workspaceDateFamily } from '../../../common/ui/Typography';
-import { WORKSPACE_TIPS } from '../../../common/ui/WorkspaceTips';
-import { SegmentIndicator } from '../../../common/ui/SegmentIndicator';
+import {
+  AppModalFrame, AppSheetFrame, SegmentIndicator, WORKSPACE_TIPS, WorkspaceBreakpoint, actionSheetOptions,
+  floatingSurfaceTransition, workspaceDateFamily
+} from '@study-log/arkui';
 
 @Component
 export struct CompactLogHeader {

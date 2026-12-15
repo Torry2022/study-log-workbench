@@ -1,7 +1,7 @@
-import { AppSheetFrame, actionSheetOptions, useBottomSheet } from '../../common/ui/AppSheetFrame';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
+import {
+  AppSheetFrame, QuickSettingsPanel, QuickSettingsRow, WorkspaceBreakpoint, actionSheetOptions, useBottomSheet
+} from '@study-log/arkui';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
-import { QuickSettingsPanel, QuickSettingsRow } from './QuickSettingsPanel';
 import { AppTopBar } from './WorkspaceNavigation';
 
 @Component

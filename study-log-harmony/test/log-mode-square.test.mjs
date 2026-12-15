@@ -1,9 +1,10 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base = new URL('../entry/src/main/ets/', import.meta.url);
 const source = await readFile(new URL('features/logs/components/LogDisplayModeControl.ets', base), 'utf8');
-const indicator = await readFile(new URL('common/ui/SegmentIndicator.ets', base), 'utf8');
+const indicator = await readFile(uiSource('common/ui/SegmentIndicator.ets'), 'utf8');
 test('icon-only mode buttons and their indicator are square inside the existing 40vp control', () => {
   const widths = [...source.matchAll(/\.width\((this.showLabels \? toolbarActionWidth\('浏览'\) : \d+|3 \* \(this.showLabels \? toolbarActionWidth\('浏览'\) : \d+\) \+ 6)\)/g)].map(match => match[1]);
   assert.equal(widths.length, 2);

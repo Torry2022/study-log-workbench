@@ -1,3 +1,4 @@
+import { readUi } from '../../test/arkui-source.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -50,8 +51,8 @@ test('help groups only enabled shortcuts by workspace context', async () => {
 });
 
 test('the settings sheet and compact help keep the title visible above a scrollable body', async () => {
-  const frame = await read('common/ui/AppSheetFrame');
-  const menu = await read('app/components/QuickSettingsPanel');
+  const frame = await readUi('common/ui/AppSheetFrame.ets');
+  const menu = await readUi('app/components/QuickSettingsPanel.ets');
   const help = await read('app/components/HelpPanel');
   const compact = help.slice(help.indexOf('  private compactHelpDialog()'), help.indexOf('  build()'));
   assert.match(frame, /maxHeight:[\s\S]*this.windowHeightVp \* 0.9/);

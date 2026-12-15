@@ -1,12 +1,10 @@
-import { AppSheetFrame, linkSheetOptions } from '../../../common/ui/AppSheetFrame';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { textNavigationKey } from '../../../common/ui/WorkspaceKeys';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
+import {
+  AppSheetFrame, ToolbarAction, WorkspaceBreakpoint, appFeedback, linkSheetOptions, textNavigationKey
+} from '@study-log/arkui';
 import { EditorLinkPicker } from '../../../common/editor/EditorLinkPicker';
 import { common } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { apiClient, ApiUploadFile } from '../../../common/network/ApiClient';
-import { appFeedback } from '../../../common/ui/AppFeedback';
 import { StudyNoteFacet } from '../NoteModels';
 
 interface NoteUploadResult { assets: NoteUploadedAsset[]; }

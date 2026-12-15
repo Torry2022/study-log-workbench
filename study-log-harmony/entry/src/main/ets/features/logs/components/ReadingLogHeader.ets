@@ -1,7 +1,4 @@
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { workspaceDateFamily } from '../../../common/ui/Typography';
-import { toolbarActionsWidth } from '../../../common/ui/ToolbarLayout';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
+import { ToolbarAction, WorkspaceBreakpoint, toolbarActionsWidth, workspaceDateFamily } from '@study-log/arkui';
 
 @Component
 export struct ReadingLogHeader {

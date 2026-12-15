@@ -1,12 +1,9 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
+import {
+  BottomScrollArea, FormKeyboardContext, InteractiveSurface, SearchPageHeader, SegmentIndicator,
+  ToolbarAction, animateHover, iconTint
+} from '@study-log/arkui';
 import { PlatformModelPicker } from '../../../common/ui/PlatformModelPicker';
 import { PlatformAiController } from '../../../common/network/PlatformAiController';
-import { SearchPageHeader } from '../../../common/ui/WorkspaceChrome';
-import { FormKeyboardContext } from '../../../common/ui/FormKeyboardContext';
-import { ToolbarAction } from '../../../common/ui/ToolbarAction';
-import { SegmentIndicator } from '../../../common/ui/SegmentIndicator';
-import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
-import { iconTint } from '../../../common/ui/IconTint';
 import { KeyCode } from '@kit.InputKit';
 import { GenerationPreset } from '../LogAiController';
 

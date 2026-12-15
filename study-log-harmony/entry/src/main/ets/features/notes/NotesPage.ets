@@ -1,13 +1,11 @@
+import {
+  AppModalFrame, BackToTopControl, ContentLoadingState, ContentRefresh, EmptyState, FeedbackTone,
+  InlineStatus, LoadFailure, LoadingHintAnchor, LoadingHintPlacement, MODULE_HEADER_LEFT_INSET,
+  ModuleLogButton, ModulePageTitle, READING_MAX_WIDTH, ResultChangeGate, ResultSurfaceController,
+  ResultSurfaceCover, SearchField, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, appFeedback,
+  floatingSurfaceTransition, iconTint, toolbarActionsWidth, workspaceSerifFamily
+} from '@study-log/arkui';
 import { editorDrafts, EditorDraft, EditorDraftCapture } from '../../common/storage/EditorDraftStore';
-import { AppModalFrame } from '../../common/ui/AppModalFrame';
-import { ContentRefresh } from '../../common/ui/ContentRefresh';
-import { appFeedback, FeedbackTone } from '../../common/ui/AppFeedback';
-import { MODULE_HEADER_LEFT_INSET } from '../../common/ui/WorkspaceChrome';
-import { iconTint } from '../../common/ui/IconTint';
-import { BackToTopControl } from '../../common/ui/BackToTopControl';
-import { EmptyState, InlineStatus, LoadFailure } from '../../common/ui/FeedbackStates';
-import { ModulePageTitle, ModuleLogButton, SearchPageHeader } from '../../common/ui/WorkspaceChrome';
-import { SearchField } from '../../common/ui/FormControls';
 import { common } from '@kit.AbilityKit';
 import { saveExport } from '../../common/files/DocumentExport';
 import { apiClient } from '../../common/network/ApiClient';
@@ -16,14 +14,6 @@ import { NoteEditorFields } from './components/NoteEditorFields';
 import { NoteCandidateExtractor } from './components/NoteCandidateExtractor';
 import { NoteRecordedAt } from './components/NoteRecordedAt';
 import { NoteMarkdownText } from './components/NoteMarkdownText';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { toolbarActionsWidth } from '../../common/ui/ToolbarLayout';
-import { floatingSurfaceTransition, ResultChangeGate } from '../../common/ui/WorkspaceMotion';
-import { ResultSurfaceController, ResultSurfaceCover } from '../../common/ui/ResultSurface';
-import { ContentLoadingState } from '../../common/ui/ContentLoadingState';
-import { LoadingHintAnchor, LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
-import { WorkspaceBreakpoint, READING_MAX_WIDTH } from '../../common/AppConfig';
-import { workspaceSerifFamily } from '../../common/ui/Typography';
 import { StudyNote, StudyNoteFacet } from './NoteModels';
 import { NoteEditorSession } from './NoteEditorSession';
 import { PreservedNoteDraft } from './NoteDraftStore';

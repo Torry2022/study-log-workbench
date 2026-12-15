@@ -1,14 +1,15 @@
+import {
+  DelayedLoadingHint, LoadingHintPlacement, NavigationRefresh, WORKSPACE_TIPS, WorkspaceBreakpoint,
+  WorkspaceDrawerFrame, WorkspaceTransitionCoordinator, floatingSurfaceTransition, secondaryPageTransition,
+  workspaceSansFamily
+} from '@study-log/arkui';
 import { WorkspaceLogNavigation } from './WorkspaceLogNavigation';
 import { LogNavigationController } from '../../features/logs/LogNavigationController';
 import { DaySummary } from '../../features/logs/LogModels';
 import { DesktopWorkspaceTopBar } from './DesktopWorkspaceTopBar';
 import { CompactWorkspaceTopBar } from './CompactWorkspaceTopBar';
 import { WorkspaceSidebarState } from '../WorkspaceSidebarState';
-import { WorkspaceBreakpoint, WORKSPACE_TABS } from '../../common/AppConfig';
-import { workspaceSansFamily } from '../../common/ui/Typography';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
-import { NavigationRefresh } from '../../common/ui/NavigationRefresh';
-import { WorkspaceDrawerFrame } from './WorkspaceDrawerFrame';
+import { WORKSPACE_TABS } from '../../common/AppConfig';
 import { DesktopWorkspaceNavigation } from './DesktopWorkspaceNavigation';
 import { WorkspaceModuleNavigation } from './WorkspaceModuleNavigation';
 import { RagSessionSummary } from '../../features/qa/QaModels';
@@ -21,14 +22,10 @@ import { DesktopThemePanel } from './DesktopThemePanel';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
 import { WorkspaceReadingState } from '../WorkspaceReadingState';
 import { ReadingTransitionCoordinator } from '../ReadingTransitionCoordinator';
-import { WorkspaceTransitionCoordinator } from '../WorkspaceTransitionCoordinator';
 import { FavoritesController } from '../../features/favorites/FavoritesController';
 import { FavoriteHeading } from '../../features/favorites/FavoriteModels';
 import { QaNavigationController } from '../../features/qa/QaNavigationController';
 import { StatsTarget } from '../../features/stats/StatsModels';
-import { LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
-import { DelayedLoadingHint } from '../../common/ui/DelayedLoadingHint';
-import { floatingSurfaceTransition, secondaryPageTransition } from '../../common/ui/WorkspaceMotion';
 
 @Component
 export struct WorkspaceSurface {

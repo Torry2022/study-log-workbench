@@ -1,0 +1,8 @@
+{
+  "name": "@study-log/arkui",
+  "version": "0.1.0",
+  "description": "学习日志窗口与交互组件",
+  "main": "Index.ets",
+  "license": "MIT",
+  "dependencies": {}
+}

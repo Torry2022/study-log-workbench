@@ -26,6 +26,10 @@
   },
   "modules": [
     {
+      "name": "workbench_ui",
+      "srcPath": "./workbench_ui"
+    },
+    {
       "name": "entry",
       "srcPath": "./entry",
       "targets": [

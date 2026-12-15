@@ -1,7 +1,5 @@
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { workspaceSansFamily } from '../../common/ui/Typography';
+import { ToolbarAction, WorkspaceBreakpoint, workspaceSansFamily } from '@study-log/arkui';
 import { ConnectionAction } from './ConnectionAction';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { LengthMetrics } from '@kit.ArkUI';
 import { SettingsConfirmation } from '../SettingsConfirmation';
 

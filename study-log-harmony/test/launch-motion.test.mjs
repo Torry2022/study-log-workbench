@@ -1,3 +1,4 @@
+import { uiSource } from './arkui-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -6,8 +7,8 @@ import ts from 'typescript';
 const compile = async source => ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
 const main = new URL('../entry/src/main/', import.meta.url);
-const motionSource = await fs.readFile(new URL('ets/app/components/LaunchMotion.ets', main), 'utf8');
-const introSource = await fs.readFile(new URL('ets/app/components/LaunchIntro.ets', main), 'utf8');
+const motionSource = await fs.readFile(uiSource('app/components/LaunchMotion.ets'), 'utf8');
+const introSource = await fs.readFile(uiSource('app/components/LaunchIntro.ets'), 'utf8');
 const motionModule = { exports: {} };
 runInNewContext(await compile(motionSource), { module: motionModule, exports: motionModule.exports });
 const { LaunchMotion } = motionModule.exports;

@@ -1,13 +1,10 @@
-import { BottomScrollArea } from '../../../common/ui/SafeAreaBackground';
-import { MonthNavigationGroups, NavigationMonthOption } from '../../../common/ui/MonthNavigationGroups';
+import {
+  BottomScrollArea, InlineStatus, InteractiveSurface, MonthNavigationGroups, NavigationMonthOption,
+  NavigationSectionStyle, SearchField, WorkspaceBreakpoint, animateHover
+} from '@study-log/arkui';
 import { currentShanghaiYear } from '../../../common/ui/MonthNavigation';
 import { LengthMetrics } from '@kit.ArkUI';
 import { DaySummary, MonthSummary } from '../LogModels';
-import { WorkspaceBreakpoint } from '../../../common/AppConfig';
-import { InteractiveSurface, animateHover } from '../../../common/ui/InteractiveSurface';
-import { NavigationRowStyle, NavigationSectionStyle } from '../../../common/ui/NavigationRowStyle';
-import { InlineStatus } from '../../../common/ui/FeedbackStates';
-import { SearchField } from '../../../common/ui/FormControls';
 
 @Component
 export struct LogNavigation {

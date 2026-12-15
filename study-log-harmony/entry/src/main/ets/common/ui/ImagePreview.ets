@@ -1,7 +1,6 @@
+import { WORKSPACE_TIPS, iconTint } from '@study-log/arkui';
 import { image } from '@kit.ImageKit';
-import { WORKSPACE_TIPS } from './WorkspaceTips';
 import { util } from '@kit.ArkTS';
-import { iconTint } from './IconTint';
 
 @Component
 export struct ImagePreview {

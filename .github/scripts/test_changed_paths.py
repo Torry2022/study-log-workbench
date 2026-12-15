@@ -28,6 +28,7 @@ class ChangedPathsTests(unittest.TestCase):
             (["study-log-web/lib/rag-answer.ts"], ["web", "harmony", "ops"]),
             (["study-log-mcp/src/http-server.mjs"], ["web", "mcp"]),
             (["study-log-harmony/entry/example.ets"], ["harmony"]),
+            (["study-log-harmony/workbench_ui/src/main/resources/base/media/launch_nodes.svg"], ["web", "harmony", "ops"]),
             (["ops/electron/updates.mjs"], ["ops"]),
             ([".github/workflows/ci.yml"], ["web", "mcp", "harmony", "ops"]),
         ]

@@ -1,10 +1,9 @@
+import {
+  FormKeyboardContext, ToolbarAction, WorkspaceBreakpoint, expandSection, workspaceSansFamily,
+  workspaceSerifFamily
+} from '@study-log/arkui';
 import { AiSettingsEditor } from '../AiSettingsEditor';
-import { ToolbarAction } from '../../common/ui/ToolbarAction';
-import { FormKeyboardContext } from '../../common/ui/FormKeyboardContext';
-import { expandSection } from '../../common/ui/WorkspaceMotion';
 import { LengthMetrics, SymbolGlyphModifier } from '@kit.ArkUI';
-import { workspaceSansFamily, workspaceSerifFamily } from '../../common/ui/Typography';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
 import { SettingsConfirmation } from '../SettingsConfirmation';
 import { SettingsConfirmDialog } from './SettingsConfirmDialog';
 import { ConnectionAction } from './ConnectionAction';

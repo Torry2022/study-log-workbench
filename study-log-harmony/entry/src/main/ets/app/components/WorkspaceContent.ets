@@ -1,3 +1,4 @@
+import { LoadingHintPlacement, appFeedback, secondaryPageTransition } from '@study-log/arkui';
 import { WorkspaceModuleState } from '../WorkspaceModuleState';
 import { InstanceCapabilities } from '../../common/network/InstanceConfig';
 import { QaPage } from '../../features/qa/QaPage';
@@ -12,10 +13,7 @@ import { StatsPage } from '../../features/stats/StatsPage';
 import { StatsTarget } from '../../features/stats/StatsModels';
 import { TaxonomyManagerPage } from '../../features/stats/TaxonomyManagerPage';
 import { MonthSummary } from '../../features/logs/LogModels';
-import { LoadingHintPlacement } from '../../common/ui/LoadingHintAnchor';
-import { secondaryPageTransition } from '../../common/ui/WorkspaceMotion';
 import { workspacePreferences } from '../../common/storage/WorkspacePreferences';
-import { appFeedback } from '../../common/ui/AppFeedback';
 
 // Five module slots remain mounted, following the original Index.workspaceContent.
 @Component

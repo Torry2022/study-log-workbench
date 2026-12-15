@@ -16,7 +16,7 @@ for (const [theme, foreground] of [['base', light], ['dark', dark]]) {
     ['arrow', [shapes[5]]], ['bottom', [shapes[6]]]];
   for (const [name, elements] of layers) {
     const svg = foreground.replace(group[1], `\n    ${elements.join('\n    ')}\n  `);
-    await fs.writeFile(path.join(harmony, `entry/src/main/resources/${theme}/media/launch_${name}.svg`), svg);
+    await fs.writeFile(path.join(harmony, `workbench_ui/src/main/resources/${theme}/media/launch_${name}.svg`), svg);
   }
 }
 if (process.argv.includes('--harmony-launch-only')) {
@@ -31,7 +31,7 @@ for (const [file, content] of [['public/app-logo-dark.svg', dark], ['app/icon.sv
 }
 for (const [theme, foreground, background] of [['base', light, '#F5F0E8'], ['dark', dark, '#1C1A17']]) {
   const media = path.join(harmony, `entry/src/main/resources/${theme}/media`);
-  await fs.writeFile(path.join(media, 'app_icon_foreground.svg'), foreground);
+  await fs.writeFile(path.join(harmony, `workbench_ui/src/main/resources/${theme}/media/app_icon_foreground.svg`), foreground);
   await fs.writeFile(path.join(media, 'app_icon_background.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="${background}"/></svg>\n`);
 }
 await fs.writeFile(path.join(harmony, 'entry/src/main/resources/dark/media/app_icon.svg'), darkIcon);

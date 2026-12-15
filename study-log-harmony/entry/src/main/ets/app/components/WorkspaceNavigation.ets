@@ -1,6 +1,5 @@
-import { TabDefinition, WORKSPACE_TABS, WorkspaceBreakpoint } from '../../common/AppConfig';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
-import { workspaceSansFamily } from '../../common/ui/Typography';
+import { WORKSPACE_TIPS, WorkspaceBreakpoint, workspaceSansFamily } from '@study-log/arkui';
+import { TabDefinition, WORKSPACE_TABS } from '../../common/AppConfig';
 
 @Component
 export struct AppTopBar {

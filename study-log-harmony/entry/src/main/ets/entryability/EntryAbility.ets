@@ -1,4 +1,4 @@
-import { WorkspaceWindow } from '../app/WorkspaceWindow';
+import { WorkspaceWindow } from '@study-log/arkui';
 import { editorDrafts } from '../common/storage/EditorDraftStore';
 import { diagnostics } from '../common/diagnostics/Diagnostics';
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';

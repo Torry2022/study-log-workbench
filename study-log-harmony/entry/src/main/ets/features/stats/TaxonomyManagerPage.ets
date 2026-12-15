@@ -1,13 +1,10 @@
-import { BottomScrollArea } from '../../common/ui/SafeAreaBackground';
+import {
+  AppDropdown, BottomScrollArea, EmptyState, FeedbackTone, InlineStatus, LoadFailure, SearchField,
+  SearchPageHeader, WorkspaceBreakpoint, appFeedback, workspaceSerifFamily
+} from '@study-log/arkui';
 import { PlatformModelPicker } from '../../common/ui/PlatformModelPicker';
-import { SearchPageHeader } from '../../common/ui/WorkspaceChrome';
-import { appFeedback, FeedbackTone } from '../../common/ui/AppFeedback';
-import { AppDropdown, SearchField } from '../../common/ui/FormControls';
-import { EmptyState, InlineStatus, LoadFailure } from '../../common/ui/FeedbackStates';
 import { apiClient } from '../../common/network/ApiClient';
 import { activeInstance, InstanceCapabilities } from '../../common/network/InstanceConfig';
-import { WorkspaceBreakpoint } from '../../common/AppConfig';
-import { workspaceSerifFamily } from '../../common/ui/Typography';
 import { TaxonomyCatalogItem, TaxonomySuggestion } from './TaxonomyModels';
 import { TaxonomyController } from './TaxonomyController';
 import { taxonomyDraftStore } from './TaxonomyDraftStore';

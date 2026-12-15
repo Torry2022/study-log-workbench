@@ -1,10 +1,9 @@
+import {
+  AppModalFrame, AppModalScrim, WORKSPACE_TIPS, expandSection, floatingSurfaceTransition
+} from '@study-log/arkui';
 import { LogNavigation } from '../../features/logs/components/LogNavigation';
 import { LogNavigationController } from '../../features/logs/LogNavigationController';
 import { DaySummary } from '../../features/logs/LogModels';
-import { WORKSPACE_TIPS } from '../../common/ui/WorkspaceTips';
-import { AppModalFrame } from '../../common/ui/AppModalFrame';
-import { AppModalScrim } from '../../common/ui/AppModalScrim';
-import { floatingSurfaceTransition, expandSection } from '../../common/ui/WorkspaceMotion';
 
 @Component
 export struct WorkspaceLogNavigation {

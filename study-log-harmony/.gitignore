@@ -2,6 +2,10 @@
 /.idea/
 /build/
 /entry/build/
+/entry/oh_modules/
+/workbench_ui/build/
+/workbench_ui/BuildProfile.ets
+/workbench_ui/oh_modules/
 /local.properties
 /oh_modules/
 *.hap

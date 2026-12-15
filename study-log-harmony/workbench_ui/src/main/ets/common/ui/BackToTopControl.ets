@@ -55,6 +55,7 @@ export struct BackToTopControl {
       }
       .width(45)
       .height(45)
+      .id('back_to_top_button')
       .padding(0)
       .backgroundColor($r('app.color.surface_soft'))
       .borderRadius(11)

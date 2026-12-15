@@ -1,8 +1,6 @@
-import { BottomScrollArea } from '../../common/ui/SafeAreaBackground';
-import { SearchField } from '../../common/ui/FormControls';
-import { SearchPageHeader } from '../../common/ui/WorkspaceChrome';
-import { EmptyState, InlineStatus } from '../../common/ui/FeedbackStates';
-import { workspaceKey } from '../../common/ui/WorkspaceKeys';
+import {
+  BottomScrollArea, EmptyState, InlineStatus, SearchField, SearchPageHeader, workspaceKey
+} from '@study-log/arkui';
 import { KeyCode } from '@kit.InputKit';
 import { SearchHistoryList } from '../../app/components/SearchHistoryList';
 

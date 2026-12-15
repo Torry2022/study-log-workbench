@@ -50,6 +50,17 @@ jobs:
         run: npm --prefix study-log-web run pack:ui -- "$RUNNER_TEMP/ui"
       - name: Shared controls and dialog behavior
         run: npm --prefix study-log-web run test:ui 2>&1 | tee "$RUNNER_TEMP/ci-evidence/ui.log"
+      - name: Empty questions and multiline drafts
+        working-directory: study-log-web
+        run: |
+          export LOG_ROOT="$RUNNER_TEMP/question-layout"
+          export RAG_LAYOUT_OUTPUT="$RUNNER_TEMP/ci-evidence/question-layout"
+          mkdir -p "$LOG_ROOT"
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3724 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 --output /dev/null http://127.0.0.1:3724/study-log
+          node scripts/verify-rag-empty-layout.mjs
       - name: Question editing
         if: ${{ !cancelled() && steps.browser-build.outcome == 'success' }}
         run: node study-log-web/scripts/verify-rag-edit-browser.mjs 2>&1 | tee "$RUNNER_TEMP/ci-evidence/question-edit.log"

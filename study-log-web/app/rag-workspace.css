@@ -52,7 +52,7 @@
 }
 
 .rag-workspace:not(.has-messages) .rag-conversation {
-  min-height: 112px;
+  min-height: 0;
   contain: size;
   overflow-y: auto;
 }
@@ -148,7 +148,7 @@
   white-space: pre-wrap;
 }
 
-.rag-message-user .rag-answer .markdown-preview {
+.rag-answer .markdown-preview {
   overflow: visible;
   padding: 0;
   color: var(--body);
@@ -629,6 +629,9 @@
     flex-wrap: nowrap;
   }
 
+  /* The compact toolbar is hidden, so the conversation occupies the only row. */
+  .view-qa .reader { grid-template-rows: minmax(0, 1fr); }
+
   .reader-content-qa {
     min-height: calc(var(--mobile-viewport-height, 100dvh) - var(--mobile-topbar-height) - var(--mobile-bottom-occupied));
   }
@@ -646,10 +649,6 @@
 
   .rag-message-user p {
     max-width: 92%;
-  }
-
-  .rag-answer .markdown-preview {
-    padding: 0;
   }
 
   .rag-citation {

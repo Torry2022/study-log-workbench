@@ -77,9 +77,11 @@ try {
     const retryEdit = workspace.locator('.rag-navigation-error').getByRole('button', { name: '重试', exact: true });
     const rejectStaleEdit = async (status = 409) => {
       const before = streams;
-      const rejected = page.waitForResponse(response => response.url().endsWith('/api/rag/tasks') && response.request().method() === 'POST');
-      await page.locator('.rag-question-editor').getByRole('button', { name: '发送', exact: true }).click();
-      assert.equal((await rejected).status(), status);
+      const [rejected] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith('/api/rag/tasks') && response.request().method() === 'POST'),
+        page.locator('.rag-question-editor').getByRole('button', { name: '发送', exact: true }).click(),
+      ]);
+      assert.equal(rejected.status(), status);
       await expect(retryEdit).toBeVisible(); assert.equal(streams, before);
     };
     const start = async text => { const n = streams + 1; await input.fill(text); await page.getByRole('button', { name: '发送问题', exact: true }).click(); await until(() => streams, value => value === n); return n; };
@@ -240,6 +242,9 @@ try {
     assert.equal((await submitted).postDataJSON().baseVersion, editBase.version);
     await expect(workspace).toContainText('会话已变化'); assert.equal(streams, backgroundNumber);
     await retryEdit.click();
+    // The draft stays visible during reload. Wait for the new base before the next client edit.
+    await expect(retryEdit).toBeHidden();
+    await expect(editor).toBeEnabled();
     await expect(editor).toHaveValue('合成保存：后台重读不得更换原基线');
     record(`${engine}: real background task refresh cannot silently rebase an open draft; stale send is rejected before generation`);
     const latest = await getSession();

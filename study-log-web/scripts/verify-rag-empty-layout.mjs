@@ -16,7 +16,8 @@ for (const [engine, launcher] of [['chromium', chromium], ['webkit', webkit]]) {
   const browser = await launcher.launch();
   try {
     for (const viewport of [{ width: 1912, height: 948 }, { width: 1440, height: 900 },
-      { width: 1280, height: 720 }, { width: 1280, height: 600 }, { width: 390, height: 844 }]) {
+      { width: 1280, height: 720 }, { width: 1280, height: 600 }, { width: 390, height: 844 },
+      { width: 320, height: 680 }, { width: 768, height: 1024 }]) {
       for (const configured of [true, false]) {
         const context = await browser.newContext({ viewport });
         const page = await context.newPage(), errors = [];
@@ -46,24 +47,32 @@ for (const [engine, launcher] of [['chromium', chromium], ['webkit', webkit]]) {
           await expect(workspace).toBeVisible();
           await expect(workspace.locator('.rag-empty')).toBeVisible();
           await page.waitForTimeout(400);
-          for (const collapsed of [false, true]) {
-            if (viewport.width >= 1024 && collapsed) {
+          for (const collapsed of viewport.width >= 1024 ? [false, true] : [false]) {
+            if (collapsed) {
               await page.getByRole('button', { name: '折叠问答历史', exact: true }).first().click();
               await page.waitForTimeout(250);
             }
             await page.evaluate(() => scrollTo(0, 0));
             const geometry = await workspace.evaluate(element => {
+              const navigation = document.querySelector('.mobile-bottom-nav');
+              const availableBottom = navigation?.offsetHeight ? navigation.getBoundingClientRect().top : innerHeight;
+              const guidance = element.querySelector('.rag-conversation');
               const composer = element.querySelector('.rag-composer-slot').getBoundingClientRect();
               const sidebar = document.querySelector('.qa-sidebar').getBoundingClientRect();
               const topbar = document.querySelector('.topbar').getBoundingClientRect();
               return { viewport: innerHeight, scrollHeight: document.documentElement.scrollHeight,
-                composerTop: composer.top, composerBottom: composer.bottom, sidebarHeight: sidebar.height, topbarHeight: topbar.height };
+                composerTop: composer.top, composerBottom: composer.bottom, sidebarHeight: sidebar.height, topbarHeight: topbar.height,
+                gap: availableBottom - composer.bottom, clipped: guidance.scrollHeight - guidance.clientHeight };
             });
             const label = `${engine}-${viewport.width}x${viewport.height}-${configured ? 'ready' : 'unconfigured'}-${collapsed ? 'collapsed' : 'expanded'}`;
             await page.screenshot({ path: path.join(root, label + '.png') });
             results.push({ label, geometry });
             assert.ok(geometry.composerTop >= 0 && geometry.composerBottom <= geometry.viewport + 1,
               `${label}: complete composer fits the viewport: ${JSON.stringify(geometry)}`);
+            if (viewport.width < 1024) {
+              assert.ok(geometry.gap >= 0 && geometry.gap <= 24, label + ' composer should sit above the navigation bar');
+              assert.ok(geometry.clipped <= 1, label + ' first-use examples should fit without scrolling');
+            }
             assert.ok(geometry.scrollHeight <= geometry.viewport + 1, `${label}: empty conversation needs no page scroll`);
           }
           const guidance = workspace.locator('.rag-conversation');

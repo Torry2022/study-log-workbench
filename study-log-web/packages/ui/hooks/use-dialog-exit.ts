@@ -16,14 +16,14 @@ export function lockBodyScroll(): () => void {
   if (bodyScrollLocks++ === 0) {
     const root = document.documentElement, body = document.body;
     const { scrollX, scrollY } = window;
-    const { overflow, overscrollBehavior, scrollBehavior } = root.style;
+    const { overscrollBehavior, scrollBehavior } = root.style;
     const bodyOverflow = body.style.overflow;
-    // The stable root gutter reserves the scrollbar width even during the lock.
-    root.style.overflow = body.style.overflow = "hidden";
+    // Let body overflow propagate to the viewport. Locking html as well would make
+    // body a separate scrolling ancestor and unpin sticky workspace toolbars.
+    body.style.overflow = "hidden";
     root.style.overscrollBehavior = "none";
     restoreScroll = () => {
       body.style.overflow = bodyOverflow;
-      root.style.overflow = overflow;
       root.style.overscrollBehavior = overscrollBehavior;
       if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
         root.style.scrollBehavior = "auto";

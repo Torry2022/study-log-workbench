@@ -76,6 +76,33 @@ try {
         await expect(overlay).toHaveCount(0);
         expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
       };
+      // Exercise a toolbar pinned to the page while the top-level document is scrolled.
+      await page.evaluate(() => {
+        const section = document.createElement('section');
+        section.id = 'scrolled-workspace';
+        section.style.height = '200vh';
+        const toolbar = document.createElement('div');
+        toolbar.style.cssText = 'position:sticky;top:0;height:40px';
+        section.append(toolbar);
+        document.body.prepend(section);
+        window.scrollTo({ top: 480, behavior: 'instant' });
+      });
+      const toolbarTop = () => page.locator('#scrolled-workspace > div').evaluate(el => el.getBoundingClientRect().top);
+      await expect.poll(toolbarTop).toBe(0);
+      await button('设置').evaluate(el => el.click());
+      await settled(overlay);
+      expect(await toolbarTop()).toBe(0);
+      await page.mouse.move(8, 8);
+      await page.mouse.wheel(0, 420);
+      await page.waitForTimeout(150);
+      expect(await page.evaluate(() => window.scrollY)).toBe(480);
+      await closeWindow();
+      expect(await toolbarTop()).toBe(0);
+      expect(await page.evaluate(() => window.scrollY)).toBe(480);
+      await page.evaluate(() => {
+        document.getElementById('scrolled-workspace').remove();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
       for (const [width, height] of [[320, 568], [390, 844], [768, 540], [844, 390], [1024, 600], [1060, 684], [1440, 900], [1920, 1080]]) {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ reducedMotion: width < 768 ? 'reduce' : 'no-preference' });

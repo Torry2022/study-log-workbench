@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, FileText, Link2, Search, TextCursorInput, X } from "lucide-react";
-import { useDialogExit } from "@study-log/ui";
+import { Dialog, type DialogHandle } from "@study-log/ui";
 import "@/app/internal-links.css";
 import { buildInternalLinkMarkup } from "@/lib/internal-links";
 import { requestJson } from "@/lib/client-http";
@@ -45,12 +45,8 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [activeSource, setActiveSource] = useState<"keyboard" | "pointer" | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
   const requestSequenceRef = useRef(0);
-  const onCloseRef = useRef(onClose);
-  const { backdropRef, requestExit } = useDialogExit<HTMLDivElement>(closeDialog);
-
-  function closeDialog() { requestExit(onClose); }
+  const dialog = useRef<DialogHandle>(null);
 
   function chooseCandidate(candidate: InternalLinkCandidate) {
     if (!canChoose) return;
@@ -58,37 +54,16 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
     try {
       const markdown = buildInternalLinkMarkup(candidate, alias);
       setError("");
-      requestExit(() => onInsert(markdown));
+      dialog.current?.exit(() => onInsert(markdown));
     } catch (selectionError) {
       setError(selectionError instanceof Error ? selectionError.message : "无法创建内部链接");
     }
   }
 
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-
   useEffect(() => {
-    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const body = document.body, root = document.documentElement;
-    const scrollX = window.scrollX, scrollY = window.scrollY;
-    const previousOverflow = body.style.overflow, previousScrollBehavior = root.style.scrollBehavior;
-    body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
-    function handleEscape(event: globalThis.KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      requestExit(() => onCloseRef.current());
-    }
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("keydown", handleEscape);
-      window.cancelAnimationFrame(frame);
-      body.style.overflow = previousOverflow;
-      root.style.scrollBehavior = "auto";
-      window.scrollTo(scrollX, scrollY);
-      root.style.scrollBehavior = previousScrollBehavior;
-      window.requestAnimationFrame(() => returnFocusRef.current?.focus({ preventScroll: true }));
-    };
-  }, [requestExit]);
+    const frame = requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function searchNow() {
     immediateSearchRef.current = true;
@@ -165,12 +140,9 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
     if (activeSource === "keyboard" && activeIndex !== null) listRef.current?.querySelectorAll<HTMLElement>('[role="option"]')[activeIndex]?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, activeSource]);
 
-  return <div ref={backdropRef} className="internal-link-dialog-backdrop" role="presentation" onMouseDown={closeDialog}>
-    <section className="internal-link-dialog" role="dialog" aria-modal="true" aria-labelledby="internal-link-dialog-title" onMouseDown={event => event.stopPropagation()}>
-      <header className="internal-link-dialog-header">
-        <div><span aria-hidden="true"><Link2 size={19} /></span><div><h2 id="internal-link-dialog-title">插入内部链接</h2><p>选择要链接的日志或小节</p></div></div>
-        <button type="button" onClick={closeDialog} aria-label="关闭内部链接选择器"><X size={18} /></button>
-      </header>
+  return <Dialog ref={dialog} title="插入内部链接" icon={Link2} subtitle="选择要链接的日志或小节"
+    closeLabel="关闭内部链接选择器" onClose={onClose} kind="picker"
+    backdropClass="internal-link-dialog-backdrop" className="internal-link-dialog">
       <div className="internal-link-dialog-controls">
         <div className="internal-link-search">
           <div className="internal-link-search-field">
@@ -228,6 +200,5 @@ export function InternalLinkDialog({ initialAlias = "", onClose, onInsert }: Int
           : moreError ? <><span>未能加载更多，已保留现有结果。</span><button type="button" onClick={() => void loadMore()}>重试</button></>
             : loading ? "正在更新结果…" : loadingMore ? "正在加载更多…" : <span>{query.trim() || date ? (hasMore ? `已显示 ${results.length} 个匹配项，向下滚动查看更多` : `找到 ${results.length} 个匹配项`) : "最近的日志与小节"}</span>}
       </div>}
-    </section>
-  </div>;
+  </Dialog>;
 }

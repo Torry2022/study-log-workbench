@@ -1,4 +1,5 @@
 button,
+select,
 input,
 textarea {
   font: inherit;
@@ -21,13 +22,13 @@ button:disabled {
   gap: 8px;
   border: 0;
   border-radius: var(--radius-md);
-  font-size: 14px;
+  font-size: var(--size-body);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .button {
-  min-height: 40px;
+  min-height: var(--control-height);
   padding: 0 16px;
 }
 
@@ -36,7 +37,7 @@ button:disabled {
   color: white;
 }
 
-.button.primary:hover {
+.button.primary:hover:not(:disabled) {
   background: var(--primary-active);
 }
 
@@ -52,7 +53,7 @@ button:disabled {
   border: 1px solid color-mix(in srgb, var(--error) 34%, var(--hairline));
 }
 
-.button.danger:hover {
+.button.danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--error) 10%, var(--canvas));
   border-color: color-mix(in srgb, var(--error) 48%, var(--hairline));
 }
@@ -69,14 +70,14 @@ button:disabled {
 }
 
 .button.icon-only {
-  width: 40px;
+  width: var(--control-height);
   padding: 0;
   background: var(--surface-soft);
   color: var(--body);
   border: 1px solid var(--hairline);
 }
 
-.button.icon-only:hover {
+.button.icon-only:hover:not(:disabled) {
   background: var(--surface-card);
   color: var(--ink);
 }

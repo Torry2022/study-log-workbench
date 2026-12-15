@@ -1,87 +1,5 @@
-.internal-link-dialog-backdrop {
-  position: fixed;
-  inset: var(--mobile-viewport-top, 0px) 0 var(--mobile-viewport-bottom, 0px);
-  z-index: 107;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  container: link-picker / size;
-  padding: 24px;
-  background: rgba(17, 16, 15, 0.46);
-}
-
-.internal-link-dialog {
-  width: min(100%, clamp(660px, 56vw, 880px));
-  min-width: 0;
-  height: min(100%, clamp(460px, 70dvh, 720px));
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  overflow: hidden;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: var(--canvas);
-  box-shadow: var(--popover-shadow);
-}
-
-.internal-link-dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.internal-link-dialog-header > div:first-child {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.internal-link-dialog-header > div:first-child > span {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-  color: var(--primary);
-}
-
-.internal-link-dialog-header h2,
-.internal-link-dialog-header p {
-  margin: 0;
-}
-
-.internal-link-dialog-header h2 {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.internal-link-dialog-header p {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.internal-link-dialog-header > button {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-  color: var(--muted);
-}
-
-.internal-link-dialog-header > button:hover {
-  color: var(--ink);
-}
+.internal-link-dialog-backdrop { container: link-picker / size; }
+.internal-link-dialog { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 
 .internal-link-dialog-controls {
   display: grid;
@@ -317,18 +235,10 @@
   min-height: 280px;
 }
 
-.internal-link-dialog-backdrop { transition: opacity 160ms ease; }
-.internal-link-dialog-backdrop.dialog-exiting { opacity: 0; pointer-events: none; }
 .internal-link-results { min-height: 0; overscroll-behavior: contain; }
 .internal-link-state { min-height: min(280px, 35dvh); }
 .internal-link-dialog button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 @media (max-width: 760px) {
-  .internal-link-dialog-backdrop {
-    padding: calc(12px + var(--safe-area-top, 0px)) calc(12px + var(--safe-area-right, 0px))
-      calc(12px + var(--safe-area-bottom, 0px)) calc(12px + var(--safe-area-left, 0px));
-  }
-  .internal-link-dialog { width: min(100%, 660px); height: min(100%, 88dvh, 640px); }
-  .internal-link-dialog-header { padding: 14px; }
   .internal-link-dialog-controls { padding: 12px 14px; }
   .internal-link-search { height: auto; min-height: 44px; flex-wrap: wrap; padding: 4px 8px; gap: 4px; }
   .internal-link-search-field { flex-basis: 150px; min-height: 44px; }
@@ -348,10 +258,9 @@
 }
 
 @container link-picker (max-height: 480px) {
-  .internal-link-dialog { height: 100%; }
-  .internal-link-dialog-header { padding: 8px 14px; }
-  .internal-link-dialog-header p { display: none; }
-  .internal-link-dialog-header h2 { font-size: 21px; }
+  .ui-dialog-header { padding: 8px 14px; }
+  .ui-dialog-header p { display: none; }
+  .ui-dialog-header h2 { font-size: 21px; }
   .internal-link-dialog-controls { gap: 6px; padding: 8px 14px; grid-auto-rows: max-content; max-height: 60cqh; overflow-y: auto; }
   .internal-link-results-status { padding: 5px 14px; min-height: 30px; }
   .internal-link-state { min-height: 100%; }
@@ -373,7 +282,4 @@
   .internal-link-search:has(.internal-link-date-filter) .internal-link-search-field > svg,
   .internal-link-date-filter > svg { display: none; }
   .internal-link-date-filter { gap: 0; padding-right: 0; white-space: nowrap; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .internal-link-dialog-backdrop { transition: none; }
 }

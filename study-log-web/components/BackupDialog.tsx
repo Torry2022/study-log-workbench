@@ -1,8 +1,8 @@
 "use client";
 
-import { InlineStatus, lockBodyScroll, useDialogExit } from "@study-log/ui";
+import { DialogFrame, DialogHeader, InlineStatus, WorkspaceState, useDialogExit } from "@study-log/ui";
 
-import { ArchiveRestore, DatabaseBackup, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
+import { ArchiveRestore, DatabaseBackup, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BackupDiffViewer } from "@/components/BackupDiffViewer";
 import { restoreLogDay, type BackupPreview } from "@/lib/log-writes";
@@ -50,11 +50,9 @@ function formatSize(bytes: number): string {
 function BackupState({ kind, title, onRetry, compact = false }: {
   kind: "loading" | "error" | "empty"; title: string; onRetry?: () => void; compact?: boolean;
 }) {
-  return <div className={`workspace-state workspace-state-${kind} ${compact ? "backup-dialog-loading" : "backup-preview-empty"}`} role={kind === "error" ? "alert" : "status"}>
-    <div className="workspace-state-body"><span className="workspace-state-title">{title}</span>
-      {onRetry && <div className="workspace-state-actions"><button type="button" className="button secondary" onClick={onRetry}><RefreshCw size={14} />重试</button></div>}
-    </div>
-  </div>;
+  return <WorkspaceState kind={kind} layout={compact ? "compact" : "panel"} title={title}
+    className={compact ? "backup-dialog-loading" : "backup-preview-empty"}
+    actions={onRetry && <button type="button" className="button secondary" onClick={onRetry}><RefreshCw size={14} />重试</button>} />;
 }
 
 export function BackupDialog({ date, active = true, onClose, beforeRestore, onRestored }: BackupDialogProps) {
@@ -90,33 +88,6 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
     previewRequest.current?.abort();
     requestExit(() => { if (latest.current.active && latest.current.date === date) latest.current.onClose(); });
   }
-
-  useEffect(() => {
-    if (!active) return;
-    const body = document.body;
-    const root = document.documentElement;
-    const scrollX = window.scrollX;
-    const scrollY = window.scrollY;
-    const scrollbarWidth = window.innerWidth - root.clientWidth;
-    const previous = {
-      paddingRight: body.style.paddingRight,
-      rootOverflow: root.style.overflow, overscrollBehavior: root.style.overscrollBehavior,
-      scrollBehavior: root.style.scrollBehavior
-    };
-    const unlockScroll = lockBodyScroll();
-    root.style.overflow = "hidden";
-    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
-    root.style.overscrollBehavior = "none";
-    return () => {
-      unlockScroll();
-      body.style.paddingRight = previous.paddingRight;
-      root.style.overflow = previous.rootOverflow;
-      root.style.overscrollBehavior = previous.overscrollBehavior;
-      root.style.scrollBehavior = "auto";
-      window.scrollTo(scrollX, scrollY);
-      root.style.scrollBehavior = previous.scrollBehavior;
-    };
-  }, [active]);
 
   useEffect(() => {
     cursor.current = undefined;
@@ -209,18 +180,14 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
 
   if (!active) return null;
   return (
-    <div ref={backdropRef} className="backup-dialog-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && closeDialog()}>
-      <section className={`backup-dialog${maximized ? " maximized" : ""}`} data-picker={!selected && !maximized} role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
-        <header className="backup-dialog-header">
-          <div><span className="backup-dialog-icon"><DatabaseBackup size={20} /></span><div><h2 id="backup-dialog-title">日志历史版本</h2><p className="backup-version-date">{date} 的日志</p></div></div>
-          <div className="backup-dialog-window-actions">
-            <button className="button icon-only backup-dialog-size-toggle" type="button" onClick={() => setMaximized(value => !value)} aria-label={maximized ? "还原历史版本窗口" : "最大化历史版本窗口"} title={maximized ? "还原" : "最大化"}>{maximized ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
-            <button className="button icon-only" type="button" onClick={closeDialog} disabled={Boolean(busy)} aria-label="关闭日志历史版本"><X size={18} /></button>
-          </div>
-        </header>
+    <DialogFrame title="日志历史版本" kind={selected || maximized ? "work" : "detail"}
+      backdropRef={backdropRef} onClose={closeDialog} backdropClass="backup-dialog-backdrop"
+      className={`backup-dialog resizable${maximized ? " maximized" : ""}`}>
+        <DialogHeader title="日志历史版本" subtitle={date + " 的日志"} icon={DatabaseBackup} onClose={closeDialog}
+          busy={Boolean(busy)} resize={{ name: "历史版本", maximized, onToggle: () => setMaximized(value => !value) }} />
         <div className="backup-dialog-content">
           <InlineStatus show={Boolean(preview && error)}><div className="backup-dialog-error" role="alert">{error}</div></InlineStatus>
-          {selected && <button className="button backup-version-toggle" type="button" disabled={Boolean(busy)} aria-expanded={versionsExpanded} aria-controls="backup-versions" onClick={() => setVersionsExpanded(value => !value)}>
+          {selected && <button className="button secondary backup-version-toggle" type="button" disabled={Boolean(busy)} aria-expanded={versionsExpanded} aria-controls="backup-versions" onClick={() => setVersionsExpanded(value => !value)}>
             <span>{versionLabel(selected, versions)}</span>
             <span>{versionsExpanded ? "收起列表" : "更换版本"}</span>
           </button>}
@@ -241,7 +208,6 @@ export function BackupDialog({ date, active = true, onClose, beforeRestore, onRe
             </section>
           </div>
         </div>
-      </section>
-    </div>
+    </DialogFrame>
   );
 }

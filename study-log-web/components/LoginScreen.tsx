@@ -1,9 +1,9 @@
 "use client";
 import { diagnosticFetch } from "@/lib/diagnostics";
-import "@/app/help.css";
+import { Button, PasswordInput } from "@study-log/ui";
 import { DiagnosticsDialog } from "./DiagnosticsPanel";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { CircleAlert, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
 import { withBasePath } from "@/lib/base-path";
 
@@ -29,7 +29,6 @@ function ThemeLogo({ className = "" }: { className?: string }) {
   );
 }
 
-
 type LoginProps = { onAuthenticated: () => void; notice?: string; accounts?: boolean };
 
 function subscribeToInvite(change: () => void) {
@@ -49,7 +48,6 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   const [status, setStatus] = useState("");
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [visible, setVisible] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
   const [invitation, setInvitation] = useState<"checking" | "ready" | "expired" | "error">(token === null ? "ready" : "checking");
   useEffect(() => {
@@ -101,10 +99,8 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
       </div>}
       <div className="login-field">
         <label htmlFor="password">{token ? "设置密码（至少 12 个字符）" : accounts ? "密码" : "访问密码"}</label>
-        <div className="login-password">
-        <input
+        <PasswordInput
           id="password"
-          type={visible ? "text" : "password"}
           value={password}
           readOnly={busy}
           onChange={(event) => {
@@ -116,10 +112,6 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
           aria-invalid={!accounts && Boolean(status)}
           autoFocus={!accounts}
         />
-        <button type="button" className="login-eye" aria-label={visible ? "隐藏密码" : "显示密码"} onClick={() => setVisible(!visible)}>
-          {visible ? <Eye size={19} /> : <EyeOff size={19} />}
-        </button>
-        </div>
       </div>
 
       <div className="login-message-slot" aria-live="polite">
@@ -132,10 +124,9 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
       </div>
 
       {token !== null && <div className="invitation-service"><p>记录保存在服务端，按账号分别管理</p><button className="login-link" type="button" onClick={() => setServiceOpen(true)}>资料与 AI 服务说明</button></div>}
-      <button className="button primary login-submit" type="submit" disabled={busy || !password || (accounts && !username.trim())}>
-        {busy && <RefreshCw className="login-spinner" size={15} aria-hidden="true" />}
+      <Button variant="primary" className="login-submit" type="submit" busy={busy} disabled={!password || (accounts && !username.trim())}>
         <span>{busy ? (token ? "正在创建账号" : "正在登录") : token ? "创建账号并加入" : "登录"}</span>
-      </button>
+      </Button>
     </form>
   );
 

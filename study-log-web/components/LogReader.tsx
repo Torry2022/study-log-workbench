@@ -1,6 +1,6 @@
 "use client";
 
-import { InlineStatus, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
+import { InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -115,7 +115,6 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   const [actionsOpen, setActionsOpen] = useState(false);
   const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
   const toolbarMenuTrigger = useRef<HTMLButtonElement>(null);
-  const actions = useRef<HTMLElement>(null);
   const [activeHeading, setActiveHeading] = useState("");
   const outline = useRef<HTMLElement>(null);
   const inlineOutline = useRef<HTMLElement>(null);
@@ -397,12 +396,6 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   useEffect(() => { if (!active) { linkRequest.current++; setOutlineOpen(false); setActionsOpen(false); } }, [active]);
   useEffect(() => { setLinkSelection(null); }, [date, active]);
   useEffect(() => {
-    if (!actionsOpen || !actions.current) return;
-    const release = containModalFocus(actions.current, () => setActionsOpen(false));
-    const unlock = lockBodyScroll();
-    return () => { release(); unlock(); };
-  }, [actionsOpen]);
-  useEffect(() => {
     if (!outlineOpen || !outline.current) return;
     const release = containModalFocus(outline.current, () => setOutlineOpen(false));
     const unlock = lockBodyScroll();
@@ -576,8 +569,8 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     {active && favoriteFeedback?.kind === "remove" && <FavoriteRemovePopover {...favoriteFeedback} busy={favorites.busy} error={favorites.error} onClose={() => setFavoriteFeedback(null)} onConfirm={() => favorites.remove(favoriteFeedback.id)} />}
     {active && favoriteGroup && <FavoriteGroupDialog favoriteId={favoriteGroup} favorites={favorites} onClose={() => setFavoriteGroup("")} onOpenCenter={onOpenFavorites} />}
     {outlineOpen && <div className="reader-outline-modal mobile-panel-outline" onClick={() => setOutlineOpen(false)}><div onClick={event => event.stopPropagation()}>{renderOutline(true)}</div></div>}
-    {actionsOpen && <div className="mobile-sheet-backdrop" onClick={() => setActionsOpen(false)}><section className="mobile-action-sheet" ref={actions} role="dialog" aria-modal="true" aria-label="日志操作" onClick={event => event.stopPropagation()}>
-      <div className="mobile-sheet-header"><div><strong>日志操作</strong><span>{date || "未选择日期"}</span><span>{day?.fileName || "学习日志"}</span></div><button type="button" aria-label="关闭日志操作" onClick={() => setActionsOpen(false)}><X size={18} /></button></div>
+    {actionsOpen && <Sheet title="日志操作" onClose={() => setActionsOpen(false)}>{close => <>
+      <div className="mobile-sheet-header"><div><strong>日志操作</strong><span>{date || "未选择日期"}</span><span>{day?.fileName || "学习日志"}</span></div><button type="button" aria-label="关闭日志操作" onClick={close}><X size={18} /></button></div>
       <div className="mobile-sheet-grid">
         {returnPoint && <button type="button" aria-label="返回链接前位置" disabled={editing.busy} onClick={() => { setActionsOpen(false); void returnFromLink(); }}><CornerUpLeft size={18} />返回</button>}
         {navigation?.onReturnRag && <button type="button" disabled={editing.busy} onClick={() => { setActionsOpen(false); navigation.onReturnRag?.(); }}><CornerUpLeft size={18} />返回问答</button>}
@@ -597,7 +590,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
       <div className="mobile-sheet-section"><span>导出</span><div>
         {exportScopes.map(item => <button key={item.scope} type="button" aria-label={`导出${item.label}`} disabled={!active || exporting.busy || item.disabled} onClick={() => { setActionsOpen(false); void exporting.run(item.scope); }}>{item.scope === "file" ? "源文件" : item.label}</button>)}
       </div></div>
-    </section></div>}
+    </>}</Sheet>}
     {linkSelection && active && createPortal(<InternalLinkDialog initialAlias={linkSelection.alias} onClose={() => setLinkSelection(null)} onInsert={markdown => {
       if (editorView.current === linkSelection.view && linkSelection.view.state.doc.toString() === linkSelection.document) insertAtRange(linkSelection.view, linkSelection.range, markdown);
       setLinkSelection(null);

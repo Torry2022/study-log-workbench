@@ -110,19 +110,7 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
 }
 @keyframes stable-loading-line { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
-.help-dialog-backdrop:not(.dialog-exiting),
-.internal-link-dialog-backdrop:not(.dialog-exiting),
-.favorite-group-dialog-backdrop:not(.dialog-exiting),
-.backup-dialog-backdrop:not(.dialog-exiting),
-.highlight-review-overlay:not(.dialog-exiting),
-.generation-presets-backdrop:not(.dialog-exiting),
 .image-lightbox:not(.dialog-exiting) { animation: dialog-backdrop-in 180ms ease-out both; }
-.help-dialog-backdrop:not(.dialog-exiting) > .help-dialog,
-.internal-link-dialog-backdrop:not(.dialog-exiting) > .internal-link-dialog,
-.favorite-group-dialog-backdrop:not(.dialog-exiting) > .favorite-group-dialog,
-.backup-dialog-backdrop:not(.dialog-exiting) > .backup-dialog,
-.highlight-review-overlay:not(.dialog-exiting) > .diff-dialog,
-.generation-presets-backdrop:not(.dialog-exiting) > .generation-presets-dialog,
 .image-lightbox:not(.dialog-exiting) > .image-lightbox-stage { animation: dialog-surface-in 180ms ease-out both; }
 .image-lightbox.dialog-exiting { animation-duration: 140ms; }
 
@@ -148,18 +136,6 @@ html[data-workspace-transition="workspace"] .workspace { transition: none; }
   .reader-toolbar-container.pending > .reader-toolbar::after,
   .date-section-title.pending::after,
   .rag-history-search.pending::after,
-  .help-dialog-backdrop,
-  .internal-link-dialog-backdrop,
-  .favorite-group-dialog-backdrop,
-  .backup-dialog-backdrop,
-  .highlight-review-overlay,
-  .generation-presets-backdrop,
   .image-lightbox,
-  .help-dialog,
-  .internal-link-dialog,
-  .favorite-group-dialog,
-  .backup-dialog,
-  .diff-dialog,
-  .generation-presets-dialog,
   .image-lightbox-stage { animation-duration: 1ms !important; }
 }

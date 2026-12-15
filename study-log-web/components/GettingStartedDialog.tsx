@@ -4,11 +4,10 @@ import { formatPlatformCredit, creditIssue } from "@/lib/platform-credit";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, FileText, MessageSquareText, Search, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit } from "@study-log/ui";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, FileText, MessageSquareText, Search } from "lucide-react";
+import { Dialog, type DialogHandle } from "@study-log/ui";
 import { usePlatformModel } from "@/hooks/use-platform-model";
 import { WelcomeJournalPreview } from "./WelcomeJournalPreview";
-import "@/app/help.css";
 import "@/app/getting-started.css";
 
 const steps = [
@@ -21,16 +20,13 @@ export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose
   const [step, setStep] = useState(0);
   const { models, remaining, loading, refresh, error } = usePlatformModel(step === 2);
   const content = useRef<HTMLDivElement>(null);
-  const { backdropRef, requestExit } = useDialogExit(close);
-  function close() { requestExit(onClose); }
-  useEffect(() => lockBodyScroll(), []);
+  const dialog = useRef<DialogHandle>(null);
   useEffect(() => { if (content.current) content.current.scrollTop = 0; }, [step]);
   const current = steps[step];
   const checking = loading || (remaining === null && !error);
   const canAsk = models.some(model => !creditIssue(model, remaining));
-  return createPortal(<div ref={backdropRef} className="help-dialog-backdrop" onClick={close}>
-    <section className="help-dialog getting-started-dialog" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" onClick={event => event.stopPropagation()}>
-      <header className="help-dialog-header"><div><span className="help-dialog-icon"><FileText size={20} /></span><h2 id="getting-started-title">开始使用</h2></div><button type="button" aria-label="关闭引导" onClick={close}><X size={18} /></button></header>
+  return createPortal(<Dialog ref={dialog} kind="reading" title="开始使用" icon={FileText} className="getting-started-dialog"
+    closeLabel="关闭引导" onClose={onClose}>
       <nav className="getting-started-steps" aria-label="使用引导步骤">{steps.map(({ label, Icon }, index) => <button key={label} type="button" aria-current={step === index ? "step" : undefined} onClick={() => setStep(index)}><span>{index < step ? <Check size={16} /> : <Icon size={16} />}</span>{label}</button>)}</nav>
       <div ref={content} className="getting-started-content">
         <div key={step} className="getting-started-page"><h3>{current.title}</h3><p>{current.description}</p>
@@ -46,12 +42,11 @@ export function GettingStartedDialog({ onClose, onStart, onQuestion }: { onClose
               <p>本月可用额度：{formatPlatformCredit(remaining)}</p>
               {!canAsk && <p>{creditIssue(models[0], remaining)}，可以先记录和搜索。</p>}
             </>}
-            {canAsk ? <button className="button secondary" type="button" disabled={loading} onClick={() => requestExit(onQuestion)}>进入问答<ChevronRight size={16} /></button>
+            {canAsk ? <button className="button secondary" type="button" disabled={loading} onClick={() => dialog.current?.exit(onQuestion)}>进入问答<ChevronRight size={16} /></button>
               : !checking && <button className="button secondary" type="button" onClick={() => void refresh()}>{remaining === null ? "重试读取" : "刷新模型与额度"}</button>}
           </div></div></>}
         </div>
       </div>
-      <footer className="getting-started-footer"><button className="getting-started-skip" type="button" onClick={close}>稍后再看</button><div>{step > 0 && <button className="button secondary" type="button" onClick={() => setStep(value => value - 1)}><ChevronLeft size={16} />上一步</button>}{step < 2 ? <button className="button primary" type="button" onClick={() => setStep(value => value + 1)}>下一步<ChevronRight size={16} /></button> : <button className="button primary" type="button" onClick={() => requestExit(onStart)}>开始记录<ChevronRight size={16} /></button>}</div></footer>
-    </section>
-  </div>, document.body);
+      <footer className="getting-started-footer"><button className="getting-started-skip" type="button" onClick={() => dialog.current?.exit()}>稍后再看</button><div>{step > 0 && <button className="button secondary" type="button" onClick={() => setStep(value => value - 1)}><ChevronLeft size={16} />上一步</button>}{step < 2 ? <button className="button primary" type="button" onClick={() => setStep(value => value + 1)}>下一步<ChevronRight size={16} /></button> : <button className="button primary" type="button" onClick={() => dialog.current?.exit(onStart)}>开始记录<ChevronRight size={16} /></button>}</div></footer>
+  </Dialog>, document.body);
 }

@@ -1,0 +1,40 @@
+.ui-dialog.diagnostics-dialog { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.diagnostics-body { min-height: 0; overflow-y: auto; padding: 20px 24px 18px; }
+.diagnostics-body p { margin: 0; }
+.diagnostics-range { padding: 0; border: 0; margin: 0 0 18px; min-width: 0; }
+.diagnostics-range legend { padding: 0; margin-bottom: 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.diagnostics-count { color: var(--ink); font-size: 14px; font-weight: 500; }
+.diagnostics-privacy { display: flex; gap: 7px; align-items: flex-start; margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.diagnostics-privacy svg { flex-shrink: 0; margin-top: 2px; color: var(--primary-active); }
+.diagnostics-footer { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--hairline); background: var(--canvas); }
+.diagnostics-footer .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; border-radius: var(--radius-md); font-size: 14px; font-weight: 500; }
+.diagnostics-footer .diagnostics-clear { border-color: transparent; background: transparent; padding-left: 4px; color: var(--muted); }
+.diagnostics-footer .diagnostics-clear:hover { color: var(--error); }
+.diagnostics-footer p { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.diagnostics-footer .diagnostics-confirm { color: var(--error); border-color: var(--error); }
+@media (max-width: 600px) {
+  .diagnostics-body { padding: 18px 18px 16px; }
+  .diagnostics-footer { padding: 12px 18px; }
+  .diagnostics-footer .button { min-height: 44px; }
+}
+.ui-dialog-content:has(.diagnostics-body) .diagnostics-footer { padding-block: 10px; }
+@media (max-height: 740px) {
+  .ui-dialog-content:has(.diagnostics-body) .diagnostics-body { padding-block: 8px; }
+  .ui-dialog-content:has(.diagnostics-body) .diagnostics-range { margin-bottom: 10px; }
+}
+@media (max-height: 450px) {
+  .ui-dialog:has(.diagnostics-body) .ui-dialog-header { padding-block: 7px; }
+  .ui-dialog .ui-dialog-content:has(.diagnostics-body) { padding-top: 6px; }
+  .ui-dialog-content:has(.diagnostics-body) h3 { margin-bottom: 0; }
+  .ui-dialog-content:has(.diagnostics-body) .diagnostics-body { padding-block: 5px; }
+  .diagnostics-range legend { margin-bottom: 6px; }
+  .diagnostics-body .diagnostics-privacy { margin-top: 6px; }
+  .ui-dialog:has(.diagnostics-body) .diagnostics-footer { padding-block: 6px; }
+}
+@media (max-height: 360px) and (min-width: 480px) {
+  .diagnostics-range legend { float: left; margin: 0 12px 0 0; line-height: 44px; }
+  .ui-dialog-content:has(.diagnostics-body) .diagnostics-range { margin-bottom: 5px; }
+  .diagnostics-body .diagnostics-privacy { margin-top: 3px; }
+}
+
+.diagnostics-issue { margin: 8px 0 0; color: var(--error); font-size: var(--size-note); }

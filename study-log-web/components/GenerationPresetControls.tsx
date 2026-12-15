@@ -1,10 +1,10 @@
 "use client";
 
-import { InlineStatus, lockBodyScroll, useDialogExit, ConfirmDialog, type ConfirmationOptions } from "@study-log/ui";
+import { DialogFrame, DialogHeader, InlineStatus, useDialogExit, ConfirmDialog, type ConfirmationOptions } from "@study-log/ui";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Plus, Settings2, Trash2, X } from "lucide-react";
+import { Copy, Plus, Settings2, Trash2 } from "lucide-react";
 import type { GenerationPreset } from "@/lib/generation-presets-types";
 import type { GenerationPresetsController } from "@/hooks/use-generation-presets";
 import "@/app/generation-presets.css";
@@ -42,7 +42,7 @@ function GenerationPresetManager({ presets, onClose }: { presets: GenerationPres
   const busy = presets.saving || presets.loading;
   const { backdropRef, requestExit } = useDialogExit(close);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; const unlock = lockBodyScroll(); return () => { mounted.current = false; unlock(); }; }, []);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -102,12 +102,8 @@ function GenerationPresetManager({ presets, onClose }: { presets: GenerationPres
     if (result && mounted.current) { setSaved(value => ({ ...value, version: result.version })); setNotice("默认方案已更新"); }
   }
   return createPortal(<>
-    <div ref={backdropRef} className="generation-presets-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-      <section className="generation-presets-dialog" role="dialog" aria-modal="true" aria-labelledby="generation-presets-title">
-        <header className="generation-presets-header">
-          <div><span className="generation-presets-icon" aria-hidden="true"><Settings2 size={20} /></span><div><h2 id="generation-presets-title">生成方案</h2><p>管理写作提示词与默认方案</p></div></div>
-          <button type="button" aria-label="关闭生成方案" disabled={busy} onClick={close}><X size={18} /></button>
-        </header>
+    <DialogFrame kind="picker" title="生成方案" backdropRef={backdropRef} onClose={close} className="generation-presets-dialog">
+        <DialogHeader title="生成方案" subtitle="管理写作提示词与默认方案" icon={Settings2} busy={busy} onClose={close} />
         <div className="generation-presets-body">
           <aside aria-label="生成方案列表">
             <button type="button" className="button secondary" disabled={busy} onClick={() => create()}><Plus size={15} />新增方案</button>
@@ -132,8 +128,7 @@ function GenerationPresetManager({ presets, onClose }: { presets: GenerationPres
             </div>
           </div>
         </div>
-      </section>
-    </div>
+    </DialogFrame>
     {confirmation && <ConfirmDialog open {...confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { const accept = confirmation.accept; setConfirmation(null); accept(); }} />}
   </>, document.body);
 }

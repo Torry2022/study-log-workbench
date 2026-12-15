@@ -1,7 +1,12 @@
 export { AppFeedback, FEEDBACK_DURATION_MS, useFeedback, type FeedbackMessage, type FeedbackTone } from "./components/AppFeedback";
+export { Button, IconButton, Meter, PasswordInput, Segmented, StatusMark } from "./components/Controls";
+export { DiagnosticsExport } from "./components/DiagnosticsExport";
+export { Dialog, DialogFrame, DialogHeader, Sheet, type DialogHandle } from "./components/Dialog";
+export { SettingsWindow } from "./components/SettingsWindow";
+export { useMobileViewport } from "./hooks/use-mobile-viewport";
 export { ConfirmDialog, type ConfirmationOptions } from "./components/ConfirmDialog";
 export { InlineStatus } from "./components/InlineStatus";
-export { QuickSettings, QuickSettingsLink } from "./components/QuickSettings";
+export { QuickSettings, QuickSettingsSheet, QuickSettingsLink, ThemeOptions, type ThemePreference } from "./components/QuickSettings";
 export { WorkspaceState } from "./components/WorkspaceState";
 export { useDelayedBusy } from "./hooks/use-delayed-busy";
 export { containModalFocus, lockBodyScroll, useDialogExit } from "./hooks/use-dialog-exit";

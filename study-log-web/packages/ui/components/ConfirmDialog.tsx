@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { lockBodyScroll, useDialogExit } from "../hooks/use-dialog-exit";
 
@@ -34,6 +34,7 @@ export function ConfirmDialog({
   busy = false,
   children
 }: ConfirmDialogProps) {
+  const titleId = useId(), messageId = useId();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const busyRef = useRef(busy);
   busyRef.current = busy;
@@ -67,15 +68,15 @@ export function ConfirmDialog({
         className={`confirmation-dialog${onDiscard ? " confirmation-with-discard" : ""}`}
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="confirmation-title"
-        aria-describedby="confirmation-message"
+        aria-labelledby={titleId}
+        aria-describedby={messageId}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="confirmation-header">
-          <h2 id="confirmation-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button type="button" onClick={cancelDialog} disabled={busy} aria-label="关闭确认框"><X size={17} /></button>
         </div>
-        <p id="confirmation-message">{message}</p>
+        <p id={messageId}>{message}</p>
         {children}
         <div className="confirmation-actions">
           {onDiscard && <button type="button" className="button secondary confirmation-discard" disabled={busy} onClick={onDiscard}>丢弃修改</button>}

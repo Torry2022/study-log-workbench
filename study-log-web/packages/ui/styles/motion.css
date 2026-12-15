@@ -35,7 +35,7 @@
 @keyframes dialog-fade-out { to { opacity: 0; } }
 .dialog-exiting {
   pointer-events: none !important;
-  animation: dialog-fade-out 160ms ease-out forwards;
+  animation: dialog-fade-out var(--motion-exit) ease-out forwards;
 }
 
 .button,

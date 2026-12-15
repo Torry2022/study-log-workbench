@@ -6,8 +6,8 @@ import { creditIssue, formatPlatformCredit } from "@/lib/platform-credit";
 import { DiagnosticsContent } from "./DiagnosticsPanel";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, BookOpen, Bot, Info, Monitor, RotateCw, Settings, Sparkles, X } from "lucide-react";
-import { lockBodyScroll, useDialogExit, WorkspaceState, ConfirmDialog } from "@study-log/ui";
+import { BookOpen, Bot, Info, Monitor, RotateCw, Sparkles } from "lucide-react";
+import { SettingsWindow, ThemeOptions, type DialogHandle, WorkspaceState, ConfirmDialog } from "@study-log/ui";
 import { requestJson } from "@/lib/client-http";
 import type { DesktopAiConfiguration } from "@/lib/desktop-client";
 import { LocalAiSettings } from "./LocalAiSettings";
@@ -15,7 +15,6 @@ import { RemoteAiSettings, type RemoteAiSummary } from "./RemoteAiSettings";
 import { useSession } from "./AuthGate";
 import type { useExport } from "@/hooks/use-export";
 import { usePlatformModel } from "@/hooks/use-platform-model";
-import "@/app/help.css";
 import "@/app/settings-dialog.css";
 
 type SettingsCapability = { protocolVersion: number; readable: boolean; writable: boolean; reason?: string };
@@ -45,16 +44,17 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
   const currentPage = page === "menu" ? "records" : page;
   const { username } = useSession();
   const platform = usePlatformModel(currentPage === "ai");
-  const contentRef = useRef<HTMLDivElement>(null);
+  const dialog = useRef<DialogHandle>(null);
   const live = useRef(true);
-  const { backdropRef, requestExit } = useDialogExit(close);
-  function close() { if (dirty) setConfirmClose(true); else requestExit(onClose); }
+  function beforeClose() {
+    if (dirty) setConfirmClose(true);
+    return !dirty;
+  }
   function back() {
     if (page === "diagnostics") setPage("about");
-    else if (fromQuickMenu) close();
+    else if (fromQuickMenu) { if (beforeClose()) dialog.current?.exit(); }
     else setPage("menu");
   }
-  useEffect(() => lockBodyScroll(), []);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -62,7 +62,6 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  useEffect(() => { if (page !== "menu" && contentRef.current) contentRef.current.scrollTop = 0; }, [page]);
   useEffect(() => {
     const controller = new AbortController(); setContent({ kind: "loading" });
     void (async () => {
@@ -91,7 +90,7 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
       if (content.kind === "ready" && capabilities.instanceId !== content.summary.instanceId) throw Error();
       window.dispatchEvent(new Event("study-log:ai-settings-saved"));
       setActionError("");
-      if (returnOnSave) requestExit(onClose);
+      if (returnOnSave) dialog.current?.exit();
     } catch { if (live.current) setActionError("设置已保存，功能状态暂未更新，请关闭后重新检查。"); }
   }
   async function desktopAction(action: "connection" | "backup" | "restore" | "history" | "folder") {
@@ -100,18 +99,9 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
     catch { setActionError("操作未完成，请重试。"); }
   }
 
-  return createPortal(<><div ref={backdropRef} className="help-dialog-backdrop settings-dialog-backdrop" onClick={close}>
-    <section className="help-dialog settings-dialog" data-page={page} data-quick={fromQuickMenu || undefined} role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title" onClick={event => event.stopPropagation()}>
-      <header className="help-dialog-header">
-        <div>
-          {page !== "menu" && <button className="settings-back" type="button" aria-label="返回" onClick={back}><ArrowLeft size={18} /></button>}
-          <span className="help-dialog-icon" aria-hidden="true"><Settings size={20} /></span>
-          <h2 id="settings-dialog-title">设置</h2>
-        </div>
-        <button type="button" aria-label="关闭设置" onClick={close}><X size={18} /></button>
-      </header>
-      <div className="settings-dialog-layout"><nav className="settings-nav" aria-label="设置分类">{settingsSections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id || (id === "about" && currentPage === "diagnostics") ? "page" : undefined} onClick={() => setPage(id)}><Icon size={17} />{label}<span aria-hidden="true">›</span></button>)}</nav>
-      <div ref={contentRef} className="help-dialog-content settings-dialog-content">
+  return createPortal(<>
+    <SettingsWindow ref={dialog} sections={settingsSections} page={page} selected={currentPage === "diagnostics" ? "about" : currentPage}
+      onSelect={setPage} quick={fromQuickMenu} onBack={page === "menu" ? undefined : back} beforeClose={beforeClose} onClose={onClose}>
         <section hidden={currentPage !== "records"}><h3>学习记录</h3>
           {desktop?.mode === "local" ? <p className="settings-intro">日志、随记和附件保存在这台电脑。</p> : <>
             <dl className="settings-summary">
@@ -153,7 +143,7 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
           {content.kind === "ready" && (remoteWritable && Number.isSafeInteger(content.summary.revision) ? <RemoteAiSettings initial={content.summary} onDirty={setDirty} onSaved={savedConfiguration} /> : <><dl className="settings-summary"><div><dt>服务商</dt><dd>{content.summary.hasEndpoint ? content.summary.provider === "deepseek" ? "DeepSeek" : "自定义服务" : "未设置"}</dd></div><div><dt>服务地址</dt><dd>{content.summary.hasEndpoint ? content.summary.endpointDisplay || "已设置" : "未设置"}</dd></div><div><dt>模型</dt><dd>{content.summary.model || "未设置"}</dd></div><div><dt>API Key</dt><dd>{content.summary.hasKey ? "已设置" : "未设置"}</dd></div>{content.summary.lightModel && <div><dt>轻量任务模型</dt><dd>{content.summary.lightModel}</dd></div>}</dl><p className="settings-maintenance">模型设置由工作台维护者管理。</p><AiMaintenanceHelp /></>)}</>}
           {actionError && <p role="alert">{actionError}</p>}
         </section>
-        <section hidden={page !== "appearance"}><h3>外观</h3><div className="settings-theme" role="group" aria-label="主题模式">{([["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]] as const).map(([value, label]) => <button type="button" key={value} className="button secondary" aria-pressed={themePreference === value} onClick={() => onTheme(value)}>{label}</button>)}</div></section>
+        <section hidden={page !== "appearance"}><h3>外观</h3><ThemeOptions theme={themePreference} onTheme={onTheme} /></section>
         <section hidden={page !== "about"}><h3>关于</h3>
           <dl className="settings-summary">
             {desktop?.appVersion && <div><dt>桌面版本</dt><dd>{desktop.appVersion}</dd></div>}
@@ -163,8 +153,7 @@ export function SettingsDialog({ exporting, onClose, initialPage = "menu", fromQ
           </dl><button className="button secondary settings-inline-action" type="button" onClick={() => setPage("diagnostics")}>诊断日志</button>
         </section>
         {page === "diagnostics" && <section className="settings-diagnostic-content"><h3>诊断日志</h3><DiagnosticsContent /></section>}
-      </div></div>
-    </section>
-  </div>{confirmClose && <ConfirmDialog open title="放弃未保存的设置？" message="填写的设置尚未保存，关闭后需要重新填写。" confirmLabel="放弃并关闭" cancelLabel="继续编辑" onCancel={() => setConfirmClose(false)} onConfirm={() => { setConfirmClose(false); requestExit(onClose); }} />}
-    {confirmAction && <ConfirmDialog open title="放弃未保存的设置？" message="继续操作会丢弃当前填写的设置。" confirmLabel="放弃并继续" cancelLabel="继续编辑" onCancel={() => setConfirmAction(null)} onConfirm={() => { const action = confirmAction; setConfirmAction(null); requestExit(() => { onClose(); void window.studyLogDesktop?.settingsAction(action); }); }} />}</>, document.body);
+    </SettingsWindow>
+    {confirmClose && <ConfirmDialog open title="放弃未保存的设置？" message="填写的设置尚未保存，关闭后需要重新填写。" confirmLabel="放弃并关闭" cancelLabel="继续编辑" onCancel={() => setConfirmClose(false)} onConfirm={() => { setConfirmClose(false); dialog.current?.exit(); }} />}
+    {confirmAction && <ConfirmDialog open title="放弃未保存的设置？" message="继续操作会丢弃当前填写的设置。" confirmLabel="放弃并继续" cancelLabel="继续编辑" onCancel={() => setConfirmAction(null)} onConfirm={() => { const action = confirmAction; setConfirmAction(null); dialog.current?.exit(() => { onClose(); void window.studyLogDesktop?.settingsAction(action); }); }} />}</>, document.body);
 }

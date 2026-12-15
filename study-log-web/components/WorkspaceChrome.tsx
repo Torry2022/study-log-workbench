@@ -5,11 +5,10 @@ import { BarChart3, CalendarDays, CircleHelp, ChevronLeft, ChevronRight, FileTex
 import type { WorkspaceView } from "@/hooks/use-log-workspace";
 import type { DaySummary, MonthSummary } from "@/lib/types";
 import { withBasePath } from "@/lib/base-path";
-import { useMobileViewport } from "@/hooks/use-mobile-viewport";
 import { SidebarMonthGroups } from "./SidebarMonthGroups";
 import { HelpDialog } from "./HelpDialog";
 import type { useExport } from "@/hooks/use-export";
-import { QuickSettings, QuickSettingsLink, WorkspaceState, useDelayedBusy, lockBodyScroll } from "@study-log/ui";
+import { QuickSettingsSheet, useMobileViewport, QuickSettingsLink, WorkspaceState, useDelayedBusy, lockBodyScroll } from "@study-log/ui";
 import { SettingsDialog, settingsSections, type SettingsSection } from "./SettingsDialog";
 import { workspaceShortcutBlocked } from "@/lib/workspace-shortcuts";
 import { BackToTop } from "./BackToTop";
@@ -141,7 +140,6 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   const [dateJumpRequest, setDateJumpRequest] = useState(0);
   const dateJumpSequence = useRef(0);
   const sidebar = useRef<HTMLElement>(null);
-  const account = useRef<HTMLElement>(null);
   const globalSearch = useRef<HTMLDivElement>(null);
   const themeButton = useRef<HTMLButtonElement>(null);
   const themeMenu = useRef<HTMLDivElement>(null);
@@ -260,8 +258,8 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   }
 
   useEffect(() => {
-    if (!drawerOpen) return;
-    const dialog = panel === "navigation" ? sidebar.current : panel === "search" ? globalSearch.current : panel === "writing" ? writingPanel.current : account.current;
+    if (!drawerOpen || panel === "account") return;
+    const dialog = panel === "navigation" ? sidebar.current : panel === "search" ? globalSearch.current : writingPanel.current;
     const unlockScroll = lockBodyScroll();
     const frame = requestAnimationFrame(() => dialog?.querySelector<HTMLElement>(panel === "search" ? "input" : "button")?.focus());
     const keydown = (event: KeyboardEvent) => {
@@ -443,15 +441,13 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
       <button className={view === "stats" ? "active" : ""} type="button" aria-current={view === "stats" ? "page" : undefined} onClick={() => void switchView("stats")}><BarChart3 size={20} /><span>统计</span></button>
     </nav>
     {compact && (panel === "navigation" || panel === "writing") && <div className="mobile-overlay-backdrop" aria-hidden="true" onClick={() => setPanel(null)} />}
-    {compact && panel === "account" && <div className="mobile-sheet-backdrop" onClick={() => setPanel(null)}><section ref={account} className="mobile-action-sheet mobile-account-sheet" role="dialog" aria-modal="true" aria-label="应用设置" onClick={event => event.stopPropagation()}>
-      <QuickSettings theme={themePreference} onTheme={chooseTheme} onClose={() => setPanel(null)}
+    {compact && panel === "account" && <QuickSettingsSheet theme={themePreference} onTheme={chooseTheme} onClose={() => setPanel(null)}
         onHelp={() => { setPanel(null); setHelpOrigin("quick"); }}
         onAbout={() => openQuickSettings("about")} onLogout={() => { setPanel(null); onLogout(); }}>
         {settingsSections.map(({ id, label, Icon }) => id !== "appearance" && id !== "about" &&
           <QuickSettingsLink key={id} icon={Icon} label={label} onClick={() => openQuickSettings(id)} />)}
         {hasInspector && <QuickSettingsLink icon={PanelRightOpen} label="AI 工具" onClick={() => openPanel("writing")} />}
-      </QuickSettings>
-    </section></div>}
+    </QuickSettingsSheet>}
     {helpOrigin && active && <HelpDialog fromQuickMenu={helpOrigin === "quick"} onClose={(restore = true) => {
       if (restore && helpOrigin === "quick" && compact) setPanel("account");
       setHelpOrigin(null);

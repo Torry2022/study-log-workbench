@@ -1,17 +1,16 @@
 main { width: min(840px, 100%); margin: auto; padding: 16px; }
-h1, h2 { font-family: var(--font-display); font-weight: 500; }
+main > h1, main > section > h2 { font-family: var(--font-display); font-weight: 500; }
 h1 { font-size: 32px; }
-h2 { margin: 0; font-size: 22px; }
-section {
+main > section > h2 { margin: 0; font-size: 22px; }
+main > section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
   padding: 18px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--hairline);
 }
-.preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .preview-alert { color: var(--error); line-height: 1.5; }
-.mobile-account-sheet { max-width: 440px; }
-.mobile-sheet-header { display: flex; justify-content: space-between; align-items: center; }
-.mobile-sheet-header button { display: grid; place-items: center; color: var(--muted); background: none; border: 0; }
+.preview-actions label { display: flex; gap: 6px; align-items: center; }

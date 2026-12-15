@@ -1,13 +1,16 @@
+"use client";
+
+import { Sheet } from "./Dialog";
 import type { ReactNode } from "react";
 import { ChevronRight, CircleHelp, Info, LogOut, Monitor, Moon, Sun, X, type LucideIcon } from "lucide-react";
 
-const themes = [
+export const themes = [
   { value: "system", label: "跟随系统", Icon: Monitor },
   { value: "light", label: "日间", Icon: Sun },
   { value: "dark", label: "夜间", Icon: Moon },
 ] as const;
 
-type Theme = typeof themes[number]["value"];
+export type ThemePreference = typeof themes[number]["value"];
 
 export function QuickSettingsLink({ icon: Icon, label, onClick }: {
   icon: LucideIcon;
@@ -19,15 +22,30 @@ export function QuickSettingsLink({ icon: Icon, label, onClick }: {
   </button>;
 }
 
-export function QuickSettings({ theme, onTheme, onClose, onHelp, onAbout, onLogout, children }: {
-  theme: Theme;
-  onTheme: (value: Theme) => void;
+type QuickSettingsProps = {
+  theme: ThemePreference;
+  onTheme: (value: ThemePreference) => void;
   onClose: () => void;
   onHelp: () => void;
   onAbout: () => void;
   onLogout: () => void;
   children?: ReactNode;
-}) {
+};
+
+export function ThemeOptions({ theme, onTheme }: Pick<QuickSettingsProps, "theme" | "onTheme">) {
+  return <div className="settings-theme" role="group" aria-label="主题模式">
+    {themes.map(({ value, label, Icon }) => <button type="button" key={value} className="button secondary"
+      aria-pressed={theme === value} onClick={() => onTheme(value)}><Icon size={16} />{label}</button>)}
+  </div>;
+}
+
+export function QuickSettingsSheet({ onClose, ...props }: QuickSettingsProps) {
+  return <Sheet title="应用设置" onClose={onClose} className="mobile-account-sheet">
+    {close => <QuickSettings {...props} onClose={close} />}
+  </Sheet>;
+}
+
+export function QuickSettings({ theme, onTheme, onClose, onHelp, onAbout, onLogout, children }: QuickSettingsProps) {
   return <>
     <div className="mobile-sheet-header">
       <strong>应用设置</strong>

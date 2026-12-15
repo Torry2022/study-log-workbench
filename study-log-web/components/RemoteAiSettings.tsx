@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
-import { lockBodyScroll, useDialogExit } from "@study-log/ui";
+import { Button, Dialog, PasswordInput, type DialogHandle } from "@study-log/ui";
 import { AiSettingsPreview } from "./AiSettingsPreview";
 
 export type RemoteAiSummary = { instanceId: string; revision: number; operationId: string | null; provider: "deepseek" | "custom"; endpointDisplay: string; hasEndpoint: boolean; model: string; hasKey: boolean; lightModel: string; contextWindowTokens: string; thinking: string; toolCallingVerified: boolean; statusVerificationEnabled: boolean };
@@ -12,14 +12,30 @@ type Preview = { instanceId: string; previewId: string; revision: number; provid
 
 function PasswordDialog({ action, onCancel, onConfirm }: { action: Action; onCancel: () => void; onConfirm: (password: string) => void }) {
   const [password, setPassword] = useState(""); const input = useRef<HTMLInputElement>(null);
-  const { backdropRef, requestExit } = useDialogExit(cancel);
-  function cancel() { requestExit(onCancel); }
-  useEffect(() => { const unlock = lockBodyScroll(); requestAnimationFrame(() => input.current?.focus()); return unlock; }, []);
-  return createPortal(<div ref={backdropRef} className="confirmation-backdrop" onMouseDown={() => requestExit(onCancel)}><form className="confirmation-dialog settings-password" role="dialog" aria-modal="true" aria-labelledby="settings-password-title" onMouseDown={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); if (password) { const value = password; setPassword(""); requestExit(() => onConfirm(value)); } }}>
-    <h3 id="settings-password-title">确认工作台密码</h3><p>{action === "test" ? "生成检查会发送一条简短请求，并可能产生模型费用。" : "请输入工作台访问密码，确认此次操作。"}</p>
-    <label>访问密码<input ref={input} type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} /></label>
-    <div className="settings-actions"><button className="button secondary" type="button" onClick={() => requestExit(onCancel)}>取消</button><button className="button primary" type="submit" disabled={!password}>确认</button></div>
-  </form></div>, document.body);
+  const dialog = useRef<DialogHandle>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return createPortal(<Dialog ref={dialog} title="确认工作台密码" kind="compact" backdropClass="settings-password-backdrop" onClose={onCancel}>
+    <form className="ui-dialog-form" onSubmit={event => {
+      event.preventDefault();
+      if (!password) return;
+      const value = password;
+      setPassword("");
+      dialog.current?.exit(() => onConfirm(value));
+    }}>
+      <div className="ui-dialog-content settings-password">
+        <p>{action === "test" ? "生成检查会发送一条简短请求，并可能产生模型费用。" : "请输入工作台访问密码，确认此次操作。"}</p>
+        <label htmlFor="settings-password">访问密码</label>
+        <PasswordInput ref={input} id="settings-password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} />
+      </div>
+      <footer className="ui-dialog-actions">
+        <Button onClick={() => dialog.current?.exit()}>取消</Button>
+        <Button variant="primary" type="submit" disabled={!password}>确认</Button>
+      </footer>
+    </form>
+  </Dialog>, document.body);
 }
 
 export function RemoteAiSettings({ initial, onDirty, onSaved = () => {} }: { initial: RemoteAiSummary; onDirty: (value: boolean) => void; onSaved?: () => void | Promise<void> }) {

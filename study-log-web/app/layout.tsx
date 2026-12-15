@@ -3,7 +3,6 @@ import Script from "next/script";
 import { logReloadInitializer } from "@/lib/log-reload-restore";
 import "@study-log/ui/styles/ui.css";
 import "./globals.css";
-import "./diagnostics.css";
 import { DiagnosticsLifecycle } from "@/components/DiagnosticsPanel";
 import "./log-reload.css";
 import "../public/scrollbars/overlay-scrollbars.css";

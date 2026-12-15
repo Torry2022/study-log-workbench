@@ -1,4 +1,3 @@
-.confirmation-with-discard .confirmation-discard { margin-right: auto; color: var(--error); }
 .draft-recovery-record {
   display: grid;
   gap: 5px;
@@ -16,20 +15,3 @@
 .note-local-draft > svg { flex: none; color: var(--muted); }
 .note-local-draft-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; white-space: nowrap; }
 .note-local-draft small { color: var(--muted); white-space: nowrap; }
-@media (max-width: 1023px) {
-  .confirmation-backdrop:has(> .confirmation-with-discard) {
-    align-items: center;
-    padding: max(16px, var(--safe-area-top, 0px)) max(16px, var(--safe-area-right, 0px))
-      max(16px, var(--safe-area-bottom, 0px)) max(16px, var(--safe-area-left, 0px));
-  }
-  .confirmation-dialog.confirmation-with-discard {
-    width: min(440px, 100%);
-    max-height: 100%;
-    container: draft-actions / inline-size;
-  }
-  .confirmation-with-discard .confirmation-actions > .button { padding-inline: 10px; white-space: nowrap; }
-}
-@container draft-actions (max-width: 263px) {
-  .confirmation-with-discard .confirmation-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .confirmation-with-discard .confirmation-discard { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
-}

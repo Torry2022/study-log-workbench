@@ -8,19 +8,37 @@ const inertLocks = new WeakMap<HTMLElement, { count: number; previous: boolean }
 let lastPointerControl: HTMLElement | null = null;
 let interactionSubscribers = 0;
 let bodyScrollLocks = 0;
-let previousBodyOverflow = "";
+let restoreScroll: (() => void) | undefined;
 
 /** Nested dialogs may unmount in either order, especially on session expiry. */
 export function lockBodyScroll(): () => void {
   if (bodyScrollLocks++ === 0) {
-    previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const root = document.documentElement, body = document.body;
+    const { scrollX, scrollY } = window;
+    const { overflow, overscrollBehavior, scrollBehavior } = root.style;
+    const bodyOverflow = body.style.overflow;
+    // The stable root gutter reserves the scrollbar width even during the lock.
+    root.style.overflow = body.style.overflow = "hidden";
+    root.style.overscrollBehavior = "none";
+    restoreScroll = () => {
+      body.style.overflow = bodyOverflow;
+      root.style.overflow = overflow;
+      root.style.overscrollBehavior = overscrollBehavior;
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+        root.style.scrollBehavior = "auto";
+        window.scrollTo(scrollX, scrollY);
+        root.style.scrollBehavior = scrollBehavior;
+      }
+    };
   }
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    if (--bodyScrollLocks === 0) document.body.style.overflow = previousBodyOverflow;
+    if (--bodyScrollLocks === 0) {
+      restoreScroll?.();
+      restoreScroll = undefined;
+    }
   };
 }
 
@@ -71,7 +89,8 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
       event.stopImmediatePropagation();
       const elements = focusable();
       const current = elements.indexOf(document.activeElement as HTMLElement);
-      const next = (current + (event.shiftKey ? -1 : 1) + elements.length) % elements.length;
+      const next = current < 0 ? (event.shiftKey ? elements.length - 1 : 0)
+        : (current + (event.shiftKey ? -1 : 1) + elements.length) % elements.length;
       elements[next]?.focus();
     }
   }
@@ -87,8 +106,12 @@ export function containModalFocus(container: HTMLElement, onEscape?: () => void)
       const lock = inertLocks.get(element)!;
       if (--lock.count === 0) { element.inert = lock.previous; inertLocks.delete(element); }
     }
-    if (previousFocus?.isConnected && !previousFocus.closest('[inert]') &&
-        (!modalStack.length || modalStack.at(-1)?.contains(previousFocus))) previousFocus.focus({ preventScroll: true });
+    // React can detach a form and its discard prompt in the same commit, in either order.
+    // Restore focus after all sibling locks have been released.
+    queueMicrotask(() => {
+      if (previousFocus?.isConnected && !previousFocus.closest('[inert]') &&
+          (!modalStack.length || modalStack.at(-1)?.contains(previousFocus))) previousFocus.focus({ preventScroll: true });
+    });
   };
 }
 

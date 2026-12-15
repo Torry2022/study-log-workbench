@@ -30,7 +30,32 @@ try {
       await expect(page.locator('.preview-alert')).toHaveCount(0);
       await button('切换加载状态').click();
       await expect(page.locator('.workspace-state-loading')).toBeVisible();
-      for (const [width, height] of [[320, 568], [390, 844], [768, 540], [1024, 600], [1060, 684], [1440, 900], [1920, 1080]]) {
+      await button('加载失败').click();
+      await button('重新加载').click();
+      await expect(page.locator('.workspace-state-loading')).toBeVisible();
+      await expect(button('正在保存')).toBeDisabled();
+      await expect(button('已保存')).toBeDisabled();
+      const overlay = page.getByRole('dialog');
+      const settled = async panel => {
+        await expect(panel).toBeVisible();
+        await panel.evaluate(async el => {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          await Promise.allSettled([...el.getAnimations(), ...el.parentElement.getAnimations()].map(a => a.finished));
+        });
+        const bounds = await panel.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 &&
+            [el, ...el.querySelectorAll('.ui-dialog-content, .ui-dialog-actions, .diagnostics-footer, .diagnostics-body')]
+              .every(node => node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().bottom <= r.bottom + 1);
+        });
+        expect(bounds, await panel.getAttribute('aria-label') + ' ' + JSON.stringify(page.viewportSize())).toBe(true);
+      };
+      const closeWindow = async () => {
+        await page.keyboard.press('Escape');
+        await expect(overlay).toHaveCount(0);
+        expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+      };
+      for (const [width, height] of [[320, 568], [390, 844], [768, 540], [844, 390], [1024, 600], [1060, 684], [1440, 900], [1920, 1080]]) {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ reducedMotion: width < 768 ? 'reduce' : 'no-preference' });
         const dark = width === 390 || width === 1024;
@@ -42,15 +67,74 @@ try {
         await expect(button('取消')).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(button('丢弃')).toBeFocused();
-        expect(await dialog.evaluate(el => {
-          const box = el.getBoundingClientRect();
-          return box.x >= 0 && box.y >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && el.scrollWidth <= el.clientWidth + 1;
-        })).toBe(true);
+        await settled(dialog);
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect(button('丢弃修改')).toBeFocused();
         expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        for (const name of ['小型表单', '表单', '详情', '阅读', '选择器', '工作窗口']) {
+          await button(name).click();
+          await settled(overlay);
+          await expect(button('完成')).toBeInViewport({ ratio: 0.99 });
+          if (name === '表单') {
+            const field = overlay.locator('#entry');
+            await field.fill('test');
+            await button('显示密码').click();
+            await expect(field).toHaveAttribute('type', 'text');
+            await button('隐藏密码').click();
+            await expect(field).toHaveAttribute('type', 'password');
+            await field.focus();
+            await page.keyboard.press('Escape');
+            await expect(button('取消')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(dialog).toHaveCount(0);
+            await expect(field).toBeFocused();
+            expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+            await page.mouse.click(4, 4);
+            await button('丢弃').click();
+            await expect(overlay).toHaveCount(0);
+          } else await closeWindow();
+          await expect(button(name)).toBeFocused();
+        }
+        await button('设置').click();
+        await settled(overlay);
+        const before = await overlay.boundingBox();
+        await button('关于').click();
+        await button('诊断日志').click();
+        await settled(overlay);
+        if (width >= 1024) expect(await overlay.boundingBox()).toEqual(before);
+        await button('7 天').click();
+        await expect(button('7 天')).toHaveAttribute('aria-pressed', 'true');
+        await expect(button('导出日志')).toBeInViewport({ ratio: 0.99 });
+        await closeWindow();
+        await button('快捷面板').click();
+        await settled(overlay);
+        await button('使用帮助').click();
+        await expect(overlay).toHaveAccessibleName('使用帮助');
+        await page.keyboard.press('Escape');
+        await expect(overlay).toHaveAccessibleName('应用设置');
+        await button('关于').click();
+        await button('诊断日志').click();
+        await button('返回').click();
+        await expect(button('诊断日志')).toBeVisible();
+        await button('返回').click();
+        await expect(overlay).toHaveAccessibleName('应用设置');
+        await closeWindow();
       }
+      // Simulate a phone keyboard that shrinks and pans the visual viewport.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await button('表单').click();
+      await overlay.locator('#entry').focus();
+      await page.evaluate(() => {
+        Object.defineProperties(visualViewport, { height: { value: 296 }, offsetTop: { value: 44 } });
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await expect(page.locator('html')).toHaveAttribute('data-mobile-keyboard', 'open');
+      await settled(overlay);
+      const bounds = await overlay.boundingBox();
+      expect(bounds.y >= 44 && bounds.y + bounds.height <= 340).toBe(true);
+      await closeWindow();
       expect(errors).toEqual([]);
       console.log(engine.name(), 'feedback, inline status, theme, focus and dialog bounds passed');
     } finally {

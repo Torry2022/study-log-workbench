@@ -1,0 +1,68 @@
+.settings-dialog-backdrop { z-index: 115; }
+.settings-dialog .ui-dialog-back { display: none; }
+.settings-dialog {
+  --settings-navigation-width: 208px;
+  --settings-content-width: 600px;
+  --settings-content-padding: clamp(24px, 2vw, 32px);
+  width: clamp(840px, 62vw, 920px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  --quick-dialog-max-height: min(640px, var(--available-height));
+  max-width: 100%;
+  max-height: min(74dvh, calc(100dvh - 80px), var(--available-height));
+  container-type: inline-size;
+}
+.settings-dialog .ui-dialog-header { padding-block: min(14px, 2.5dvh); }
+.settings-dialog-layout {
+  display: grid;
+  grid-template-columns: var(--settings-navigation-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+@media (min-width: 1024px) {
+  .settings-dialog:not([data-quick]) { height: clamp(520px, 63dvh, 620px); }
+  .settings-dialog:not([data-quick]) .settings-dialog-content h3 { font-size: 20px; font-weight: 500; }
+}
+.settings-nav { padding: 16px 12px; overflow-y: auto; border-right: 1px solid var(--hairline); }
+.settings-nav button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: var(--radius-md); color: var(--ink); background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.settings-nav button[aria-current="page"] { background: var(--surface-soft); color: var(--primary-active); }
+.settings-nav button span { display: none; margin-left: auto; }
+.settings-dialog[data-quick] { width: min(540px, 100%); max-height: var(--quick-dialog-max-height); }
+.settings-dialog[data-quick] .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+.settings-dialog[data-quick] .settings-nav { display: none; }
+.settings-diagnostic-content .diagnostics-body { padding: 16px 0; }
+.settings-diagnostic-content .diagnostics-footer { padding-inline: 0; }
+.settings-dialog-content { display: block; padding: var(--settings-content-padding); }
+.settings-dialog-content > section { max-width: var(--settings-content-width); margin: 0 auto; }
+.settings-dialog-content h3 { color: var(--ink); font-size: 15px; }
+.settings-summary { margin: 20px 0 0; }
+.settings-summary > div { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 16px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--hairline); font-size: 14px; }
+.settings-summary dt { color: var(--muted); }
+.settings-summary dd { min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.settings-inline-action { margin-top: 16px; }
+.settings-theme { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.settings-theme [aria-pressed="true"] { border-color: var(--primary-active); color: var(--primary-active); }
+@container (width < 838px) {
+  .settings-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav { border-right: 0; }
+  .settings-nav button span { display: inline; }
+  .settings-nav button[aria-current="page"] { background: transparent; color: var(--ink); }
+  .settings-dialog:not([data-page="menu"]) .settings-nav { display: none; }
+  .settings-dialog[data-page="menu"] .settings-dialog-content { display: none; }
+  .settings-dialog .ui-dialog-back { display: inline-grid; }
+  .ui-dialog-back + .ui-dialog-icon { display: none; }
+}
+@media (max-width: 1023px) {
+  .settings-dialog:not([data-quick]) { width: min(100%, 540px); max-height: var(--quick-dialog-max-height); }
+  .settings-dialog-content { padding: 18px; }
+  .settings-summary > div { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
+}
+
+.settings-dialog .settings-dialog-content:has(.settings-diagnostic-content) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.settings-diagnostic-content { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.settings-diagnostic-content h3 { flex-shrink: 0; }

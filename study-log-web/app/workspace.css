@@ -10,7 +10,6 @@
 
 /* Source: globals.css */
 
-
 .brand-mark {
   display: block;
   width: 32px;
@@ -549,15 +548,12 @@
   }
 }
 
-
 /* Source: mobile.css */
-
 
 .mobile-topbar,
 .mobile-drawer-header,
 .mobile-drawer-close,
-.mobile-overlay-backdrop,
-.mobile-sheet-backdrop {
+.mobile-overlay-backdrop {
   display: none;
 }
 
@@ -601,13 +597,6 @@
 @media (max-width: 1023px) {
 
   .workspace {
-    padding-left: var(--safe-area-left);
-    padding-right: var(--safe-area-right);
-  }
-
-  .mobile-sheet-backdrop {
-    top: var(--mobile-viewport-top, 0px);
-    bottom: var(--mobile-viewport-bottom, 0px);
     padding-left: var(--safe-area-left);
     padding-right: var(--safe-area-right);
   }
@@ -854,65 +843,6 @@
     height: 44px;
   }
 
-  .mobile-sheet-backdrop {
-    position: fixed;
-    inset: var(--mobile-viewport-top, 0px) 0 var(--mobile-viewport-bottom, 0px);
-    z-index: 100;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    padding: 0 var(--safe-area-right) 0 var(--safe-area-left);
-    background: rgba(20, 20, 19, 0.48);
-  }
-
-  .mobile-action-sheet {
-    width: min(100%, 620px);
-    max-height: min(calc(var(--mobile-viewport-height, 100dvh) - var(--safe-area-top)), 680px);
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    padding: 8px 16px calc(18px + var(--safe-area-bottom));
-    border: 1px solid var(--hairline);
-    border-bottom: 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--canvas);
-    box-shadow: var(--popover-shadow);
-  }
-
-  .mobile-sheet-header {
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-
-  .mobile-sheet-header > div {
-    display: grid;
-    gap: 2px;
-  }
-
-  .mobile-sheet-header strong {
-    color: var(--ink);
-    font-size: 17px;
-  }
-
-  .mobile-sheet-header span {
-    color: var(--muted);
-    font-size: 12px;
-  }
-
-  .mobile-sheet-header > button {
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-md);
-    background: var(--surface-soft);
-    color: var(--body);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -920,7 +850,6 @@
     transition: none !important;
   }
 }
-
 
 /* Public workspace has one shared global search and no inspector column yet. */
 .public-reading-shell { --mobile-topbar-height: calc(44px + var(--safe-area-top)); --mobile-bottom-occupied: 0px; }

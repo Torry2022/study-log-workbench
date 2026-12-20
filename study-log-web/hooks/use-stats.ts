@@ -122,6 +122,7 @@ export function useStats(options: Options) {
     if (!state.options.active || !state.options.visible || operation.current || initialLoading || ai.review || ai.phase !== "idle" || !dirty) return;
     const controller = new AbortController(); operation.current = controller;
     const submitted = state.taxonomy;
+    ai.discard();
     setBusy(true); setTaxonomyError(""); setConflict(false); setFeedback("");
     try {
       const payload = await requestJson<{ taxonomy: Taxonomy }>("/api/taxonomy", {

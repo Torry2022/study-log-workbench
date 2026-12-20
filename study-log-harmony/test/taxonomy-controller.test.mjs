@@ -175,7 +175,9 @@ test('taxonomy suggestions are reviewed before they enter the versioned draft', 
   assert.equal(await c.applySuggestions(), true);
   assert.equal(c.taxonomy.mappings.FIFO, '技术');
   assert.equal(c.savedTaxonomy.mappings.FIFO, undefined);
+  assert.match(c.suggestionMessage, /保存分类/);
   assert.equal(await c.save(), true);
+  assert.equal(c.suggestionMessage, '');
   assert.equal(c.savedTaxonomy.version, 'v2');
 });
 

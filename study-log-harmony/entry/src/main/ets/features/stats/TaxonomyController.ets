@@ -252,6 +252,7 @@ export class TaxonomyController {
   async save(): Promise<boolean> {
     if (this.busy || this.suggestionBusy || this.hasPendingSuggestions() || this.loading || this.loadFailed ||
       this.conflict || !this.hasChanges()) return false;
+    this.invalidateSuggestions();
     const revision = ++this.revision;
     this.busy = true;
     this.errorMessage = '';

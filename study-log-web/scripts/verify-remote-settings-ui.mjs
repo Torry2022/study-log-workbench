@@ -40,6 +40,8 @@ async function checkClassificationReview(page) {
   const result = await saved;
   assert.equal(result.status(), 200);
   assert.deepEqual((await result.json()).taxonomy.mappings, { 合成记录: '实践' });
+  await expect(page.getByText('分类已保存', { exact: true })).toBeVisible();
+  await expect(page.locator('.taxonomy-ai-status')).not.toContainText('请点击“保存分类”');
   assert.equal(writes.length, 1);
 }
 

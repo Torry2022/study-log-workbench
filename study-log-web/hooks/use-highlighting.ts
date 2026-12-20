@@ -1,20 +1,15 @@
 "use client";
 
 import { usePlatformModel } from "./use-platform-model";
-import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { requestJson } from "@/lib/client-http";
+import type { AiToolConfiguration } from "./use-ai-tool-configuration";
+import { useEffect, useRef, useState } from "react";
 import type { HighlightedLog } from "@/lib/ai-highlighting";
 import { todayInShanghai } from "@/lib/study-date";
 
 interface Options {
+  logTools: AiToolConfiguration;
   active: boolean; visible: boolean; date: string; content: string;
   onApply: (date: string, original: string, highlighted: string) => Promise<boolean>;
-}
-interface Capabilities {
-  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
-  features: { aiHighlighting?: { supported: boolean; configured: boolean } };
-  aiConfiguration?: { provider: { issues: Array<{ message: string }> }; templates: { highlighting?: { issue?: { message: string } } } };
 }
 export interface HighlightReview { date: string; original: string; highlighted: string; model: string; boldCount: number; warnings: string[] }
 export type HighlightingController = ReturnType<typeof useHighlighting>;
@@ -30,10 +25,7 @@ export function useHighlighting(options: Options) {
   const epoch = useRef(0);
   const [status, setStatus] = useState("");
   const [statusKind, setStatusKind] = useState<"error" | "warning" | "success">("success");
-  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
-  const [configurationLoading, setConfigurationLoading] = useState(false);
-  const [configurationError, setConfigurationError] = useState("");
-  const configurationRef = useRef<AbortController | null>(null);
+  const { capabilities, configurationLoading, configurationError, refreshConfiguration, isCurrent } = options.logTools;
   const configured = Boolean(capabilities?.features.aiHighlighting?.supported && capabilities.features.aiHighlighting.configured);
   const configurationMessages = !capabilities ? [] : !capabilities.features.aiHighlighting?.supported ? ["当前服务器版本不支持重点标注。"] : [
     ...capabilities.aiConfiguration?.provider.issues.map(issue => issue.message) || [],
@@ -43,27 +35,12 @@ export function useHighlighting(options: Options) {
   const inputProblem = !options.date ? "请先选择左侧日志" : options.date > todayInShanghai() ? "不能标注未来日期的日志" : !options.content.trim() ? "当前日志暂无可标注内容" : options.content.length > 60_000 ? "当前日志超过 60,000 字符，暂不支持重点标注" : "";
   const stale = Boolean(review && (review.date !== options.date || review.original !== options.content));
   function feedback(message: string, kind: typeof statusKind = "success") { setStatus(message); setStatusKind(kind); }
-  const refreshConfiguration = useCallback(async () => {
-    if (!live.current.active) return;
-    configurationRef.current?.abort(); const controller = new AbortController(); configurationRef.current = controller;
-    setConfigurationLoading(true); setConfigurationError("");
-    try {
-      const payload = await requestJson<Capabilities>("/api/capabilities", { signal: controller.signal });
-      if (!controller.signal.aborted && live.current.active) setCapabilities(payload);
-    } catch (error) { if (!controller.signal.aborted && live.current.active) { setCapabilities(null); setConfigurationError(error instanceof Error ? error.message : "读取标注配置失败"); } }
-    finally { if (configurationRef.current === controller) { configurationRef.current = null; setConfigurationLoading(false); } }
-  }, []);
   function cancel() {
     const pending = Boolean(requestRef.current);
     requestRef.current?.abort(); requestRef.current = null; applying.current = false; epoch.current++; setBusy(false);
     if (pending) feedback("已取消标注，当前编辑草稿保持不变。", "warning");
   }
   function closeReview() { cancel(); reviewRef.current = null; setReview(null); }
-  useAiSettingsRefresh(options.active, refreshConfiguration);
-  useEffect(() => {
-    if (options.active) void refreshConfiguration();
-    return () => configurationRef.current?.abort();
-  }, [options.active, refreshConfiguration]);
   useEffect(() => () => {
     requestRef.current?.abort(); requestRef.current = null; applying.current = false; epoch.current++; setBusy(false);
     reviewRef.current = null; setReview(null); setStatus("");
@@ -71,7 +48,7 @@ export function useHighlighting(options: Options) {
   async function request() {
     if (!live.current.active || !live.current.visible || requestRef.current || applying.current) return;
     if (inputProblem) { feedback(inputProblem, "warning"); return; }
-    if (!configured) { feedback("请先完成重点标注配置。", "warning"); return; }
+    if (!configured || !isCurrent()) { feedback("请先完成重点标注配置。", "warning"); return; }
     const original = live.current.content, date = live.current.date, token = epoch.current;
     const controller = new AbortController(); requestRef.current = controller; setBusy(true); setStatus("");
     try {

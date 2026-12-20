@@ -70,7 +70,12 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
         capabilityReads++;
         if (readiness === 'fail') return route.fulfill({ status: 503, json: { error: 'synthetic-readiness-failure' } });
         const response = await route.fetch(), json = await response.json();
-        if (readiness === 'ready') { json.features.aiWriting.configured = true; json.aiConfiguration.provider.configured = true; json.aiConfiguration.provider.issues = []; json.aiConfiguration.writing = { configured: true, issues: [] }; }
+        if (readiness === 'ready') {
+          for (const key of ['aiWriting', 'aiHighlighting', 'aiNoteExtraction', 'aiTaxonomy']) json.features[key].configured = true;
+          json.aiConfiguration.provider.configured = true;
+          json.aiConfiguration.provider.issues = [];
+          json.aiConfiguration.writing = { configured: true, issues: [] };
+        }
         await route.fulfill({ response, json });
       });
       await page.route('**/api/settings/ai', async route => { if (route.request().method() === 'PUT') updates++; await route.continue(); });
@@ -89,6 +94,28 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       await expect.poll(() => capabilityReads - before).toBeGreaterThanOrEqual(2);
       assert.equal(updates, 2); await expect(page.getByRole('button', { name: '生成日志草稿', exact: true })).toBeEnabled();
       await page.screenshot({ path: path.join(root, 'feature-return.png') });
+      const recheck = async button => {
+        await expect(button).toBeEnabled();
+        readiness = 'fail';
+        await page.evaluate(() => window.dispatchEvent(new Event('study-log:ai-settings-saved')));
+        const notice = page.locator('.feature-availability:visible').first();
+        await expect(notice).toContainText('暂时无法检查 AI 服务');
+        await expect(button).toBeDisabled();
+        readiness = 'ready';
+        await notice.getByRole('button', { name: '重新检查', exact: true }).click();
+        await expect(button).toBeEnabled();
+      };
+      await recheck(page.getByRole('button', { name: '生成日志草稿', exact: true }));
+      await expect(material).toHaveValue('保存设置后保留的合成学习材料');
+      await page.getByRole('button', { name: '重点标注', exact: true }).first().click();
+      await recheck(page.getByRole('button', { name: '标注重点', exact: true }));
+      await page.goto(baseUrl + '?view=notes');
+      await page.getByRole('button', { name: 'AI提取', exact: true }).click();
+      await page.getByLabel('提取随记材料文件').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('合成材料') });
+      await recheck(page.getByRole('button', { name: '提取随记', exact: true }));
+      await page.goto(baseUrl + '?view=stats');
+      await page.getByRole('button', { name: '分类管理', exact: true }).click();
+      await recheck(page.getByRole('button', { name: /AI 整理分类/ }));
       await page.unroute('**/api/capabilities'); await page.unroute('**/api/settings/ai');
     } finally { await browser.close(); }
   } finally { server.kill(); }

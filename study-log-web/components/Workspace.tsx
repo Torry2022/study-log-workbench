@@ -33,6 +33,7 @@ import { NotesModule } from "./NotesModule";
 import { NotesNavigation } from "./NotesNavigation";
 import { ExportMenu } from "./ExportMenu";
 import { useExport } from "@/hooks/use-export";
+import { useAiToolConfiguration } from "@/hooks/use-ai-tool-configuration";
 import { useWriting } from "@/hooks/use-writing";
 import { WritingPanel } from "./WritingPanel";
 import { useHighlighting } from "@/hooks/use-highlighting";
@@ -161,13 +162,14 @@ export function Workspace() {
   }, []);
   const [returnRag, setReturnRag] = useState<{ scroll: number } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"writing" | "highlighting">("writing");
-  const writing = useWriting({ active, visible: logView, date: logs.selection.date, onConfirm: confirm, onApply: async (date, content) => {
+  const logTools = useAiToolConfiguration(active && logView);
+  const writing = useWriting({ logTools, active, visible: logView, date: logs.selection.date, onConfirm: confirm, onApply: async (date, content) => {
     if (!active || !logView || draft.busy || deleting || backupOpen || logs.loading || draft.draft?.date !== date || logs.selection.date !== date) return false;
     const body = draft.draft.body ? `${draft.draft.body}\n\n${content}` : content;
     assertEditableDayBody(body);
     draft.replaceBody(body); setMode("source"); setReading(false); return true;
   } });
-  const highlighting = useHighlighting({ active, visible: logView, date: logs.selection.date, content: draft.draft?.date === logs.selection.date ? draft.draft.body : "", onApply: async (date, original, content) => {
+  const highlighting = useHighlighting({ logTools, active, visible: logView, date: logs.selection.date, content: draft.draft?.date === logs.selection.date ? draft.draft.body : "", onApply: async (date, original, content) => {
     if (!active || !logView || draft.busy || deleting || backupOpen || logs.loading || draft.draft?.date !== date || logs.selection.date !== date || draft.draft.body !== original) return false;
     assertEditableDayBody(content);
     draft.replaceBody(content); setMode("source"); setReading(false); return true;

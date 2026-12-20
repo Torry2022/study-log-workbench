@@ -1,17 +1,18 @@
 "use client";
 
 import { usePlatformModel } from "./use-platform-model";
-import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { AiToolConfiguration } from "./use-ai-tool-configuration";
+import { useEffect, useRef, useState } from "react";
 import { type ConfirmationOptions } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import type { GeneratedLog } from "@/lib/ai-generation";
 import type { ExtractedDocument } from "@/lib/upload-extract";
 import { todayInShanghai } from "@/lib/study-date";
-import { appendMaterial, writingConfigurationMessages, writingInputProblem, type WritingCapabilities } from "@/lib/writing-view";
+import { appendMaterial, writingConfigurationMessages, writingInputProblem } from "@/lib/writing-view";
 import { useGenerationPresets } from "./use-generation-presets";
 
 interface Options {
+  logTools: AiToolConfiguration;
   active: boolean; visible: boolean; date: string;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
   onApply: (date: string, content: string) => Promise<boolean>;
@@ -38,28 +39,13 @@ export function useWriting(options: Options) {
   const pending = useRef<Operation | null>(null);
   const generation = useRef(0);
   const confirming = useRef(false);
-  const [capabilities, setCapabilities] = useState<WritingCapabilities | null>(null);
-  const [configurationError, setConfigurationError] = useState("");
-  const [configurationLoading, setConfigurationLoading] = useState(false);
-  const configurationRequest = useRef<AbortController | null>(null);
+  const { capabilities, configurationLoading, configurationError, refreshConfiguration, isCurrent } = options.logTools;
   const dirty = Boolean(instruction || material || output);
-  const configured = Boolean(capabilities?.features.aiWriting.supported && (usesLegacyTemplate ? capabilities.features.aiWriting.configured :
+  const configured = Boolean(capabilities?.features.aiWriting?.supported && (usesLegacyTemplate ? capabilities.features.aiWriting.configured :
     capabilities.aiConfiguration?.provider.configured ?? capabilities.features.aiWriting.configured));
   const inputProblem = writingInputProblem(options.date, todayInShanghai(), material, instruction);
 
   function feedback(message: string, kind: typeof statusKind = "success") { setStatus(message); setStatusKind(kind); }
-  const refreshConfiguration = useCallback(async () => {
-    if (!live.current.active) return;
-    configurationRequest.current?.abort();
-    const controller = new AbortController(); configurationRequest.current = controller;
-    setConfigurationLoading(true); setConfigurationError("");
-    try {
-      const payload = await requestJson<WritingCapabilities>("/api/capabilities", { signal: controller.signal });
-      if (!controller.signal.aborted && live.current.active) setCapabilities(payload);
-    } catch (error) {
-      if (!controller.signal.aborted && live.current.active) { setConfigurationError(error instanceof Error ? error.message : "读取生成配置失败"); setCapabilities(null); }
-    } finally { if (configurationRequest.current === controller) { configurationRequest.current = null; setConfigurationLoading(false); } }
-  }, []);
   function cancelOperation() {
     const previous = pending.current;
     pending.current?.controller.abort(); pending.current = null; generation.current++; setBusy(null);
@@ -71,11 +57,6 @@ export function useWriting(options: Options) {
     setInstruction(""); setMaterial(""); setOutput(""); setOutputDate("");
     setMaterialWarnings([]); setGenerationWarnings([]); setStatus("");
   }
-  useAiSettingsRefresh(options.active, refreshConfiguration);
-  useEffect(() => {
-    if (options.active) void refreshConfiguration();
-    return () => { configurationRequest.current?.abort(); };
-  }, [options.active, refreshConfiguration]);
   useEffect(() => () => {
     const wasPending = Boolean(pending.current);
     pending.current?.controller.abort(); pending.current = null; generation.current++; confirming.current = false; setBusy(null);
@@ -144,6 +125,7 @@ export function useWriting(options: Options) {
       finally { confirming.current = false; }
       if (!accepted || !live.current.active || token !== generation.current) return;
     }
+    if (!isCurrent()) return;
     const operation = begin("generate");
     try {
       const { result } = await platform.request<{ result: GeneratedLog }>("/api/ai/generate", { date: operation.date, material: inputs.current.material, instruction: inputs.current.instruction, presetId: presets.selectedId }, operation.controller.signal);

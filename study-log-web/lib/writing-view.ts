@@ -1,16 +1,19 @@
 import type { ExtractedDocument } from "./upload-extract.ts";
 
-export interface WritingCapabilities {
+type Tool = { supported: boolean; configured: boolean };
+type Template = { configured: boolean; issue?: { message: string } };
+
+export interface AiToolCapabilities {
   settings?: { ai?: import("./ai-settings-form.ts").AiSettingsCapability };
-  features: { aiWriting: { supported: boolean; configured: boolean } };
+  features: { aiWriting?: Tool; aiHighlighting?: Tool; aiNoteExtraction?: Tool; aiTaxonomy?: Tool };
   aiConfiguration?: {
     provider: { configured: boolean; issues: Array<{ message: string }> };
-    templates: { generation: { configured: boolean; issue?: { message: string } } };
+    templates: { generation: Template; highlighting?: Template; extraction?: Template };
   };
 }
 
-export function writingConfigurationMessages(capabilities: WritingCapabilities, usesLegacyTemplate = true): string[] {
-  if (!capabilities.features.aiWriting.supported) return ["当前服务器版本不支持日志生成；仍可导入和整理学习材料。"];
+export function writingConfigurationMessages(capabilities: AiToolCapabilities, usesLegacyTemplate = true): string[] {
+  if (!capabilities.features.aiWriting?.supported) return ["当前服务器版本不支持日志生成；仍可导入和整理学习材料。"];
   const configuration = capabilities.aiConfiguration;
   const messages = [...configuration?.provider.issues.map(issue => issue.message) || []];
   if (usesLegacyTemplate && configuration?.templates.generation.issue) messages.push(configuration.templates.generation.issue.message);

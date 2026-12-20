@@ -4,6 +4,7 @@
   --availability-border: var(--hairline);
   --availability-surface: var(--surface-soft);
   grid-column: 1 / -1;
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
@@ -24,6 +25,8 @@
 }
 .feature-availability > svg { margin-top: 2px; }
 .feature-availability-body { min-width: 0; }
+.feature-availability-retry { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.feature-availability .feature-availability-retry button { margin-top: 0; }
 .feature-availability-body > strong { color: var(--availability-text); font-size: 13px; font-weight: 500; }
 .feature-availability p { margin: 3px 0 0; color: inherit; font-size: inherit; line-height: inherit; }
 .feature-availability summary { width: fit-content; margin-top: 6px; cursor: pointer; color: var(--availability-text); }

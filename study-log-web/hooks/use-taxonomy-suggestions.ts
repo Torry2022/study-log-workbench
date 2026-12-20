@@ -1,7 +1,7 @@
 "use client";
 
 import { usePlatformModel } from "./use-platform-model";
-import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
+import { useAiToolConfiguration } from "./use-ai-tool-configuration";
 
 import { useEffect, useRef, useState } from "react";
 import { requestJson } from "@/lib/client-http";
@@ -9,11 +9,6 @@ import type { Taxonomy, TaxonomyCatalogItem } from "@/lib/stats-types";
 import type { TaxonomySuggestion, TaxonomySuggestionResult } from "@/lib/ai-taxonomy";
 
 interface Options { active: boolean; visible: boolean; busy: boolean; draft: Taxonomy; saved: Taxonomy; onApply: (taxonomy: Taxonomy) => void }
-interface Capabilities {
-  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
-  features: { aiTaxonomy?: { supported: boolean; configured: boolean } };
-  aiConfiguration?: { provider: { issues: Array<{ message: string }> } };
-}
 interface Review { domains: string[]; snapshot: Taxonomy; suggestions: Array<TaxonomySuggestion & { selected: boolean }>; warnings: string[] }
 const same = (left: Taxonomy, right: Taxonomy) => left.version === right.version && JSON.stringify(left.domains) === JSON.stringify(right.domains) && JSON.stringify(left.mappings) === JSON.stringify(right.mappings);
 
@@ -26,10 +21,7 @@ export function useTaxonomySuggestions(options: Options) {
   const requestRef = useRef<AbortController | null>(null);
   const [status, setStatus] = useState("");
   const [versionChanged, setVersionChanged] = useState(false);
-  const [configuration, setConfiguration] = useState<Capabilities | null>(null);
-  const [configurationError, setConfigurationError] = useState("");
-  const [configurationLoading, setConfigurationLoading] = useState(false);
-  const configurationRef = useRef<AbortController | null>(null);
+  const { capabilities: configuration, configurationLoading, configurationError, refreshConfiguration, isCurrent } = useAiToolConfiguration(options.active && options.visible);
   const configured = Boolean(configuration?.features.aiTaxonomy?.supported && configuration.features.aiTaxonomy.configured);
   const configurationMessages = !configuration ? [] : !configuration.features.aiTaxonomy?.supported ? ["当前服务器版本不支持分类建议。"] : configuration.aiConfiguration?.provider.issues.map(issue => issue.message) || [];
   if (configuration?.features.aiTaxonomy?.supported && !configured && !configurationMessages.length) configurationMessages.push("分类建议尚未配置完成，请检查模型配置。");
@@ -37,24 +29,7 @@ export function useTaxonomySuggestions(options: Options) {
 
   function cancel() { requestRef.current?.abort(); requestRef.current = null; setPhase("idle"); }
   function discard() { cancel(); reviewRef.current = null; setReview(null); setStatus(""); setVersionChanged(false); }
-  async function refreshConfiguration() {
-    if (!live.current.active || !live.current.visible) return;
-    configurationRef.current?.abort(); const controller = new AbortController(); configurationRef.current = controller;
-    setConfigurationLoading(true); setConfigurationError("");
-    try {
-      const value = await requestJson<Capabilities>("/api/capabilities", { signal: controller.signal });
-      if (!controller.signal.aborted && configurationRef.current === controller) setConfiguration(value);
-    } catch (error) {
-      if (!controller.signal.aborted) setConfigurationError(error instanceof Error ? error.message : "读取 AI 配置失败");
-    } finally { if (configurationRef.current === controller) { configurationRef.current = null; setConfigurationLoading(false); } }
-  }
-  useAiSettingsRefresh(options.active && options.visible, refreshConfiguration);
-  useEffect(() => {
-    if (options.active && options.visible) void refreshConfiguration();
-    return () => { cancel(); configurationRef.current?.abort(); configurationRef.current = null; };
-    // Configuration is re-read when re-entering the module or after login.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.active, options.visible]);
+  useEffect(() => () => cancel(), [options.active, options.visible]);
   useEffect(() => {
     if (!reviewRef.current && !requestRef.current) return;
     discard(); setStatus("分类草稿或保存版本已变化，旧建议未应用；请核对后重新请求。");
@@ -64,7 +39,7 @@ export function useTaxonomySuggestions(options: Options) {
 
   async function request(items: TaxonomyCatalogItem[]) {
     const state = live.current;
-    if (!state.active || !state.visible || state.busy || requestRef.current || !configured || !same(state.draft, state.saved)) return;
+    if (!state.active || !state.visible || state.busy || requestRef.current || !configured || !isCurrent() || !same(state.draft, state.saved)) return;
     items = items.filter(item => !item.explicitlyMapped);
     if (!items.length || items.length > 200) { setStatus("请通过筛选将本次标签范围控制在 1 至 200 个。"); return; }
     const snapshot = state.saved;

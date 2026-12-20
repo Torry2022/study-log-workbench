@@ -10,6 +10,7 @@ interface Props {
   title: string;
   description: string;
   messages?: string[];
+  checkFailed: boolean;
   dark?: boolean;
   aiSettings?: AiSettingsCapability;
   busy?: boolean;
@@ -39,7 +40,15 @@ export function AiSettingsAction({ aiSettings, className }: Pick<Props, "aiSetti
     new CustomEvent("study-log:settings", { detail: "feature", cancelable: true }))}>{label}</button>;
 }
 
-export function FeatureAvailability({ title, description, messages = [], dark = false, aiSettings, busy = false, onCheck }: Props) {
+export function FeatureAvailability({ title, description, messages = [], checkFailed, dark = false, aiSettings, busy = false, onCheck }: Props) {
+  const retry = <button type="button" disabled={busy} onClick={onCheck}><RefreshCw size={13} aria-hidden="true" />{busy ? "检查中…" : "重新检查"}</button>;
+  if (checkFailed) return <aside className="feature-availability">
+    <Info size={16} aria-hidden="true" />
+    <div className="feature-availability-body feature-availability-retry">
+      <strong>暂时无法检查 AI 服务</strong>
+      {retry}
+    </div>
+  </aside>;
   return <aside className={`feature-availability${dark ? " on-dark" : ""}`} aria-label={title}>
     <Info size={16} aria-hidden="true" />
     <div className="feature-availability-body">
@@ -49,7 +58,7 @@ export function FeatureAvailability({ title, description, messages = [], dark = 
         <summary>检查说明</summary>
         <div className="feature-availability-details">
           {messages.length > 0 && <ul>{[...new Set(messages.filter(Boolean).map(readable))].map(message => <li key={message}>{message}</li>)}</ul>}
-          <button type="button" disabled={busy} onClick={onCheck}><RefreshCw size={13} aria-hidden="true" />{busy ? "检查中…" : "重新检查"}</button>
+          {retry}
         </div>
       </details>
     </div>

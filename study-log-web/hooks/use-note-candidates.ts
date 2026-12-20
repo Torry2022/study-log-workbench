@@ -1,8 +1,8 @@
 "use client";
 
 import { usePlatformModel } from "./use-platform-model";
-import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useAiToolConfiguration } from "./use-ai-tool-configuration";
+import { useEffect, useRef, useState } from "react";
 import { type ConfirmationOptions } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import type { StudyNoteCandidate, StudyNoteCandidateResult } from "@/lib/note-candidates";
@@ -15,11 +15,6 @@ interface Options {
   active: boolean; visible: boolean; tags: StudyNoteFacet[];
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
   onSaved: () => void | Promise<unknown>;
-}
-interface Capabilities {
-  settings?: { ai?: import("@/lib/ai-settings-form").AiSettingsCapability };
-  features: { aiNoteExtraction?: { supported: boolean; configured: boolean } };
-  aiConfiguration?: { provider: { issues: Array<{ message: string }> }; templates: { extraction?: { issue?: { message: string } } } };
 }
 const tagKey = (value: string) => value.replace(/\s+/g, "").toLocaleLowerCase();
 export type NoteCandidatesController = ReturnType<typeof useNoteCandidates>;
@@ -41,33 +36,20 @@ export function useNoteCandidates(options: Options) {
   const savingSnapshot = useRef<BatchStudyNoteInput[] | null>(null);
   const request = useRef<AbortController | null>(null);
   const confirming = useRef(false);
-  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
-  const configuration = useRef<AbortController | null>(null);
-  const [configurationError, setConfigurationError] = useState("");
+  const { capabilities, configurationLoading, configurationError, refreshConfiguration, isCurrent } = useAiToolConfiguration(options.active && options.visible && open);
   const dirty = open && Boolean(files.length || candidates.length || busy || retrySave);
   const configured = Boolean(capabilities?.features.aiNoteExtraction?.supported && capabilities.features.aiNoteExtraction.configured);
   const configurationMessages = !capabilities ? [] : [
     ...capabilities.aiConfiguration?.provider.issues.map(issue => issue.message) || [],
     ...capabilities.aiConfiguration?.templates.extraction?.issue ? [capabilities.aiConfiguration.templates.extraction.issue.message] : []
   ];
+  if (capabilities && !configured && !configurationMessages.length) configurationMessages.push("当前服务未启用随记提取。");
   const locked = Boolean(busy || retrySave);
-  const refreshConfiguration = useCallback(async () => {
-    if (!live.current.active) return;
-    configuration.current?.abort(); const controller = new AbortController(); configuration.current = controller;
-    setConfigurationError("");
-    try {
-      const payload = await requestJson<Capabilities>("/api/capabilities", { signal: controller.signal });
-      if (!controller.signal.aborted && live.current.active) setCapabilities(payload);
-    } catch (failure) { if (!controller.signal.aborted) setConfigurationError(failure instanceof Error ? failure.message : "读取配置失败"); }
-  }, []);
   function cancel() { request.current?.abort(); request.current = null; setBusy(null); setStatus(""); }
   function discard() { cancel(); savingSnapshot.current = null; setRetrySave(false); setFiles([]); setCandidates([]); setDocuments([]); setWarnings([]); setError(""); setModel(""); setOpen(false); }
-  useAiSettingsRefresh(options.active && open, refreshConfiguration);
   useEffect(() => {
     if (options.active) setError(value => value === "登录已过期，请重新登录" ? "" : value);
-    if (options.active && open) void refreshConfiguration();
-    return () => configuration.current?.abort();
-  }, [options.active, open, refreshConfiguration]);
+  }, [options.active]);
   useEffect(() => () => { request.current?.abort(); request.current = null; setBusy(null); setStatus(""); }, [options.active, options.visible]);
   useEffect(() => {
     if (!dirty) return;
@@ -107,6 +89,7 @@ export function useNoteCandidates(options: Options) {
       const accepted = await live.current.onConfirm({ title: "重新提取候选？", message: "成功后会替换当前候选及其中的修改；失败仍保留当前候选。", confirmLabel: "重新提取" });
       confirming.current = false; if (!accepted || !live.current.active) return;
     }
+    if (!isCurrent()) return;
     const controller = new AbortController(); request.current = controller; setBusy("extract"); setError("");
     try {
       const extracted: ExtractedDocument[] = [], problems: string[] = [];
@@ -154,7 +137,7 @@ export function useNoteCandidates(options: Options) {
     } finally { if (request.current === controller) { request.current = null; setBusy(null); } }
   }
   return { platform, aiSettings: configurationError ? undefined : capabilities?.settings?.ai, open, files, candidates, documents, recordedAt, warnings, model, error, status, busy, dirty, locked, retrySave, configured,
-    configurationError, configurationMessages, refreshConfiguration, begin, beforeLeave, addFiles, extract, save, cancel,
+    configurationLoading, configurationError, configurationMessages, refreshConfiguration, begin, beforeLeave, addFiles, extract, save, cancel,
     removeFile: (index: number) => { if (!locked) setFiles(items => items.filter((_, position) => position !== index)); },
     update, newTags, setRecordedAt: (value: string) => { if (!locked) setRecordedAt(value); },
     selectAll: (selected: boolean) => { if (!locked) setCandidates(items => items.map(item => ({ ...item, selected }))); },

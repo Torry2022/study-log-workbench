@@ -12,7 +12,7 @@ export function HighlightPanel({ highlighting }: { highlighting: HighlightingCon
   if (!highlighting.active) return null;
   return <div className="highlight-panel">
     <div className="highlight-helper"><h3>为当前日志标注重点</h3><p>为日志中的关键概念和结论添加加粗标记</p></div>
-    {(highlighting.configurationError || highlighting.configurationMessages.length > 0) && <FeatureAvailability aiSettings={highlighting.aiSettings} title={highlighting.configurationError ? "暂时无法检查 AI 服务" : "暂时无法使用重点标注"} description="配置模型后，可为日志中的重点内容添加标注。" messages={highlighting.configurationError ? [highlighting.configurationError] : highlighting.configurationMessages} busy={highlighting.configurationLoading} onCheck={() => void highlighting.refreshConfiguration()} />}
+    {(highlighting.configurationError || highlighting.configurationMessages.length > 0) && <FeatureAvailability aiSettings={highlighting.aiSettings} checkFailed={Boolean(highlighting.configurationError)} title="暂时无法使用重点标注" description="配置模型后，可为日志中的重点内容添加标注。" messages={highlighting.configurationMessages} busy={highlighting.configurationLoading} onCheck={() => void highlighting.refreshConfiguration()} />}
     {!highlighting.date && <WorkspaceState kind="empty" title="未选择日志" description="打开一篇有正文的日志，可为其中的内容标注重点。" layout="compact" className="inspector-empty-state" />}
     <InlineStatus show={Boolean(highlighting.date && highlighting.inputProblem)}><p className="status-line warning">{highlighting.inputProblem}</p></InlineStatus>
     <PlatformModelPicker model={highlighting.platform} disabled={highlighting.busy} />

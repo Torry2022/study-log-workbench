@@ -8,6 +8,41 @@ import { spawn } from 'node:child_process';
 import { chromium, webkit, expect } from '@playwright/test';
 import { initializeAiSettings, readAiSettings } from '../../ops/ai-settings.mjs';
 
+async function checkClassificationReview(page) {
+  const suggest = page.getByRole('button', { name: /AI 整理分类/ });
+  const save = page.getByRole('button', { name: '保存分类', exact: true });
+  const apply = page.getByRole('button', { name: '应用建议到草稿', exact: true });
+  const writes = [];
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().endsWith('/api/taxonomy')) writes.push(request.postDataJSON());
+  });
+  await page.route('**/api/taxonomy/suggest', route => route.fulfill({ json: {
+    snapshotVersion: null, proposedDomains: ['方法', '实践'], warnings: [],
+    suggestions: ['合成记录', '合成练习'].map(tag => ({ tag, domain: '方法', confidence: 'medium' }))
+  } }));
+  await page.getByLabel('按状态筛选').selectOption('unclassified');
+  await suggest.click();
+  await expect(page.getByRole('checkbox', { name: /采纳建议/ })).toHaveCount(2);
+  await expect(suggest).toBeHidden();
+  await expect(save).toBeHidden();
+  await expect(page.getByLabel('领域 合成记录', { exact: true })).toBeDisabled();
+  await page.setViewportSize({ width: 320, height: 760 });
+  const table = page.locator('.taxonomy-table-wrap');
+  await expect.poll(() => table.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByLabel('建议领域 合成记录').selectOption('实践');
+  await page.getByLabel('采纳建议 合成练习').uncheck();
+  await apply.click();
+  await expect(page.getByLabel('领域 合成记录', { exact: true })).toHaveValue('实践');
+  await expect(page.getByLabel('领域 合成练习', { exact: true })).toHaveValue('其他');
+  assert.equal(writes.length, 0);
+  const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith('/api/taxonomy'));
+  await save.click();
+  const result = await saved;
+  assert.equal(result.status(), 200);
+  assert.deepEqual((await result.json()).taxonomy.mappings, { 合成记录: '实践' });
+  assert.equal(writes.length, 1);
+}
+
 async function checkRetry(page, notes) {
   const button = name => page.getByRole('button', { name, exact: true });
   const field = page.locator(notes ? '.notes-ai-results textarea[aria-label="正文"]' : '#writing-output').first();
@@ -37,7 +72,7 @@ const webRoot = path.resolve(import.meta.dirname, '..'), evidence = await fs.mkd
 for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
   const root = path.join(evidence, engineName), data = path.join(root, 'data'), config = path.join(root, 'config'); await fs.mkdir(data, { recursive: true }); await fs.mkdir(config);
   const id = crypto.randomUUID(), target = 'https://example.invalid/chat/completions', password = 'SyntheticOnlyPass42';
-  await fs.writeFile(path.join(data, '.instance.json'), JSON.stringify({ schemaVersion: 1, id })); await fs.writeFile(path.join(data, '2026-10_学习日志.md'), '## 2026-10-06\n\n### 合成记录\n\n用于验证。\n');
+  await fs.writeFile(path.join(data, '.instance.json'), JSON.stringify({ schemaVersion: 1, id })); await fs.writeFile(path.join(data, '2026-10_学习日志.md'), '## 2026-10-06\n\n### 合成记录\n\n用于验证。\n\n### 合成练习\n\n第二个小节。\n');
   await initializeAiSettings({ root: config, instanceId: id, env: { CHAT_API_URL: target, CHAT_API_KEY: 'synthetic-original-key', CHAT_MODEL: 'original', RAG_CONTEXT_WINDOW_TOKENS: '150000' } });
   const reservation = http.createServer(); await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve)); const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
   const origin = `http://127.0.0.1:${port}`, baseUrl = `${origin}/study-log`;
@@ -105,7 +140,9 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       });
       await page.route('**/api/settings/ai', async route => { if (route.request().method() === 'PUT') updates++; await route.continue(); });
       const saveModel = async model => {
-        await dialog.getByLabel('模型', { exact: true }).fill(model);
+        const field = dialog.getByLabel('模型', { exact: true });
+        await field.click(); await field.fill(model);
+        await expect(field).toHaveValue(model);
         await dialog.getByRole('button', { name: '保存设置', exact: true }).click();
         const prompt = page.getByRole('dialog', { name: '确认工作台密码' });
         await prompt.getByLabel('访问密码').fill(password); await prompt.getByRole('button', { name: '确认', exact: true }).click();
@@ -143,6 +180,7 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       await page.goto(baseUrl + '?view=stats');
       await page.getByRole('button', { name: '分类管理', exact: true }).click();
       await recheck(page.getByRole('button', { name: /AI 整理分类/ }));
+      await checkClassificationReview(page);
       await page.unroute('**/api/capabilities'); await page.unroute('**/api/settings/ai');
     } finally { await browser.close(); }
   } finally { server.kill(); }

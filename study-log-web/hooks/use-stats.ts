@@ -99,7 +99,7 @@ export function useStats(options: Options) {
     const state = current.current;
     if (!state.options.active || operation.current) return false;
     if (same(state.taxonomy, state.savedTaxonomy) && !ai.review) { ai.discard(); return true; }
-    const accepted = await state.options.onConfirm({ title: "放弃未保存分类？", message: "当前领域、标签映射或未应用的分类建议有修改，离开后将丢弃这些修改。", confirmLabel: "放弃修改", tone: "danger" });
+    const accepted = await state.options.onConfirm({ title: "放弃未保存分类？", message: "离开后，尚未保存的分类修改和待审核的建议都会丢失。", confirmLabel: "放弃修改", tone: "danger" });
     if (!accepted || !current.current.options.active) return false;
     setTaxonomy(current.current.savedTaxonomy); setConflict(false); setTaxonomyError("");
     current.current.taxonomy = current.current.savedTaxonomy;
@@ -119,7 +119,7 @@ export function useStats(options: Options) {
   }
   async function saveTaxonomy() {
     const state = current.current;
-    if (!state.options.active || !state.options.visible || operation.current || initialLoading) return;
+    if (!state.options.active || !state.options.visible || operation.current || initialLoading || ai.review || ai.phase !== "idle" || !dirty) return;
     const controller = new AbortController(); operation.current = controller;
     const submitted = state.taxonomy;
     setBusy(true); setTaxonomyError(""); setConflict(false); setFeedback("");
@@ -133,11 +133,11 @@ export function useStats(options: Options) {
       setTaxonomy(previous => same(previous, submitted) ? payload.taxonomy : { ...previous, version: payload.taxonomy.version, updatedAt: payload.taxonomy.updatedAt });
       setCatalog(previous => previous.map(item => ({ ...item,
         domain: taxonomyMapping(payload.taxonomy.mappings, item.tag) ?? "其他", explicitlyMapped: taxonomyMapping(payload.taxonomy.mappings, item.tag) !== undefined })));
-      setFeedback("领域映射已保存"); setStatsRevision(value => value + 1);
+      setFeedback("分类已保存"); setStatsRevision(value => value + 1);
     } catch (error) {
       if (operation.current !== controller || controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
       setConflict(error instanceof ApiRequestError && error.status === 409);
-      setTaxonomyError(error instanceof Error ? error.message : "保存映射失败，请重试");
+      setTaxonomyError(error instanceof Error ? error.message : "保存分类失败，请重试");
     } finally { if (operation.current === controller) { operation.current = null; setBusy(false); } }
   }
   return { view, months, selectedMonth, monthlyStats,
@@ -145,6 +145,6 @@ export function useStats(options: Options) {
     active: options.active && options.visible, beforeLeave, changeMonth, showOverview, saveTaxonomy, reloadTaxonomy,
     showManager: () => setView("taxonomy"), setTaxonomy, dismissFeedback: () => setFeedback(""),
     refreshStats: () => setStatsRevision(value => value + 1),
-    confirmRemoveDomain: (domain: string) => options.onConfirm({ title: "删除自定义领域", message: `删除领域“${domain}”？其中的显式映射将移到“其他”。`, confirmLabel: "删除", tone: "danger" }) };
+    confirmRemoveDomain: (domain: string) => options.onConfirm({ title: "删除自定义领域", message: `删除领域“${domain}”？其中的标签将移到“其他”。`, confirmLabel: "删除", tone: "danger" }) };
 }
 export type StatsController = ReturnType<typeof useStats>;

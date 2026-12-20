@@ -162,6 +162,14 @@ test('taxonomy suggestions are reviewed before they enter the versioned draft', 
   assert.equal(c.hasChanges(), false);
   assert.equal(await c.save(), false);
   c.updateSuggestion('FIFO', '技术', false);
+  await c.requestSuggestions(c.catalog);
+  assert.equal(calls.length, 1);
+  c.updateMapping('FIFO', '技术');
+  c.addDomain('方法');
+  c.removeDomain('技术');
+  assert.deepEqual(Array.from(c.taxonomy.domains), saved.domains);
+  assert.equal(c.hasChanges(), false);
+  assert.equal(c.suggestions[0].selected, false);
   assert.equal(await c.applySuggestions(), false);
   c.updateSuggestion('FIFO', '技术', true);
   assert.equal(await c.applySuggestions(), true);

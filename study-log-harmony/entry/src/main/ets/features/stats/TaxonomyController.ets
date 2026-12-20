@@ -85,6 +85,7 @@ export class TaxonomyController {
   discardSuggestions(): void { this.invalidateSuggestions(); this.changed(); }
 
   async requestSuggestions(items: TaxonomyCatalogItem[]): Promise<void> {
+    if (this.hasPendingSuggestions()) return;
     if (this.platform.issue()) { this.suggestionMessage = this.platform.issue(); this.suggestionError = true; this.changed(); return; }
     if (this.loading || this.busy || this.loadFailed || this.conflict || this.suggestionBusy ||
       this.hasChanges()) {
@@ -97,9 +98,6 @@ export class TaxonomyController {
     const revision = ++this.suggestionRevision;
     const snapshot = this.copy(this.savedTaxonomy);
     this.suggestionBusy = true;
-    this.suggestions = [];
-    this.suggestedDomains = [];
-    this.suggestionSnapshot = undefined;
     this.suggestionMessage = '';
     this.suggestionError = false;
     this.changed();
@@ -195,7 +193,7 @@ export class TaxonomyController {
   classificationAvailable(): boolean { return this.taxonomy.domains.some((domain: string) => domain !== '其他') || Object.keys(this.taxonomy.mappings).length > 0; }
 
   updateMapping(tag: string, domain: string): void {
-    if (this.busy || this.loading) return;
+    if (this.busy || this.loading || this.hasPendingSuggestions()) return;
     this.invalidateSuggestions();
     const next = this.copy(this.taxonomy);
     next.mappings[tag] = domain;
@@ -205,7 +203,7 @@ export class TaxonomyController {
 
   addDomain(domain: string): void {
     const value = domain.trim();
-    if (this.busy || this.loading || !value || this.taxonomy.domains.includes(value)) return;
+    if (this.busy || this.loading || this.hasPendingSuggestions() || !value || this.taxonomy.domains.includes(value)) return;
     this.invalidateSuggestions();
     const next = this.copy(this.taxonomy);
     next.domains = next.domains.filter((item: string) => item !== '其他').concat([value, '其他']);
@@ -214,7 +212,7 @@ export class TaxonomyController {
   }
 
   removeDomain(domain: string): void {
-    if (this.busy || this.loading || domain === '其他') return;
+    if (this.busy || this.loading || this.hasPendingSuggestions() || domain === '其他') return;
     this.invalidateSuggestions();
     const next = this.copy(this.taxonomy);
     next.domains = next.domains.filter((item: string) => item !== domain);

@@ -25,7 +25,7 @@ export function useTaxonomySuggestions(options: Options) {
   const configured = Boolean(configuration?.features.aiTaxonomy?.supported && configuration.features.aiTaxonomy.configured);
   const configurationMessages = !configuration ? [] : !configuration.features.aiTaxonomy?.supported ? ["当前服务器版本不支持分类建议。"] : configuration.aiConfiguration?.provider.issues.map(issue => issue.message) || [];
   if (configuration?.features.aiTaxonomy?.supported && !configured && !configurationMessages.length) configurationMessages.push("分类建议尚未配置完成，请检查模型配置。");
-  const inputProblem = !same(options.draft, options.saved) ? "请先保存当前分类修改，再请求新的分类建议。" : "";
+  const draftDirty = !same(options.draft, options.saved);
 
   function cancel() { requestRef.current?.abort(); requestRef.current = null; setPhase("idle"); }
   function discard() { cancel(); reviewRef.current = null; setReview(null); setStatus(""); setVersionChanged(false); }
@@ -39,7 +39,7 @@ export function useTaxonomySuggestions(options: Options) {
 
   async function request(items: TaxonomyCatalogItem[]) {
     const state = live.current;
-    if (!state.active || !state.visible || state.busy || requestRef.current || !configured || !isCurrent() || !same(state.draft, state.saved)) return;
+    if (!state.active || !state.visible || state.busy || requestRef.current || reviewRef.current || !configured || !isCurrent() || !same(state.draft, state.saved)) return;
     items = items.filter(item => !item.explicitlyMapped);
     if (!items.length || items.length > 200) { setStatus("请通过筛选将本次标签范围控制在 1 至 200 个。"); return; }
     const snapshot = state.saved;
@@ -55,7 +55,7 @@ export function useTaxonomySuggestions(options: Options) {
       const suggestions = result.suggestions.filter(item => requested.has(item.tag) && domains.includes(item.domain)).map(item => ({ ...item, selected: true }));
       const value = suggestions.length ? { domains, snapshot, suggestions, warnings: result.warnings } : null;
       reviewRef.current = value; setReview(value);
-      setStatus(suggestions.length ? `已生成 ${suggestions.length} 条建议，请审核后应用到草稿。` : result.warnings.join("；") || "本次没有可用的分类建议。");
+      setStatus(suggestions.length ? "" : result.warnings.join("；") || "本次没有可用的分类建议。");
     } catch (error) {
       if (requestRef.current === controller && !controller.signal.aborted) setStatus(error instanceof Error ? error.message : "分类建议失败，请重试");
     } finally { if (requestRef.current === controller) { requestRef.current = null; setPhase("idle"); } }
@@ -64,7 +64,7 @@ export function useTaxonomySuggestions(options: Options) {
     const current = reviewRef.current;
     if (!current || requestRef.current || !live.current.active || !live.current.visible) return;
     if (patch.domain && !current.domains.includes(patch.domain)) return;
-    const next = { ...current, suggestions: current.suggestions.map(item => item.tag === tag ? { ...item, ...patch } : item) };
+    const next = { ...current, suggestions: current.suggestions.map(item => item.tag === tag ? { ...item, ...patch, confidence: patch.domain ? undefined : item.confidence } : item) };
     reviewRef.current = next; setReview(next);
   }
   async function apply() {
@@ -83,12 +83,12 @@ export function useTaxonomySuggestions(options: Options) {
       const domains = [...new Set([...live.current.draft.domains.filter(domain => domain !== "其他"), ...choices.map(item => item.domain).filter(domain => domain !== "其他"), "其他"])];
       const next = { ...live.current.draft, domains, mappings: { ...live.current.draft.mappings, ...Object.fromEntries(choices.map(item => [item.tag, item.domain])) } };
       requestRef.current = null; setPhase("idle");
-      live.current.onApply(next); setStatus(`已应用 ${choices.length} 条建议到草稿，请点击“保存映射”完成保存。`);
+      live.current.onApply(next); setStatus(`已应用 ${choices.length} 条建议到草稿，请点击“保存分类”完成保存。`);
     } catch (error) {
       if (requestRef.current === controller && !controller.signal.aborted) setStatus(error instanceof Error ? error.message : "核对分类版本失败，草稿未修改");
     } finally { if (requestRef.current === controller) { requestRef.current = null; setPhase("idle"); } }
   }
-  return { platform, aiSettings: configurationError ? undefined : configuration?.settings?.ai, review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, inputProblem,
+  return { platform, aiSettings: configurationError ? undefined : configuration?.settings?.ai, review, phase, status, versionChanged, configured, configurationLoading, configurationError, configurationMessages, draftDirty,
     refreshConfiguration, request, cancel: () => { cancel(); setStatus("已取消分类建议请求。"); }, discard, editSuggestion, apply };
 }
 export type TaxonomySuggestionsController = ReturnType<typeof useTaxonomySuggestions>;

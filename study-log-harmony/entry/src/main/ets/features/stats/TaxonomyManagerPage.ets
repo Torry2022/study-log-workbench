@@ -109,12 +109,18 @@ export struct TaxonomyManagerPage {
   }
 
   private filteredItems(): TaxonomyCatalogItem[] {
+    if (this.data.hasPendingSuggestions()) {
+      return this.data.catalog.filter((item: TaxonomyCatalogItem) => !!this.suggestionFor(item.tag));
+    }
     const keyword = this.query.trim().toLocaleLowerCase();
     return this.data.catalog.filter((item: TaxonomyCatalogItem) => {
       if (keyword && `${item.tag} ${item.sources.join(' ')}`.toLocaleLowerCase().indexOf(keyword) < 0) return false;
       if (this.monthFilter !== 'all' && !item.months.includes(this.monthFilter)) return false;
+      const saved = this.data.savedTaxonomy.mappings[item.tag];
+      const savedDomain = typeof saved === 'string' ? saved : item.domain;
       if (this.domainFilter !== 'all' && this.currentDomain(item) !== this.domainFilter &&
-        this.suggestionFor(item.tag)?.domain !== this.domainFilter) return false;
+        !(this.rowStatus(item) === 'dirty' && savedDomain === this.domainFilter)) return false;
+      if (this.statusFilter === 'unclassified') return ['unclassified', 'dirty'].includes(this.rowStatus(item));
       if (this.statusFilter !== 'all' && this.rowStatus(item) !== this.statusFilter) return false;
       return true;
     });
@@ -123,7 +129,7 @@ export struct TaxonomyManagerPage {
   private updateMapping(tag: string, domain: string): void { this.data.updateMapping(tag, domain); }
 
   private addDomain(): void {
-    if (this.data.busy || this.data.loading) return;
+    if (this.data.busy || this.data.loading || this.data.hasPendingSuggestions()) return;
     this.data.addDomain(this.domainDraft);
     this.domainDraft = '';
     this.reportState();
@@ -134,7 +140,7 @@ export struct TaxonomyManagerPage {
     AlertDialog.show({ message: `删除领域“${domain}”？该领域下的主题将归入“其他”。`,
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '删除', fontColor: $r('app.color.error'), action: () => {
-        if (!this.alive) return;
+        if (!this.alive || this.data.hasPendingSuggestions()) return;
         this.data.removeDomain(domain);
         if (this.domainFilter === domain) this.domainFilter = 'all';
       } }
@@ -152,7 +158,7 @@ export struct TaxonomyManagerPage {
 
   private pendingItems(): TaxonomyCatalogItem[] { return this.filteredItems().filter((item: TaxonomyCatalogItem) => !this.data.explicitMapping(item)); }
 
-  private editable(): boolean { return !!this.aiCapabilities?.features.aiTaxonomy.configured || this.data.classificationAvailable(); }
+  private editable(): boolean { return this.data.hasPendingSuggestions() || !!this.aiCapabilities?.features.aiTaxonomy.configured || this.data.classificationAvailable(); }
 
   private requestSuggestions(): void {
     if (!activeInstance.capabilities?.features.aiTaxonomy.configured) return;
@@ -204,14 +210,6 @@ export struct TaxonomyManagerPage {
         Text(item.months.slice(0, 3).join('、')).fontSize(10).fontColor($r('app.color.muted'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1).textAlign(TextAlign.End)
       }.width('100%')
-      AppDropdown({
-        options: this.data.taxonomy.domains,
-        selectedIndex: Math.max(0, this.data.taxonomy.domains.indexOf(this.currentDomain(item))),
-        value: this.currentDomain(item),
-        icon: $r('app.media.settings_2'),
-        accessibilityLabel: `设置 ${item.tag} 的领域`,
-        onSelect: (_index: number, value: string) => this.updateMapping(item.tag, value)
-      }).width('100%').height(38)
       if (this.suggestionFor(item.tag)) {
         Row({ space: 8 }) {
           Checkbox({ name: item.tag, group: 'taxonomy_suggestions' })
@@ -229,6 +227,16 @@ export struct TaxonomyManagerPage {
               !!this.suggestionFor(item.tag)?.selected)
           }).layoutWeight(1).height(38)
         }.width('100%')
+        .enabled(!this.data.suggestionBusy)
+      } else {
+        AppDropdown({
+          options: this.data.taxonomy.domains,
+          selectedIndex: Math.max(0, this.data.taxonomy.domains.indexOf(this.currentDomain(item))),
+          value: this.currentDomain(item),
+          icon: $r('app.media.settings_2'),
+          accessibilityLabel: `设置 ${item.tag} 的领域`,
+          onSelect: (_index: number, value: string) => this.updateMapping(item.tag, value)
+        }).width('100%').height(38)
       }
     }
     .width('100%').padding(14).alignItems(HorizontalAlign.Start)
@@ -284,57 +292,70 @@ export struct TaxonomyManagerPage {
               LoadFailure({ title: '分类数据读取失败', message: this.data.errorMessage, onRetry: () => this.data.load() })
             }.width('100%').height(360)
           } else {
-            if (this.data.classificationAvailable()) {
-            Column({ space: 10 }) {
-              Row() {
-                Column({ space: 2 }) {
-                  Text('领域').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
-                  Text('自定义领域用于整理日志标签，“其他”为默认分类').fontSize(10).fontColor($r('app.color.muted'))
-                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                Text(`${this.data.taxonomy.domains.length} 项`).fontSize(10).fontColor($r('app.color.muted_soft'))
-              }.width('100%')
-              Flex({ wrap: FlexWrap.Wrap }) {
-                ForEach(this.data.taxonomy.domains, (domain: string) => {
-                  Row() { this.domainChip(domain) }.margin({ right: 7, bottom: 7 })
-                }, (domain: string) => domain)
-              }.width('100%')
-              Row({ space: 8 }) {
-                TextInput({ text: this.domainDraft, placeholder: '新增自定义领域' })
-                  .layoutWeight(1).height(38).fontSize(13).backgroundColor($r('app.color.canvas'))
-                  .monopolizeEvents(true)
-                  .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-                  .id('taxonomy_domain_input').onChange((value: string) => { this.domainDraft = value; this.reportState(); }).onSubmit(() => this.addDomain())
-                Button('添加', { type: ButtonType.Normal }).width(64).height(38).fontSize(12)
-                  .fontColor($r('app.color.ink')).backgroundColor($r('app.color.canvas'))
-                  .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-                  .enabled(this.domainDraft.trim().length > 0).onClick(() => this.addDomain())
-              }.width('100%')
-            }
-            .width('100%').padding(12).alignItems(HorizontalAlign.Start)
-            .backgroundColor($r('app.color.surface_card'))
-            .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(10)
-
-            }
-            PlatformModelPicker({ model: this.data.platform, busy: this.data.suggestionBusy })
-            Button({ type: ButtonType.Normal }) {
-              Row({ space: 7 }) {
-                if (this.data.suggestionBusy) LoadingProgress().width(16).height(16).color($r('app.color.ink'))
-                else Image($r('app.media.wand_sparkles')).width(16).height(16).objectFit(ImageFit.Contain)
-                Text(this.data.suggestionBusy ? '正在生成建议' : `AI 整理分类（${this.pendingItems().length}）`)
-                  .fontSize(13).fontWeight(FontWeight.Medium)
+            if (!this.data.hasPendingSuggestions()) {
+              if (this.data.classificationAvailable()) {
+              Column({ space: 10 }) {
+                Row() {
+                  Column({ space: 2 }) {
+                    Text('领域').fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.body_strong'))
+                    Text('自定义领域用于整理日志标签，“其他”为默认分类').fontSize(10).fontColor($r('app.color.muted'))
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Text(`${this.data.taxonomy.domains.length} 项`).fontSize(10).fontColor($r('app.color.muted_soft'))
+                }.width('100%')
+                Flex({ wrap: FlexWrap.Wrap }) {
+                  ForEach(this.data.taxonomy.domains, (domain: string) => {
+                    Row() { this.domainChip(domain) }.margin({ right: 7, bottom: 7 })
+                  }, (domain: string) => domain)
+                }.width('100%')
+                Row({ space: 8 }) {
+                  TextInput({ text: this.domainDraft, placeholder: '新增自定义领域' })
+                    .layoutWeight(1).height(38).fontSize(13).backgroundColor($r('app.color.canvas'))
+                    .monopolizeEvents(true)
+                    .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+                    .id('taxonomy_domain_input').onChange((value: string) => { this.domainDraft = value; this.reportState(); }).onSubmit(() => this.addDomain())
+                  Button('添加', { type: ButtonType.Normal }).width(64).height(38).fontSize(12)
+                    .fontColor($r('app.color.ink')).backgroundColor($r('app.color.canvas'))
+                    .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+                    .enabled(this.domainDraft.trim().length > 0).onClick(() => this.addDomain())
+                }.width('100%')
               }
+              .width('100%').padding(12).alignItems(HorizontalAlign.Start)
+              .backgroundColor($r('app.color.surface_card'))
+              .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(10)
+
+              }
+              PlatformModelPicker({ model: this.data.platform, busy: this.data.suggestionBusy })
+              Button({ type: ButtonType.Normal }) {
+                Row({ space: 7 }) {
+                  if (this.data.suggestionBusy) LoadingProgress().width(16).height(16).color($r('app.color.ink'))
+                  else Image($r('app.media.wand_sparkles')).width(16).height(16).objectFit(ImageFit.Contain)
+                  Text(this.data.suggestionBusy ? '正在生成建议' : `AI 整理分类（${this.pendingItems().length}）`)
+                    .fontSize(13).fontWeight(FontWeight.Medium)
+                }
+              }
+              .width('100%').height(40).fontColor($r('app.color.ink')).backgroundColor($r('app.color.canvas'))
+              .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+              .enabled(!this.data.platform.issue() && !!this.aiCapabilities?.features.aiTaxonomy.configured && !this.data.suggestionBusy &&
+                !this.data.busy && this.pendingItems().length > 0 && this.pendingItems().length <= 200 &&
+                !this.data.hasChanges())
+              .onClick(() => this.requestSuggestions()).id('taxonomy_suggest')
             }
-            .width('100%').height(40).fontColor($r('app.color.ink')).backgroundColor($r('app.color.canvas'))
-            .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-            .enabled(!this.data.platform.issue() && !!this.aiCapabilities?.features.aiTaxonomy.configured && !this.data.suggestionBusy &&
-              !this.data.busy && this.pendingItems().length > 0 && this.pendingItems().length <= 200 &&
-              !this.data.hasChanges())
-            .onClick(() => this.requestSuggestions()).id('taxonomy_suggest')
-            if (this.data.suggestionMessage) {
+            if (this.data.suggestionMessage && (!this.data.hasPendingSuggestions() || this.data.suggestionError)) {
               Text(this.data.suggestionMessage).fontSize(11).fontColor(this.data.suggestionError ?
                 $r('app.color.error') : $r('app.color.muted'))
             }
-            if (!this.aiCapabilities?.features.aiTaxonomy.configured) {
+            if (this.data.hasPendingSuggestions()) {
+              Text(`已选 ${this.data.suggestions.filter((item: TaxonomySuggestion) => item.selected).length} / ${this.data.suggestions.length} 条建议。应用到草稿后还需保存分类。`)
+                .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).width('100%')
+              Row({ space: 8 }) {
+                Button('放弃建议').height(44).layoutWeight(1).fontSize(13).backgroundColor($r('app.color.canvas'))
+                  .fontColor($r('app.color.body')).onClick(() => this.data.discardSuggestions())
+                Button('应用建议到草稿').height(44).layoutWeight(1.4).fontSize(13).backgroundColor($r('app.color.primary'))
+                  .fontColor($r('app.color.on_primary'))
+                  .enabled(this.data.suggestions.some((item: TaxonomySuggestion) => item.selected))
+                  .onClick(() => this.data.applySuggestions()).id('taxonomy_apply_suggestions')
+              }.width('100%').enabled(!this.data.suggestionBusy)
+            } else if (!this.aiCapabilities?.features.aiTaxonomy.configured) {
               AiSetupHint({ message: this.data.classificationAvailable() ? '已有分类可手动调整。' :
                 (this.data.platform.hosted ? '暂时无法整理分类，请联系管理员。' : '配置 AI 服务后即可整理分类。'),
                 onOpen: this.onOpenAiSettings })
@@ -345,77 +366,66 @@ export struct TaxonomyManagerPage {
             } else if (this.pendingItems().length > 200) {
               Text('请通过筛选将本次标签范围控制在 200 个以内').fontSize(11).fontColor($r('app.color.muted'))
             }
-            if (this.data.hasPendingSuggestions()) {
-              Row({ space: 8 }) {
-                Text(`已选 ${this.data.suggestions.filter((item: TaxonomySuggestion) => item.selected).length} / ${this.data.suggestions.length} 条`)
-                  .fontSize(11).fontColor($r('app.color.muted')).layoutWeight(1)
-                Button('放弃建议').height(38).fontSize(12).backgroundColor($r('app.color.canvas'))
-                  .fontColor($r('app.color.body')).onClick(() => this.data.discardSuggestions())
-                Button('应用已选到草稿').height(38).fontSize(12).backgroundColor($r('app.color.primary'))
-                  .fontColor($r('app.color.on_primary'))
-                  .enabled(!this.data.suggestionBusy && this.data.suggestions.some((item: TaxonomySuggestion) => item.selected))
-                  .onClick(() => this.data.applySuggestions()).id('taxonomy_apply_suggestions')
-              }.width('100%')
-            }
 
-            if (this.editable()) {
-            Column({ space: 8 }) {
-              SearchField({
-                value: this.query,
-                placeholder: '搜索标签或原始标题',
-                showSubmit: false,
-                onChange: (value: string) => this.query = value,
-                onSubmit: () => {}
-              })
-              Row({ space: 8 }) {
-                AppDropdown({
-                  options: ['全部月份'].concat(this.filterMonths()),
-                  selectedIndex: this.monthFilter === 'all' ? 0 : this.filterMonths().indexOf(this.monthFilter) + 1,
-                  value: this.monthFilter === 'all' ? '全部月份' : this.monthFilter,
-                  icon: $r('app.media.calendar_days'),
-                  accessibilityLabel: '按月份筛选分类',
-                  onSelect: (index: number, value: string) => this.monthFilter = index === 0 ? 'all' : value
-                }).layoutWeight(1).height(38)
-                AppDropdown({
-                  options: ['全部领域'].concat(this.data.taxonomy.domains),
-                  selectedIndex: this.domainFilter === 'all' ? 0 : this.data.taxonomy.domains.indexOf(this.domainFilter) + 1,
-                  value: this.domainFilter === 'all' ? '全部领域' : this.domainFilter,
-                  icon: $r('app.media.settings_2'),
-                  accessibilityLabel: '按领域筛选分类',
-                  onSelect: (index: number, value: string) => this.domainFilter = index === 0 ? 'all' : value
-                }).layoutWeight(1).height(38)
-              }.width('100%')
-              Row({ space: 8 }) {
-                AppDropdown({
-                  options: ['全部状态', '已分类', '未分类', 'AI 建议', '待保存'],
-                  selectedIndex: ['all', 'mapped', 'unclassified', 'suggested', 'dirty'].indexOf(this.statusFilter),
-                  value: this.statusFilter === 'all' ? '全部状态' : this.statusLabel(this.statusFilter),
-                  icon: $r('app.media.sliders_horizontal'),
-                  accessibilityLabel: '按状态筛选分类',
-                  onSelect: (index: number) => {
-                    this.statusFilter = ['all', 'mapped', 'unclassified', 'suggested', 'dirty'][index];
-                  }
-                }).layoutWeight(1).height(38)
-                Text(`${this.filteredItems().length} / ${this.data.catalog.length}`)
-                  .width(72).height(38).fontSize(11).fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
-              }.width('100%')
-            }.width('100%')
-
-            if (this.filteredItems().length === 0) {
-              Column() {
-                EmptyState({
-                  symbol: $r('sys.symbol.magnifyingglass'),
-                  title: '没有符合条件的主题',
-                  description: '调整筛选条件后再试'
-                })
-              }.width('100%').height(240)
-            } else {
+            if (this.editable() && !this.data.hasPendingSuggestions()) {
               Column({ space: 8 }) {
-                ForEach(this.filteredItems(), (item: TaxonomyCatalogItem) => {
-                  this.catalogCard(item)
-                }, (item: TaxonomyCatalogItem) => `${item.tag}:${this.currentDomain(item)}:${this.rowStatus(item)}:${this.data.taxonomy.domains.join('|')}`)
+                SearchField({
+                  value: this.query,
+                  placeholder: '搜索标签或原始标题',
+                  showSubmit: false,
+                  onChange: (value: string) => this.query = value,
+                  onSubmit: () => {}
+                })
+                Row({ space: 8 }) {
+                  AppDropdown({
+                    options: ['全部月份'].concat(this.filterMonths()),
+                    selectedIndex: this.monthFilter === 'all' ? 0 : this.filterMonths().indexOf(this.monthFilter) + 1,
+                    value: this.monthFilter === 'all' ? '全部月份' : this.monthFilter,
+                    icon: $r('app.media.calendar_days'),
+                    accessibilityLabel: '按月份筛选分类',
+                    onSelect: (index: number, value: string) => this.monthFilter = index === 0 ? 'all' : value
+                  }).layoutWeight(1).height(38)
+                  AppDropdown({
+                    options: ['全部领域'].concat(this.data.taxonomy.domains),
+                    selectedIndex: this.domainFilter === 'all' ? 0 : this.data.taxonomy.domains.indexOf(this.domainFilter) + 1,
+                    value: this.domainFilter === 'all' ? '全部领域' : this.domainFilter,
+                    icon: $r('app.media.settings_2'),
+                    accessibilityLabel: '按领域筛选分类',
+                    onSelect: (index: number, value: string) => this.domainFilter = index === 0 ? 'all' : value
+                  }).layoutWeight(1).height(38)
+                }.width('100%')
+                Row({ space: 8 }) {
+                  AppDropdown({
+                    options: ['全部状态', '已分类', '未分类及待处理', '待保存'],
+                    selectedIndex: ['all', 'mapped', 'unclassified', 'dirty'].indexOf(this.statusFilter),
+                    value: this.statusFilter === 'all' ? '全部状态' : (this.statusFilter === 'unclassified' ? '未分类及待处理' : this.statusLabel(this.statusFilter)),
+                    icon: $r('app.media.sliders_horizontal'),
+                    accessibilityLabel: '按状态筛选分类',
+                    onSelect: (index: number) => {
+                      this.statusFilter = ['all', 'mapped', 'unclassified', 'dirty'][index];
+                    }
+                  }).layoutWeight(1).height(38)
+                  Text(`${this.filteredItems().length} / ${this.data.catalog.length}`)
+                    .width(72).height(38).fontSize(11).fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
+                }.width('100%')
               }.width('100%')
             }
+            if (this.editable()) {
+              if (this.filteredItems().length === 0) {
+                Column() {
+                  EmptyState({
+                    symbol: $r('sys.symbol.magnifyingglass'),
+                    title: '没有符合条件的主题',
+                    description: '调整筛选条件后再试'
+                  })
+                }.width('100%').height(240)
+              } else {
+                Column({ space: 8 }) {
+                  ForEach(this.filteredItems(), (item: TaxonomyCatalogItem) => {
+                    this.catalogCard(item)
+                  }, (item: TaxonomyCatalogItem) => `${item.tag}:${this.currentDomain(item)}:${this.rowStatus(item)}:${this.data.taxonomy.domains.join('|')}`)
+                }.width('100%')
+              }
             }
           }
         }

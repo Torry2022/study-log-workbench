@@ -79,6 +79,8 @@ export struct MarkdownReader {
   @Prop targetHeadingId: string = '';
   @Prop targetKind: string = '';
   @Prop targetQuery: string = '';
+  @Prop targetHeadingsOnly: boolean = false;
+  @Prop targetIgnoreCase: boolean = true;
   @Prop @Watch('targetRequestChanged') targetRevision: number = 0;
   @Prop @Watch('outlineRequestChanged') outlineRequestRevision: number = 0;
   @Prop @Watch('scrollToTopRequestChanged') scrollToTopRequestRevision: number = 0;
@@ -333,7 +335,7 @@ export struct MarkdownReader {
       JSON.stringify(apiClient.getToken()), activeInstance.origin, theme,
       usesWideTypography(this.workspaceBreakpoint) ? 'wide' : 'compact',
       this.targetHeading, this.targetHeadingIndex, this.targetHeadingId, this.targetKind,
-      this.targetQuery, this.targetRevision, this.followEnd, this.resetScrollOnContentChange,
+      this.targetQuery, this.targetHeadingsOnly, this.targetIgnoreCase, this.targetRevision, this.followEnd, this.resetScrollOnContentChange,
       this.documentKey, Math.max(0, this.restoreScrollOffset), this.scrollToEndRequestRevision, this.presentationFollowEnd
     ]);
   }
@@ -374,7 +376,7 @@ export struct MarkdownReader {
     const kind = this.targetKind;
     if (shouldApplyTarget) this.handledTargetRevision = revision;
     const afterRender = shouldApplyTarget ?
-      (kind === 'search' ? `window.scrollToText(${query}, true)` :
+      (kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly})` :
         (this.targetHeading || this.targetHeadingId ?
           `window.scrollToHeading(${heading}, ${this.targetHeadingIndex}, ${headingId})` : 'window.scrollToTop()')) :
       (this.contentMode === 'qa' && this.scrollToEndRequestRevision > 0 && this.scrollToEndRequestRevision !== this.handledEndRevision ? `window.resumeQaFollow(${this.smoothScrollToEnd})` :

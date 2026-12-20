@@ -37,7 +37,7 @@ export struct DesktopWorkspaceTopBar {
   onOpenHelp: () => void = () => {};
   onChangeServer: () => void = () => {};
 
-  private changeSearch(query: string, reset: boolean = false): void { this.search.changeLogSearchQuery(query, reset); }
+  private changeSearch(query: string): void { this.search.changeLogSearchQuery(query); }
   private closeSearch(): void { this.searchOpen = false; this.search.dismissSearchResults(); }
   private showSearchHistory(): boolean { return this.search.showSearchHistory(); }
   private updateSearchHistory(items: string[]): void { this.search.updateSearchHistory(items); }
@@ -116,8 +116,8 @@ export struct DesktopWorkspaceTopBar {
       onChange: (query: string) => this.changeSearch(query),
       onSubmit: () => { this.searchOpen = true; this.searchLogs(); },
       onClear: () => this.changeSearch(''),
-      onHeadingToggle: () => { this.search.searchHeadingsOnly = !this.search.searchHeadingsOnly; this.changeSearch(this.search.searchQuery, true); },
-      onCaseToggle: () => { this.search.searchIgnoreCase = !this.search.searchIgnoreCase; this.changeSearch(this.search.searchQuery, true); },
+      onHeadingToggle: () => this.search.changeSearchOptions(!this.search.searchHeadingsOnly, this.search.searchIgnoreCase),
+      onCaseToggle: () => this.search.changeSearchOptions(this.search.searchHeadingsOnly, !this.search.searchIgnoreCase),
       onFocusChange: (focused: boolean) => { if (focused) this.searchOpen = true; },
       onSearchKey: (event: KeyEvent) => this.handleSearchKey(event) })
     this.desktopSearchResults()

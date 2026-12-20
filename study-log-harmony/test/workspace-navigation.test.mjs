@@ -478,10 +478,11 @@ test('favorites retain resolved and missing heading identity while statistics re
 
 test('search within the current log preserves its draft while another date requires confirmation', () => {
  const {root,page,targets}=workspace(0);const confirmations=[];
- root.search={searchQuery:'  sample  ',dismissSearchResults(){}};root.searchOpen=true;
+ root.search={searchQuery:'  sample  ',searchHeadingsOnly:true,searchIgnoreCase:false,dismissSearchResults(){}};root.searchOpen=true;
  page.session.selectedDate='2026-01-15';page.confirmDiscard=action=>confirmations.push(action);
  page.navigationCommands.searchResult({date:'2026-01-15',matches:['### 1. sample'],headings:['sample']});
  assert.equal(confirmations.length,0);assert.equal(root.searchOpen,false);
+ assert.equal(page.targetHeadingsOnly,true);assert.equal(page.targetIgnoreCase,false);
  assert.equal(page.targetHeading,'sample');assert.equal(page.targetQuery,'sample');assert.equal(page.targetKind,'search');
  root.searchOpen=true;
  page.navigationCommands.searchResult({date:'2026-02-05',matches:[],headings:[]});

@@ -12,6 +12,8 @@ export { useDelayedBusy } from "./hooks/use-delayed-busy";
 export { activateDrawer, containModalFocus, lockBodyScroll, useDialogExit } from "./hooks/use-dialog-exit";
 export { LoginIdentity } from "./components/LoginIdentity";
 export { Popover } from "./components/Popover";
+export { trackSearchHit } from "./hooks/search-landing";
+export { SearchOptions, useResultBatch } from "./components/SearchOptions";
 export { PageToolbar, SearchForm, ThemeLogo, ThemeMenu, WorkspaceHeader } from "./components/WorkspaceHeader";
 export { SidebarRail, SidebarToggle, WorkspaceSidebar } from "./components/WorkspaceSidebar";
 export { useTheme } from "./hooks/use-theme";

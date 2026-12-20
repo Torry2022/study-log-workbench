@@ -1,4 +1,4 @@
-import { InteractiveSurface, WorkspaceBreakpoint, animateHover, workspaceSansFamily } from '@study-log/arkui';
+import { InlineStatus, InteractiveSurface, WorkspaceBreakpoint, animateHover, workspaceSansFamily } from '@study-log/arkui';
 import { SearchHistoryList } from './SearchHistoryList';
 import { LogSearchResult as SearchResult } from '../../features/logs/LogSearchPanel';
 
@@ -34,13 +34,7 @@ export struct GlobalSearchCandidates {
           Text('正在搜索').fontSize(12).fontColor($r('app.color.muted'))
         }.width('100%').height(48).justifyContent(FlexAlign.Center)
       } else if (this.searchError) {
-        Row() {
-          Text(this.searchError).layoutWeight(1).fontSize(12).fontColor($r('app.color.error'))
-          Button('重试', { type: ButtonType.Normal }).height(36).padding({ left: 12, right: 12 })
-            .fontSize(12).fontColor($r('app.color.body')).backgroundColor($r('app.color.surface_soft'))
-            .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-            .onClick(() => this.onRetry())
-        }.width('100%').padding(12)
+        InlineStatus({ text: this.searchError, compact: true, error: true, retry: true, onRetry: () => this.onRetry() })
       } else if (this.searchResults.length === 0) {
         Text('未找到匹配内容').width('100%').padding(14).fontSize(12)
           .fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
@@ -53,7 +47,7 @@ export struct GlobalSearchCandidates {
                   Text(result.date).width('100%').fontSize(14).lineHeight(22).fontWeight(600)
                     .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
                     .fontColor($r('app.color.ink')).textAlign(TextAlign.Start)
-                  Text(result.matches.length > 0 ? result.matches[0] : result.headings[0] || '')
+                  Text(result.matches.length > 0 ? result.matches[0] : result.headings?.[0] || '')
                     .width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).maxLines(1)
                     .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
                     .textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Start)

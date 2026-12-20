@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { runInNewContext } from "node:vm";
+import { searchPreviews } from "../lib/search-preview.ts";
 import { searchDayContents, searchLogs } from "../lib/log-search.ts";
 
 const day = (date, content, fileName = `${date.slice(0, 7)}_学习日志.md`) => ({ date, content, fileName });
@@ -82,6 +83,7 @@ test("route guards before reading parameters, validates options, and hides actua
   const module = { exports: {} }; let authorized = false;
   runInNewContext(outputText, { Response, exports: module.exports, require(name) {
     if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
+    if (name === "@/lib/search-preview") return { searchPreviews };
     if (name === "@/lib/log-search") return { searchLogs };
     throw new Error(`Unexpected dependency ${name}`);
   } });
@@ -92,7 +94,10 @@ test("route guards before reading parameters, validates options, and hides actua
   const response = await get("q=needle");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.equal((await response.json()).results.length, 1);
+  assert.deepEqual((await response.json()).results[0].headings, ["Title"]);
+  assert.deepEqual(await (await get("q=needle&preview=1")).json(), {
+    results: [{ date: "2026-01-01", matches: ["body needle"] }]
+  });
   assert.deepEqual(await (await get("q=needle&scope=heading")).json(), { results: [] });
   assert.deepEqual(await (await get("q=TITLE&ignoreCase=false")).json(), { results: [] });
   for (const query of ["scope=wiki", "scope=", "ignoreCase=no", "ignoreCase="]) assert.equal((await get(query)).status, 400);

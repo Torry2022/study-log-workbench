@@ -585,22 +585,24 @@
     }
 
     let locatedHeadingId = '';
+    let locatedSearchHit = null;
     let renderedOutlineContent = null;
     let renderedOutlineMode = '';
 
     window.clearLocatedHeading = function() {
       locatedHeadingId = '';
+      locatedSearchHit = null;
     };
 
     function releaseLocatedHeading() {
-      if (!locatedHeadingId) return;
+      if (!locatedHeadingId && !locatedSearchHit) return;
       window.clearLocatedHeading();
       // At a scroll boundary there may be no scroll callback to refresh the outline.
       if (window.readerFrames) window.readerFrames.activeHeading(window.currentHeadingId());
     }
 
     window.addEventListener('wheel', (event) => {
-      if (event.deltaY !== 0 && !event.ctrlKey) releaseLocatedHeading();
+      if ((event.deltaY || event.deltaX) && !event.ctrlKey) releaseLocatedHeading();
     }, { passive: true });
     window.addEventListener('touchmove', releaseLocatedHeading, { passive: true });
     window.addEventListener('keydown', (event) => {
@@ -756,14 +758,33 @@
         : headings.find((element) => normalizedHeading(element.textContent) === normalized) ||
           headings.find((element) => headingWithoutNumber(element.textContent) === withoutNumber);
       if (!target) return false;
+      locatedSearchHit = null;
       locatedHeadingId = reader.classList.contains('log-document') ? target.id : '';
       const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       scrollToElement(target, reader.classList.contains('log-document') && !reducedMotion ? 'smooth' : 'auto');
       return true;
     };
 
-    window.scrollToText = function(query, ignoreCase) {
+    function positionSearchHit() {
+      const hit = locatedSearchHit;
+      if (!hit?.isConnected) return;
+      scrollToElement(hit);
+      if (hit.closest('pre, table')) {
+        hit.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+      }
+    }
+
+    function removeSearchHighlight(mark) {
+      if (mark === locatedSearchHit) locatedSearchHit = null;
+      if (!mark.isConnected) return;
+      const parent = mark.parentElement;
+      mark.replaceWith(document.createTextNode(mark.textContent || ''));
+      parent.normalize();
+    }
+
+    window.scrollToText = function(query, ignoreCase, headingsOnly) {
       window.clearLocatedHeading();
+      reader.querySelectorAll('mark.search-hit-highlight').forEach(removeSearchHighlight);
       const rawNeedle = String(query || '').trim();
       const needle = ignoreCase ? rawNeedle.toLocaleLowerCase() : rawNeedle;
       if (!needle) return false;
@@ -774,7 +795,8 @@
         const text = node.textContent || '';
         const source = ignoreCase ? text.toLocaleLowerCase() : text;
         const index = source.indexOf(needle);
-        if (index >= 0 && node.parentElement) {
+        if (index >= 0 && node.parentElement &&
+            (!headingsOnly || node.parentElement.closest('h3')?.parentElement === reader)) {
           const mark = document.createElement('mark');
           mark.className = 'search-hit-highlight';
           mark.textContent = text.slice(index, index + rawNeedle.length);
@@ -785,10 +807,11 @@
             fragment.appendChild(document.createTextNode(text.slice(index + rawNeedle.length)));
           }
           node.parentElement.replaceChild(fragment, node);
-          scrollToElement(mark);
-          window.setTimeout(() => {
-            if (mark.isConnected) mark.replaceWith(document.createTextNode(mark.textContent || ''));
-          }, 5000);
+          locatedSearchHit = mark;
+          positionSearchHit();
+          // A code font can change the horizontal offset without resizing the reader.
+          if (document.fonts?.status === 'loading') document.fonts.ready.then(positionSearchHit);
+          window.setTimeout(() => removeSearchHighlight(mark), 5000);
           return true;
         }
         node = walker.nextNode();
@@ -802,6 +825,7 @@
       outlineFramePending = true;
       requestAnimationFrame(() => {
         outlineFramePending = false;
+        positionSearchHit();
         if (window.readerFrames) window.readerFrames.activeHeading(window.currentHeadingId());
       });
     }

@@ -42,8 +42,9 @@ test('history input echo preserves an active request, while changed filters inva
   page.changeSearch('term'); const first = page.searchLogs();
   const revision = page.search.searchRequestRevision; page.changeSearch('term');
   assert.equal(page.search.searchRequestRevision, revision); assert.equal(page.search.searchLoading, true);
-  page.search.searchHeadingsOnly = true; page.changeSearch(page.search.searchQuery, true);
-  const second = page.searchLogs();
+  const second = page.search.changeSearchOptions(true, false);
+  assert.equal(pending.length, 2);
+  assert.equal(pending[1].args[2], false);
   pending[0].resolve({ results: [{ date: 'old' }] }); await first;
   assert.equal(page.search.searchResults.length, 0); assert.equal(page.search.searchLoading, true);
   pending[1].resolve({ results: [{ date: 'new' }] }); await second;

@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import {
+  Children,
   createElement,
   isValidElement,
   memo,
@@ -32,6 +33,7 @@ interface MarkdownPreviewProps {
   containerRef?: Ref<HTMLElement>;
   themeMode?: "light" | "dark";
   textHighlight?: {
+    scope?: "all" | "heading";
     query: string;
     ignoreCase: boolean;
   };
@@ -166,7 +168,7 @@ const TOKEN_PATTERN = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/
 const WIKI_LINK_PATTERN = /\[\[([^\]\n]+)]]/g;
 const CITATION_PATTERN = /\[(S\d+)]/g;
 
-function createTextHighlightPlugin(query: string, ignoreCase: boolean) {
+function createTextHighlightPlugin(query: string, ignoreCase: boolean, headingsOnly: boolean) {
   const rawNeedle = query.trim();
   const needle = ignoreCase ? rawNeedle.toLowerCase() : rawNeedle;
 
@@ -207,7 +209,12 @@ function createTextHighlightPlugin(query: string, ignoreCase: boolean) {
       }
     }
 
-    visit(tree);
+    if (headingsOnly) {
+      for (const child of tree.children) {
+        if (child.tagName === "h3") visit(child);
+        if (highlighted) break;
+      }
+    } else visit(tree);
   };
 }
 
@@ -618,9 +625,60 @@ function MarkdownPreviewComponent({
   const [lightboxDragging, setLightboxDragging] = useState(false);
   const [canUsePortal, setCanUsePortal] = useState(false);
   const renderedContent = useMemo(() => normalizeLatexDelimiters(content), [content]);
+  // Changing renderer identity remounts tables and code blocks and loses horizontal scroll.
+  const blockComponents = useMemo(() => ({
+    p({ node, children, ...props }: any) {
+      return <p {...props} {...sourceBlockProps(node)}>{children}</p>;
+    },
+    ul({ node, children, ...props }: any) {
+      return <ul {...props} {...sourceBlockProps(node)}>{children}</ul>;
+    },
+    ol({ node, children, ...props }: any) {
+      return <ol {...props} {...sourceBlockProps(node)}>{children}</ol>;
+    },
+    li({ node, children, ...props }: any) {
+      return <li {...props} {...sourceBlockProps(node)}>{children}</li>;
+    },
+    blockquote({ node, children, ...props }: any) {
+      return <blockquote {...props} {...sourceBlockProps(node)}>{children}</blockquote>;
+    },
+    table({ node, children, ...props }: any) {
+      return <table {...props} {...sourceBlockProps(node)}>{children}</table>;
+    },
+    hr({ node, ...props }: any) {
+      return <hr {...props} {...sourceBlockProps(node)} />;
+    },
+    code({ className, children, ...props }: any) {
+      const language = languageFromClassName(className);
+      return (
+        <code className={className} data-language={language || undefined} {...props}>
+          {language ? Children.map(children, child =>
+            typeof child === "string" ? renderHighlightedCode(child, language) : child
+          ) : children}
+        </code>
+      );
+    },
+    pre({ node, children }: any) {
+      const mermaidChart = mermaidChartFromPreChildren(children);
+      if (mermaidChart) {
+        const source = sourceBlockProps(node);
+        return (
+          <MermaidBlock
+            chart={mermaidChart}
+            themeMode={themeMode}
+            sourceStartLine={source["data-source-start-line"]}
+            sourceEndLine={source["data-source-end-line"]}
+            sourceStartOffset={source["data-source-start-offset"]}
+            sourceEndOffset={source["data-source-end-offset"]}
+          />
+        );
+      }
+      return <pre className="code-block" {...sourceBlockProps(node)}>{children}</pre>;
+    }
+  }), [themeMode]);
   const textHighlightPlugin = useMemo(
-    () => createTextHighlightPlugin(textHighlight?.query || "", textHighlight?.ignoreCase ?? true),
-    [textHighlight?.ignoreCase, textHighlight?.query]
+    () => createTextHighlightPlugin(textHighlight?.query || "", textHighlight?.ignoreCase ?? true, textHighlight?.scope === "heading"),
+    [textHighlight?.ignoreCase, textHighlight?.query, textHighlight?.scope]
   );
   const dragStateRef = useRef<{
     pointerId: number;
@@ -820,53 +878,7 @@ function MarkdownPreviewComponent({
           h6({ node, children, ...props }: any) {
             return renderHeading(6, children, props, node);
           },
-          p({ node, children, ...props }: any) {
-            return <p {...props} {...sourceBlockProps(node)}>{children}</p>;
-          },
-          ul({ node, children, ...props }: any) {
-            return <ul {...props} {...sourceBlockProps(node)}>{children}</ul>;
-          },
-          ol({ node, children, ...props }: any) {
-            return <ol {...props} {...sourceBlockProps(node)}>{children}</ol>;
-          },
-          li({ node, children, ...props }: any) {
-            return <li {...props} {...sourceBlockProps(node)}>{children}</li>;
-          },
-          blockquote({ node, children, ...props }: any) {
-            return <blockquote {...props} {...sourceBlockProps(node)}>{children}</blockquote>;
-          },
-          table({ node, children, ...props }: any) {
-            return <table {...props} {...sourceBlockProps(node)}>{children}</table>;
-          },
-          hr({ node, ...props }: any) {
-            return <hr {...props} {...sourceBlockProps(node)} />;
-          },
-          code({ className, children, ...props }: any) {
-            const language = languageFromClassName(className);
-            const code = textFromChildren(children);
-            return (
-              <code className={className} data-language={language || undefined} {...props}>
-                {language ? renderHighlightedCode(code, language) : children}
-              </code>
-            );
-          },
-          pre({ node, children }: any) {
-            const mermaidChart = mermaidChartFromPreChildren(children);
-            if (mermaidChart) {
-              const source = sourceBlockProps(node);
-              return (
-                <MermaidBlock
-                  chart={mermaidChart}
-                  themeMode={themeMode}
-                  sourceStartLine={source["data-source-start-line"]}
-                  sourceEndLine={source["data-source-end-line"]}
-                  sourceStartOffset={source["data-source-start-offset"]}
-                  sourceEndOffset={source["data-source-end-offset"]}
-                />
-              );
-            }
-            return <pre className="code-block" {...sourceBlockProps(node)}>{children}</pre>;
-          },
+          ...blockComponents,
           img({ src, alt, ...props }: any) {
             const imageSrc = resolveImageSrc(src);
             const imageAlt = alt || "";

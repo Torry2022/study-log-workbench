@@ -8,6 +8,6 @@ export class LogSearchRepository {
   search(query: string, headingsOnly: boolean, ignoreCase: boolean): Promise<LogSearchResponse> {
     return this.transport.get<LogSearchResponse>(
       `/search?q=${encodeURIComponent(query.trim())}&ignoreCase=${ignoreCase}` +
-        `&scope=${headingsOnly ? 'heading' : 'all'}`);
+        `&preview=1&scope=${headingsOnly ? 'heading' : 'all'}`);
   }
 }

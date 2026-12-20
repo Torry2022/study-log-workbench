@@ -5,11 +5,12 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
 import type { SearchResult } from "@/lib/log-search";
-import { SearchForm, WorkspaceState } from "@study-log/ui";
+import { SearchForm, SearchOptions, WorkspaceState } from "@study-log/ui";
 import { useSearchHistory } from "@/hooks/use-search-history";
 import "@/app/search.css";
 
-export type SearchSelection = SearchResult & { query: string; ignoreCase: boolean; scope: "all" | "heading" };
+type Preview = Pick<SearchResult, "date" | "matches">;
+export type SearchSelection = Preview & { query: string; ignoreCase: boolean; scope: "all" | "heading" };
 export interface SearchBoxProps {
   active: boolean;
   noLogs?: boolean;
@@ -21,7 +22,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
   const [query, setQuery] = useState("");
   const [ignoreCase, setIgnoreCase] = useState(true);
   const [headingsOnly, setHeadingsOnly] = useState(false);
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [results, setResults] = useState<Preview[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(-1);
@@ -79,11 +80,11 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     const current = sequence.current;
     setLoading(true); setError(""); setResults([]); setSubmitted(true); setOpen(true); setIndex(-1);
     try {
-      const params = new URLSearchParams({ q: normalized, ignoreCase: String(caseInsensitive), scope: titleOnly ? "heading" : "all" });
-      const response = await requestJson<{ results: SearchResult[] }>(`/api/search?${params}`, { signal: controller.signal });
+      const params = new URLSearchParams({ q: normalized, preview: "1", ignoreCase: String(caseInsensitive), scope: titleOnly ? "heading" : "all" });
+      const response = await requestJson<{ results: Preview[] }>(`/api/search?${params}`, { signal: controller.signal });
       if (!controller.signal.aborted && current === sequence.current && enabled.current) { recordDiagnostic("search.results", { count: response.results.length }); setResults(response.results); }
     } catch (failure) {
-      if (!controller.signal.aborted && current === sequence.current && enabled.current) setError(failure instanceof Error ? failure.message : "搜索失败，请重试");
+      if (!controller.signal.aborted && current === sequence.current && enabled.current) setError(failure instanceof Error && !(failure instanceof TypeError) ? failure.message : "搜索失败，请检查网络连接后重试。");
     } finally {
       if (current === sequence.current) { request.current = null; setLoading(false); }
     }
@@ -98,14 +99,13 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     onQueryChange?.();
     setQuery(text); remember(text); void runSearch(text);
   }
-  async function selectResult(result: SearchResult) {
+  async function selectResult(result: Preview) {
     if (!enabled.current || selectingRef.current || loading) return;
     const current = sequence.current;
     selectingRef.current = true; setSelecting(true); setError("");
     try {
       recordDiagnostic("navigation.start", { operation: "search" });
       const accepted = await onSelect({ ...result, query: trimmed, ignoreCase, scope: headingsOnly ? "heading" : "all" });
-      recordDiagnostic(accepted ? "navigation.found" : "navigation.missing", { operation: "search" });
       if (accepted && enabled.current && current === sequence.current) { setResults([]); setSubmitted(false); close(); }
     } catch (failure) {
       if (enabled.current && current === sequence.current) { setError(failure instanceof Error ? failure.message : "打开结果失败，请重试"); setOpen(true); }
@@ -157,14 +157,12 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
           <button type="button" aria-label={`删除搜索记录：${term}`} title="删除记录" onClick={() => { remove(term); setIndex(-1); if (history.length === 1) close(); }}><X size={14} aria-hidden="true" /></button>
         </div>)}
       </div> : <>
-        {results.map((result, candidate) => <button key={result.date} id={`search-candidate-${candidate}`} type="button"
-          className={`result-item${candidate === index ? " keyboard-active" : ""}`} role="option" aria-selected={candidate === index}
-          data-search-candidate-index={candidate} disabled={selecting} onClick={() => void selectResult(result)}>
-          <strong>{result.date}</strong><span>{result.matches[0]}</span>
-        </button>)}
-        {error ? <div className="search-empty search-error" role="alert"><span>{error}</span>
-          {!results.length && <button type="button" className="button secondary" onClick={() => void runSearch()}>重试</button>}
-        </div> : !results.length && <WorkspaceState kind="empty" title={noLogs ? "暂无学习日志" : headingsOnly ? "未找到匹配的小节标题" : "未找到匹配内容"} description={noLogs ? "记录的内容会出现在这里，支持搜索标题和正文。" : "试试其他关键词，或调整搜索范围。"} layout="compact" />}
+        <SearchOptions options={results.map(item => ({ label: item.date, detail: item.matches[0] }))}
+          query={trimmed} ignoreCase={ignoreCase} activeIndex={index} disabled={selecting}
+          onSelect={candidate => void selectResult(results[candidate])} />
+        {error ? <WorkspaceState kind="error" title={error} layout="compact"
+          actions={!results.length && <button type="button" className="button secondary" onClick={() => void runSearch()}>重试</button>} />
+          : !results.length && <WorkspaceState kind="empty" title={noLogs ? "暂无学习日志" : headingsOnly ? "未找到匹配的小节标题" : "未找到匹配内容"} description={noLogs ? "记录的内容会出现在这里，支持搜索标题和正文。" : "试试其他关键词，或调整搜索范围。"} layout="compact" />}
       </>}
     </div>}
   </div>;

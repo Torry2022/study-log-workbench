@@ -1,3 +1,4 @@
+import { searchPreviews } from "@/lib/search-preview";
 import { NextRequest } from "next/server";
 import { workspaceRoute } from "@/lib/auth";
 import { searchLogs } from "@/lib/log-search";
@@ -13,9 +14,9 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
     return Response.json({ error: "搜索范围或大小写参数无效" }, { status: 400, headers });
   }
   try {
-    return Response.json({ results: await searchLogs(params.get("q") || "", {
-      ignoreCase: ignoreCase !== "false", headingsOnly: scope === "heading"
-    }) }, { headers });
+    const q = params.get("q") || "";
+    const results = await searchLogs(q, { ignoreCase: ignoreCase !== "false", headingsOnly: scope === "heading" });
+    return Response.json({ results: params.get("preview") === "1" ? searchPreviews(results, q, ignoreCase !== "false") : results }, { headers });
   } catch {
     return Response.json({ error: "搜索失败，请检查日志源文件后重试" }, { status: 500, headers });
   }

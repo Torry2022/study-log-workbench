@@ -13,7 +13,7 @@ const evidence = path.join(root, '..', '.local', `reader-scroll-${Date.now()}`);
 const data = path.join(evidence, 'data');
 await fs.mkdir(data, { recursive: true });
 await fs.writeFile(path.join(data, '2026-07_学习日志.md'), [
-  '## 2026-07-07', '',
+  '## 2026-07-07', '', '正文先提到第二小节。', '', '> ### 引用第二小节', '',
   ...['第一小节', '第二小节', '第三小节'].flatMap(title => [
     `### ${title}`, '', ...Array.from({ length: 45 }, (_, i) =>
       `${title}长段落 ${i + 1}：${'仅用于隔离验证，保存和切换应保留阅读位置。'.repeat(5)}\n`)
@@ -107,9 +107,13 @@ try {
               if (normalization === 'both') { await page.keyboard.press('Control+Home'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); }
               await page.keyboard.press('Control+End'); await page.keyboard.press('Enter');
               await page.getByRole('button', { name: '源码', exact: true }).focus();
+              // CodeMirror scrolls the edited line into view on its next measure.
+              // Establish the same mid-document viewport before measuring every save.
+              await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
               await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }));
             }
             await page.waitForTimeout(150); const before = await state(page);
+            if (normalization !== 'body') assert.ok(Math.abs(before.y - 400) <= 2, `${label}: pre-save viewport moved to ${before.y}`);
             await record(page, 900, '.reader .toolbar-save-button');
             const response = page.waitForResponse(r => r.url().endsWith('/api/logs/day') && r.request().method() === 'PUT');
             await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -140,7 +144,10 @@ try {
             await page.waitForTimeout(1000);
             const frames = await page.evaluate(() => window.readerFrames);
             const animations = frames.flatMap(f => f.animations);
-            assert.ok(!animations.some(a => a.name === 'reading-mode-view-out'), `${label}: old reading frame must not crossfade over new text`);
+            if (animations.some(a => a.name === 'reading-mode-view-in')) {
+              assert.ok(animations.some(a => a.name === 'reading-mode-view-out' && a.duration === 240),
+                `${label}: the reading transition should crossfade both frames`);
+            }
             assert.ok(!animations.some(a => /workspace-content/.test(a.name || '')), `${label}: reading transition mixed with content transition`);
             if (!reduced) assert.ok(animations.some(a => a.duration === 240 && (a.name === 'reading-mode-view-in' || !a.name)), `${label}: missing reading transition`);
             else assert.ok(!animations.some(a => /reading-mode/.test(a.name || '')));
@@ -187,7 +194,33 @@ try {
           await page.getByRole('button', { name: '进入阅读模式' }).click();
           await page.getByRole('button', { name: '退出阅读' }).click();
         }
+        if (width === 320 || width === 1280) {
+          if (width === 320) await page.getByRole('button', { name: '全局搜索' }).click();
+          const input = page.locator('.search-form input');
+          await page.locator('.search-heading-toggle').click();
+          await input.fill('第二小节');
+          await input.press('Enter');
+          await page.locator('.search-popover [role=option]').first().click();
+          await settled(page);
+          const mark = page.locator('.reader #第二小节 mark.search-hit-highlight');
+          // In-viewport elements can still be underneath a sticky toolbar.
+          await expect.poll(() => mark.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+          })).toBe(true);
+        }
         await page.screenshot({ path: path.join(evidence, `${engineName}-${width}-responsive.png`) });
+        if (width === 1280) {
+          await page.route('**/api/search?**', route => route.fulfill({
+            json: { results: [{ date: '2026-07-01', matches: ['已移除的小节'] }] }
+          }));
+          const input = page.locator('.search-form input');
+          await input.fill('已移除的小节');
+          await input.press('Enter');
+          await page.locator('.search-popover [role=option]').first().click();
+          await expect(page.getByText('未找到这篇日志，请重新搜索', { exact: true })).toBeVisible();
+          results.push({ engineName, width, test: 'removed-search-result', passed: true });
+        }
         results.push({ engineName, width, test: 'responsive', enlargedPreview: width >= 1024, passed: true });
         await page.close();
       }

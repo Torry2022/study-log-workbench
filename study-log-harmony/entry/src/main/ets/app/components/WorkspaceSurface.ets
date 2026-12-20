@@ -96,7 +96,7 @@ export struct WorkspaceSurface {
       onOpenDate: this.onLogDate, onNewLog: this.onNewLog, onRetry: this.onLogRetry })
   }
 
-  private changeSearch(query: string, reset: boolean = false): void { this.search.changeLogSearchQuery(query, reset); }
+  private changeSearch(query: string): void { this.search.changeLogSearchQuery(query); }
   private closeSearch(): void { this.getUIContext().getFocusController().clearFocus(); this.searchOpen = false; this.search.dismissSearchResults(); }
 
   private showSearchHistory(): boolean { return this.search.showSearchHistory(); }
@@ -123,8 +123,8 @@ export struct WorkspaceSurface {
             onHistoryClear: () => this.updateSearchHistory([]),
           onClose: () => this.closeSearch(), onQuery: (query: string) => this.changeSearch(query),
           onSearch: () => this.searchLogs(),
-          onHeadings: () => { this.search.searchHeadingsOnly = !this.search.searchHeadingsOnly; this.changeSearch(this.search.searchQuery, true); },
-          onCase: () => { this.search.searchIgnoreCase = !this.search.searchIgnoreCase; this.changeSearch(this.search.searchQuery, true); },
+          onHeadings: () => this.search.changeSearchOptions(!this.search.searchHeadingsOnly, this.search.searchIgnoreCase),
+          onCase: () => this.search.changeSearchOptions(this.search.searchHeadingsOnly, !this.search.searchIgnoreCase),
           onSelect: (result: LogSearchResult) => this.navigationCommands.searchResult(result) })
           .width('100%').height('100%')
       }

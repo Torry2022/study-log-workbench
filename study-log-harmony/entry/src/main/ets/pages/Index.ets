@@ -511,12 +511,15 @@ struct Index {
     if (!view) return;
     const query = this.search.searchQuery.trim();
     const heading = (result.matches[0] || '').replace(/^#{1,6}\s+/, '').replace(/^\d+\.\s+/, '').trim();
+    const headingsOnly = this.search.searchHeadingsOnly;
+    const ignoreCase = this.search.searchIgnoreCase;
     const navigate = (): void => {
       if (this.workspaceNavigationView !== view) return;
       this.searchOpen = false;
       this.search.dismissSearchResults();
-      view.openLogSource({ date: result.date, heading: result.headings.includes(heading) ? heading : '',
-        headingIndex: -1, headingId: '', kind: 'search', query: query });
+      view.openLogSource({ date: result.date, heading: result.headings?.includes(heading) ? heading : '',
+        headingIndex: -1, headingId: '', kind: 'search', query: query,
+        headingsOnly: headingsOnly, ignoreCase: ignoreCase });
     };
     if (this.selectedModule !== 0) this.requestModule(0, false, false, navigate, result.date);
     else if (result.date === view.currentLogDate()) navigate();

@@ -32,6 +32,14 @@ export class WorkspaceSearchController {
   private view: WorkspaceSearchView;
   constructor(searches: LogSearchRepository, view: WorkspaceSearchView) { this.searches = searches; this.view = view; }
 
+  async changeSearchOptions(headingsOnly: boolean, ignoreCase: boolean): Promise<void> {
+    const submitted = this.searchSubmitted;
+    this.searchHeadingsOnly = headingsOnly;
+    this.searchIgnoreCase = ignoreCase;
+    this.dismissSearchResults();
+    if (submitted) await this.searchLogs();
+  }
+
   async searchLogs(): Promise<void> {
     if (!this.view.active()) return;
     const query = this.searchQuery.trim();
@@ -90,9 +98,9 @@ export class WorkspaceSearchController {
     this.searchSubmitted = false;
   }
 
-  changeLogSearchQuery(value: string, reset: boolean = false): void {
-    // TextInput may echo a query selected from history; only a filter change forces invalidation.
-    if (!reset && this.searchQuery === value) return;
+  changeLogSearchQuery(value: string): void {
+    // TextInput may echo a query selected from history.
+    if (this.searchQuery === value) return;
     this.searchQuery = value;
     this.dismissSearchResults();
   }

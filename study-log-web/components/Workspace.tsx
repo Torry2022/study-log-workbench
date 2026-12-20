@@ -21,6 +21,7 @@ import type { StudyNotesPayload } from "@/lib/notes-types";
 import { BackupDialog } from "./BackupDialog";
 import { requestJson, requestLogJson } from "@/lib/client-http";
 import type { DayEntry } from "@/lib/types";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import type { SearchSelection } from "./SearchBox";
 import { clearSearchSessionHistory } from "@/hooks/use-search-history";
 import { useFavorites } from "@/hooks/use-favorites";
@@ -179,6 +180,12 @@ export function Workspace() {
   const sourceNavigation = useRef(0);
   const [searchSelection, setSearchSelection] = useState<SearchSelection | null>(null);
   const clearSearch = useCallback(() => setSearchSelection(null), []);
+  const searchLocated = useCallback((found: boolean) => {
+    recordDiagnostic(found ? "navigation.found" : "navigation.missing", { operation: "search" });
+    const message = found ? "已定位到搜索关键词" :
+      logs.day?.exists === false ? "未找到这篇日志，请重新搜索" : "已打开日志，浏览模式下未找到关键词";
+    setFeedback({ message, tone: found ? "success" : "warning" });
+  }, [logs.day?.exists, setFeedback]);
   const selectDate = useCallback(async (date: string, heading = "") => {
     const accepted = await logs.selectDate(date, heading);
     if (accepted) { setSearchSelection(null); setMissingFavorite(null); }
@@ -390,6 +397,7 @@ export function Workspace() {
         onReturnRag: returnRag ? async () => { const target = returnRag; if (await logs.selectView("qa")) { setReturnRag(null); requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: target.scroll, behavior: "auto" }))); } } : undefined }}
       scrollTarget={logs.scrollTarget} navigationRevision={logs.navigationRevision} loading={logs.loading} error={logs.error} theme={theme}
       reading={reading} onReading={value => { if (value) setMode("preview"); setReading(value); }} onRetry={logs.retry} onNavigate={selectDate}
+      onSearchLocated={searchLocated} onClearSearch={clearSearch}
       search={searchSelection?.date === logs.selection.date ? searchSelection : null}
       editing={{ mode, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
         busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error || (missingFavorite === logs.selection.date ? "原收藏小节未找到，已打开所属日期。" : ""), conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,

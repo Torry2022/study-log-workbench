@@ -15,7 +15,7 @@ test('Harmony search uses the public literal query, heading scope and case optio
   await search.search('  C++  ', true, false);
   await search.search('并发', false, true);
   assert.deepEqual(paths, [
-    '/search?q=C%2B%2B&ignoreCase=false&scope=heading',
-    '/search?q=%E5%B9%B6%E5%8F%91&ignoreCase=true&scope=all'
+    '/search?q=C%2B%2B&ignoreCase=false&preview=1&scope=heading',
+    '/search?q=%E5%B9%B6%E5%8F%91&ignoreCase=true&preview=1&scope=all'
   ]);
 });

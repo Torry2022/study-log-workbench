@@ -1,6 +1,6 @@
 "use client";
 
-import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, trackSearchHit, useDelayedBusy } from "@study-log/ui";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -60,6 +60,8 @@ interface Props {
   };
   editing: Editing;
   search: SearchSelection | null;
+  onSearchLocated: (found: boolean) => void;
+  onClearSearch: () => void;
   favorites: FavoritesController;
   exporting: { run: (scope: ExportScope) => Promise<boolean>; busy: boolean };
   active: boolean;
@@ -70,7 +72,7 @@ interface Props {
   onNavigate: (date: string, heading?: string) => Promise<boolean>;
 }
 
-export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
+export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, onSearchLocated, onClearSearch, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
   useEffect(() => {
     if (!active || editing.mode !== "preview" || editing.busy || loading) return;
     const keydown = (event: KeyboardEvent) => {
@@ -154,7 +156,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   const position = useReadingPosition({ editor: () => editorView.current, preview: () => preview.current,
     toolbarBottom: headingLandingLine });
   const linkPosition = useReadingPosition({ editor: () => editorView.current, preview: () => preview.current,
-    toolbarBottom: () => toolbar.current?.getBoundingClientRect().bottom || 0 });
+    toolbarBottom: headingLandingLine });
   const ready = Boolean(day?.exists && hasSettledDay);
   const dateLabel = date || (error ? "加载失败" : loading ? "正在加载" : "未选择日期");
   const exportScopes = [{ scope: "day" as const, label: "当前日志", disabled: !ready || loading || Boolean(error) }, { scope: "file" as const, label: "当前源文件", disabled: !ready || loading || Boolean(error) }, { scope: "all" as const, label: "全部日志", disabled: !hasLogs }];
@@ -445,20 +447,19 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     restore(); return () => cancelAnimationFrame(frame);
   }, [active, date, loading, editorReady, mode, returnPoint, linkPosition.restore]);
   useEffect(() => {
-    if (!active || !search || !ready || !editorReady || mode !== "preview") return;
-    const frame = requestAnimationFrame(() => {
-      const hit = preview.current?.querySelector<HTMLElement>(search.scope === "heading" ? "h3 .search-hit-highlight" : ".search-hit-highlight");
-      if (hit) window.scrollTo({ top: Math.max(0, window.scrollY + hit.getBoundingClientRect().top - (toolbar.current?.getBoundingClientRect().bottom || 0) - 12), behavior: "instant" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [active, search, ready, editorReady, mode, navigationRevision]);
+    if (!active || !search || !editorReady || loading || error || mode !== "preview") return;
+    return trackSearchHit(preview, hit => {
+      const top = window.scrollY + hit.getBoundingClientRect().top - headingLandingLine() - 12;
+      window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+    }, onSearchLocated, onClearSearch);
+  }, [active, search, editorReady, loading, error, mode, navigationRevision, onSearchLocated, onClearSearch]);
   useEffect(() => {
     if (!active || !ready) return;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const top = (toolbar.current?.getBoundingClientRect().bottom || 0) + 24;
+        const top = headingLandingLine() + 24;
         let active = headings[0]?.id || "";
         for (const item of headings) if ((document.getElementById(item.id)?.getBoundingClientRect().top ?? Infinity) <= top) active = item.id;
         setActiveHeading(active);

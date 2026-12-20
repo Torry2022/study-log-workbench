@@ -66,6 +66,21 @@
   box-shadow: var(--popover-shadow);
 }
 
+.search-popover .result-item mark {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--warning) 30%, var(--surface-card));
+  border-radius: var(--radius-xs);
+}
+
+.search-hit-highlight {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--warning) 34%, var(--surface-card));
+  color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 44%, transparent);
+}
+
+.result-more.button { width: 100%; min-height: 44px; }
+
 .search-area .search-form input {
   background: var(--surface-soft);
   padding-left: 36px;

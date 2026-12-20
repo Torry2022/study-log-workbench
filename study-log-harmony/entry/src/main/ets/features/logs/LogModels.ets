@@ -38,6 +38,8 @@ export interface DeleteDayRequest {
 
 export interface LogSourceTarget {
   query?: string;
+  headingsOnly?: boolean;
+  ignoreCase?: boolean;
   date: string;
   heading: string;
   headingIndex: number;

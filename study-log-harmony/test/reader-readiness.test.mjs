@@ -180,3 +180,13 @@ test('answer-version end requests wait for rendering and are consumed only by th
   reader.scrollToEndRequestRevision = 1; reader.content = 'history answer version'; reader.render();
   assert.match(scripts.at(-1).script, /window.scrollTo\(0, document.body.scrollHeight\)/);
 });
+
+test('search navigation preserves the selected scope and case through the reader bridge', () => {
+  const { reader, scripts } = fixture();
+  reader.contentMode = 'log'; reader.render();
+  reader.frameBridge.onRendered(reader.renderSequence);
+  reader.targetKind = 'search'; reader.targetQuery = 'SampleID';
+  reader.targetHeadingsOnly = true; reader.targetIgnoreCase = false;
+  reader.targetRevision = 1; reader.render();
+  assert.match(scripts.at(-1).script, /window\.scrollToText\("SampleID", false, true\)/);
+});

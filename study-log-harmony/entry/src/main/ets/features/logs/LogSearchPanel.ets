@@ -6,9 +6,7 @@ import { SearchHistoryList } from '../../app/components/SearchHistoryList';
 
 export interface LogSearchResult {
   date: string;
-  month: string;
-  fileName: string;
-  headings: string[];
+  headings?: string[];
   matches: string[];
 }
 
@@ -92,7 +90,7 @@ export struct LogSearchPanel {
                 Column({ space: 5 }) {
                   Text(result.date).fontSize(14).fontWeight(FontWeight.Medium)
                     .fontColor($r('app.color.ink')).width('100%')
-                  Text(result.matches[0] || result.headings[0] || '')
+                  Text(result.matches[0] || result.headings?.[0] || '')
                     .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
                 }.alignItems(HorizontalAlign.Start).width('100%')

@@ -3,7 +3,7 @@ import { PlatformModelPicker } from "../PlatformModelPicker";
 
 import { ArrowLeft, LockKeyhole, Save, Search, Sparkles, Trash2 } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
-import { WorkspaceState } from "@study-log/ui";
+import { useResultBatch, WorkspaceState } from "@study-log/ui";
 import { FeatureAvailability } from "../FeatureAvailability";
 import { taxonomyMapping } from "@/lib/stats-tags";
 import type { Taxonomy, TaxonomyCatalogItem } from "@/lib/stats-types";
@@ -68,6 +68,7 @@ export function TaxonomyManager({
     });
   }, [domain, month, query, reviewing, rows, status]);
 
+  const batch = useResultBatch(filteredRows.length, JSON.stringify([month, domain, status, query]));
   const pendingRows = filteredRows.filter(row => taxonomyMapping(savedTaxonomy.mappings, row.tag) === undefined);
   const established = taxonomy.domains.some(item => item !== "其他") || Object.keys(taxonomy.mappings).length > 0;
   const editable = ai.configured || established || reviewing;
@@ -153,7 +154,7 @@ export function TaxonomyManager({
         <table className={ai.review ? "taxonomy-table has-ai-review" : "taxonomy-table"}>
           <thead><tr><th>小标签</th><th>频次</th><th>领域</th>{ai.review && <th>AI 建议</th>}<th>状态</th><th>出现月份</th></tr></thead>
           <tbody>
-            {filteredRows.map((row) => (
+            {(reviewing ? filteredRows : filteredRows.slice(0, batch.limit)).map((row) => (
               <tr key={row.tag}>
                 <td><strong>{row.tag}</strong><small title={row.sources.join(" / ")}>{row.sources.join(" / ")}</small></td>
                 <td>{row.count}<span className="taxonomy-count-unit"> 次</span></td>
@@ -172,6 +173,7 @@ export function TaxonomyManager({
             ))}
           </tbody>
         </table>
+        {!reviewing && batch.moreButton}
         {!filteredRows.length && <WorkspaceState kind="empty" title={catalog.length ? "没有符合条件的标签" : "暂无可分类的小节"} description={catalog.length ? "试试其他关键词，或调整筛选条件。" : "日志中的三级标题会成为小节，可在这里归入不同主题。"} layout="compact" className="stats-empty compact" />}
       </div>
       </>}

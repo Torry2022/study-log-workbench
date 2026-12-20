@@ -114,7 +114,7 @@ body { color: var(--body); font-family: "HarmonyOS Sans SC", system-ui, sans-ser
 .markdown-body strong { color: var(--ink); font-weight: 650; }
 .markdown-body a { color: var(--primary-active); text-underline-offset: 3px; }
 .markdown-citation-link { min-width: 26px; height: 20px; display: inline-flex; align-items: center; justify-content: center; margin: 0 2px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--hairline)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 10%, var(--canvas)); color: var(--primary-active); font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: .12em; text-decoration: none; }
-.search-hit-highlight { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--warning) 34%, var(--surface-card)); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 44%, transparent); }
+.search-hit-highlight { border-radius: 4px; background: color-mix(in srgb, var(--warning) 34%, var(--surface-card)); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 44%, transparent); }
 .markdown-body blockquote { margin: 0 0 16px; padding: 10px 16px; border-left: 3px solid var(--primary); background: var(--soft); border-radius: 0 6px 6px 0; }
 .markdown-body hr { margin: 26px 0; border: 0; border-top: 1px solid var(--hairline); }
 .markdown-body blockquote p:last-child { margin-bottom: 0; }

@@ -130,6 +130,8 @@ export struct LogsReaderPage {
   @State private targetHeadingId: string = '';
   @State private targetKind: string = '';
   @State private targetQuery: string = '';
+  @State private targetHeadingsOnly: boolean = false;
+  @State private targetIgnoreCase: boolean = true;
   @State private targetRevision: number = 0;
   @State private activeOutlineId: string = '';
   @State private outlineRequestRevision: number = 0;
@@ -652,6 +654,8 @@ export struct LogsReaderPage {
       this.targetHeadingId = target.headingId;
       this.targetKind = target.kind;
       this.targetQuery = target.query || '';
+      this.targetHeadingsOnly = target.headingsOnly ?? false;
+      this.targetIgnoreCase = target.ignoreCase ?? true;
       this.targetRevision++;
     });
   }
@@ -1616,8 +1620,9 @@ export struct LogsReaderPage {
       appFeedback.show(found ? '已定位到小节' : '已打开目标日志，但未找到标题',
         found ? 'success' : 'warning', 3600, 'navigation');
     } else if (kind === 'search') {
-      appFeedback.show(found ? '已定位到搜索关键词' : '已打开日志，但未在预览中定位到关键词',
-        found ? 'success' : 'warning', 3600, 'navigation');
+      const message = found ? '已定位到搜索关键词' :
+        this.session.day?.exists === false ? '未找到这篇日志，请重新搜索' : '已打开日志，浏览模式下未找到关键词';
+      appFeedback.show(message, found ? 'success' : 'warning', 3600, 'navigation');
     } else if (kind === 'favorite') {
       appFeedback.show(found ? '已定位到小节' : '已打开收藏日志，但未找到标题',
         found ? 'success' : 'warning');
@@ -2729,7 +2734,8 @@ export struct LogsReaderPage {
       targetHeading: this.targetHeading, targetHeadingIndex: this.targetHeadingIndex,
       outlineRequestRevision: this.outlineRequestRevision,
       targetHeadingId: this.targetHeadingId,
-      targetKind: this.targetKind, targetQuery: this.targetQuery, targetRevision: this.targetRevision,
+      targetKind: this.targetKind, targetQuery: this.targetQuery, targetHeadingsOnly: this.targetHeadingsOnly,
+      targetIgnoreCase: this.targetIgnoreCase, targetRevision: this.targetRevision,
       onTargetResult: (kind: string, found: boolean) => this.showTargetResult(kind, found),
       trackActiveHeading: true,
       onActiveHeading: (headingId: string) => this.updateActiveOutline(headingId),

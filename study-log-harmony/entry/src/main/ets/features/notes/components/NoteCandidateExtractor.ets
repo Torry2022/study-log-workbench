@@ -240,6 +240,10 @@ export struct NoteCandidateExtractor {
       const response = await this.platform.request<StudyNoteCandidateResponse>('/notes/candidates',
         { documents } as CandidateDocumentsRequest);
       if (!this.current(lifecycle, instance)) return;
+      if (response.result.candidates.length === 0 && this.drafts.length > 0) {
+        this.warning = '没有提取到新候选，已保留上次的候选及修改。';
+        return;
+      }
       this.drafts = response.result.candidates.map((candidate: StudyNoteCandidate) => this.toDraft(candidate));
       this.activeId = this.drafts.length > 0 ? this.drafts[0].id : '';
       this.materialsExpanded = this.drafts.length === 0;
@@ -311,7 +315,8 @@ export struct NoteCandidateExtractor {
 
   private confirmExtract(): void {
     if (this.drafts.length === 0) { this.extract(); return; }
-    AlertDialog.show({ message: '重新提取将替换当前候选及修改，确定继续吗？',
+    AlertDialog.show({ title: '重新提取候选？',
+      message: '提取到新候选后会替换当前候选及你的修改。提取失败或没有新候选时会保留原稿。',
       primaryButton: { value: '继续审阅', action: () => {} },
       secondaryButton: { value: '重新提取', action: () => this.extract() } });
   }
@@ -345,7 +350,7 @@ export struct NoteCandidateExtractor {
   }
 
   private async saveSelected(): Promise<void> {
-    if (this.saving) return;
+    if (this.loading || this.saving) return;
     const lifecycle = this.lifecycleRevision;
     const instance = activeInstance.revision;
     const selected = this.drafts.filter((draft: CandidateDraft) => draft.selected);
@@ -393,12 +398,13 @@ export struct NoteCandidateExtractor {
   private candidateCard(draft: CandidateDraft, index: number) {
     Column({ space: 16 }) {
       NoteEditorFields({ title: draft.title, body: draft.body, insight: draft.insight,
-        sourcesText: draft.sourcesText, tagsText: draft.tagsText, editable: !this.saving,
+        sourcesText: draft.sourcesText, tagsText: draft.tagsText, editable: !this.loading && !this.saving,
         tagOptions: this.tagOptions, bodyHeight: 176,
         onFieldChange: (field: string, value: string) => this.editField(index, field, value) })
       if (this.newTags(this.drafts[index]).length > 0) {
         Row({ space: 8 }) {
           Checkbox().select(this.drafts[index].newTagsConfirmed).selectedColor($r('app.color.primary'))
+            .enabled(!this.loading && !this.saving)
             .onChange((value: boolean) => { this.drafts[index].newTagsConfirmed = value; this.refresh(); })
           Text('确认新增标签：' + this.newTags(this.drafts[index]).join('、'))
             .fontSize(12).fontColor($r('app.color.muted')).layoutWeight(1)
@@ -424,7 +430,7 @@ export struct NoteCandidateExtractor {
       Row() {
         Blank().layoutWeight(1)
         ToolbarAction({ label: '移除候选', useSymbol: true, symbol: $r('sys.symbol.trash'),
-          available: !this.saving, onAction: () => this.removeDraft(index) })
+          available: !this.loading && !this.saving, onAction: () => this.removeDraft(index) })
       }.width('100%')
     }.width('100%').padding({ bottom: 16 }).alignItems(HorizontalAlign.Start)
   }
@@ -432,7 +438,7 @@ export struct NoteCandidateExtractor {
   @Builder
   private candidateRow(draft: CandidateDraft, index: number) {
     CandidateListItem({ draft: this.drafts[index], selected: draft.selected,
-      active: this.activeId === draft.id, locked: this.saving, ordinal: index + 1,
+      active: this.activeId === draft.id, locked: this.loading || this.saving, ordinal: index + 1,
       onToggle: (selected: boolean) => this.toggle(index, selected), onActivate: () => this.activate(draft.id) })
   }
 
@@ -552,7 +558,7 @@ export struct NoteCandidateExtractor {
         .fontColor($r('app.color.body')).onClick(() => this.selectAll(true))
       Button('取消全选').height(40).fontSize(12).backgroundColor(Color.Transparent)
         .fontColor($r('app.color.body')).onClick(() => this.selectAll(false))
-    }.width('100%').enabled(!this.saving)
+    }.width('100%').enabled(!this.loading && !this.saving)
   }
 
   @Builder
@@ -597,7 +603,7 @@ export struct NoteCandidateExtractor {
         InlineStatus({ text: this.warning, error: false })
         if (this.drafts.length > 0) {
           Row() {
-            NoteRecordedAt({ value: this.recordedAt, editable: !this.saving,
+            NoteRecordedAt({ value: this.recordedAt, editable: !this.loading && !this.saving,
               onChange: (value: string) => this.recordedAt = value })
           }.width('100%').justifyContent(FlexAlign.End)
           this.selectionHeader()

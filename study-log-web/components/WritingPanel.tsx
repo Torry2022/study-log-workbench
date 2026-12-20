@@ -49,7 +49,10 @@ export function WritingPanel({ writing }: { writing: WritingController; themeMod
     {[...writing.materialWarnings, ...writing.generationWarnings].map((warning, index) => <p className="status-line warning" key={`${index}:${warning}`}>{warning}</p>)}
     <InlineStatus show={Boolean(writing.output && writing.outputDate && writing.outputDate !== writing.date)}><p className="status-line warning">该草稿属于 {writing.outputDate}，切回对应日志后才能追加。</p></InlineStatus>
     <label htmlFor="writing-output">生成草稿</label>
-    <textarea id="writing-output" className="ai-output" value={writing.busy === "generate" && !writing.output ? "正在生成，请稍候..." : writing.output} onChange={event => writing.setOutput(event.target.value)} readOnly={writing.busy === "generate" && !writing.output} />
+    <textarea id="writing-output" className="ai-output" value={writing.output}
+      placeholder={writing.busy === "generate" ? "正在生成，请稍候…" : undefined}
+      onChange={event => writing.setOutput(event.target.value)}
+      readOnly={writing.busy === "generate" || writing.busy === "apply" || (!writing.outputDate && !writing.date)} />
     <button className="button secondary-on-dark full" type="button" onClick={() => void writing.apply()} disabled={Boolean(writing.busy) || !writing.output.trim() || writing.outputDate !== writing.date}><Check size={15} />追加到编辑器</button>
     <p className="status-line">追加后仍需在日志编辑器中保存，才会保存到日志文件。</p>
   </div>;

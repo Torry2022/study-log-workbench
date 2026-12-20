@@ -79,17 +79,24 @@ export class LogAiController {
     } finally { if (revision === this.presetsRevision) this.presetsLoading = false; }
   }
 
+  editOutput(value: string, date: string): void {
+    if (this.busy) return;
+    this.output = value;
+    this.outputDate = value.trim() ? this.outputDate || date : '';
+  }
+
   async generate(date: string): Promise<void> {
     if (this.platform.issue()) { this.message = this.platform.issue(); return; }
     if (!date || this.busy || this.presetsLoading || this.presetError || (!this.instruction.trim() && !this.material.trim())) return;
     const revision = ++this.revision;
-    this.busy = true; this.message = ''; this.output = ''; this.outputDate = '';
+    this.busy = true; this.message = '';
     try {
       const request: GenerateRequest = { date, material: this.material, instruction: this.instruction };
       if (this.presetId !== 'legacy') request.presetId = this.presetId;
       const response = await this.platform.request<GeneratedLogResponse>('/ai/generate', request);
       if (revision !== this.revision) return;
       if (!response.result || typeof response.result.content !== 'string') throw new Error('生成响应格式异常');
+      if (!response.result.content.trim()) throw new Error('没有生成可用的草稿，请重试');
       this.output = response.result.content;
       this.outputDate = date;
       this.message = (response.result.warnings || []).join('\n');

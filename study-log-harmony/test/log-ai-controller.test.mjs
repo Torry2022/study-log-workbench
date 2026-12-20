@@ -161,3 +161,41 @@ test('generation readiness uses provider configuration only for explicit presets
     assert.equal(c.generationConfigured(undefined), false);
   }
 });
+
+test('a manual draft stays on its original day until cleared and survives an empty retry', async () => {
+  let finish;
+  const c = await controller({ post: () => new Promise(resolve => { finish = resolve; }) });
+  c.material = 'synthetic';
+  c.editOutput('original', '2026-01-01');
+  c.editOutput('revised', '2026-01-02');
+  assert.equal(c.outputDate, '2026-01-01');
+  const pending = c.generate('2026-01-02');
+  c.editOutput('cannot edit while replacing', '2026-01-02');
+  assert.equal(c.output, 'revised');
+  finish({ result: { content: '   ', warnings: [] } });
+  await pending;
+  assert.equal(c.outputDate, '2026-01-01');
+  assert.equal(c.output, 'revised');
+  assert.match(c.message, /重试/);
+  c.editOutput('', '2026-01-02');
+  c.editOutput('new', '2026-01-02');
+  assert.equal(c.outputDate, '2026-01-02');
+});
+
+test('a replacement requires confirmation before any generation request', async () => {
+  const source = await readFile(new URL('../entry/src/main/ets/features/logs/components/LogAiPanel.ets', import.meta.url), 'utf8');
+  const method = source.slice(source.indexOf('  private requestGeneration('), source.indexOf('  @Builder'));
+  const compiled = ts.transpileModule('class Host { ' + method + ' }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let dialog, calls = 0;
+  const Host = new Function('AlertDialog', compiled + ';return Host;')({ show(value) { dialog = value; } });
+  const panel = Object.assign(new Host(), { output: '', onGenerate() { calls++; } });
+  panel.requestGeneration();
+  assert.equal(calls, 1);
+  panel.output = 'revised';
+  panel.requestGeneration();
+  dialog.primaryButton.action();
+  assert.equal(calls, 1);
+  panel.requestGeneration();
+  dialog.secondaryButton.action();
+  assert.equal(calls, 2);
+});

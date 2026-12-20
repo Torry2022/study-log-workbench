@@ -8,6 +8,31 @@ import { spawn } from 'node:child_process';
 import { chromium, webkit, expect } from '@playwright/test';
 import { initializeAiSettings, readAiSettings } from '../../ops/ai-settings.mjs';
 
+async function checkRetry(page, notes) {
+  const button = name => page.getByRole('button', { name, exact: true });
+  const field = page.locator(notes ? '.notes-ai-results textarea[aria-label="正文"]' : '#writing-output').first();
+  const routePattern = notes ? '**/api/notes/candidates' : '**/api/ai/generate';
+  let calls = 0, release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route(routePattern, async route => {
+    if (++calls === 2) await pending;
+    const body = calls === 1 ? '初稿' : '';
+    const candidate = { id: 'one', title: '标题', body, insight: '', sources: [], tags: [], newTags: [], evidence: [] };
+    await route.fulfill({ json: { result: { model: 'fixture', warnings: [], documents: [], content: body, candidates: body ? [candidate] : [] } } });
+  });
+  await button(notes ? '提取随记' : '生成日志草稿').click();
+  await expect(field).toHaveValue('初稿');
+  await field.fill('已改过的内容');
+  await button(notes ? '重新提取' : '生成日志草稿').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: notes ? '重新提取' : '重新生成', exact: true }).click();
+  await expect.poll(() => calls).toBe(2);
+  await expect(field).not.toBeEditable();
+  release();
+  await expect(field).toBeEditable();
+  await expect(field).toHaveValue('已改过的内容');
+  await page.unroute(routePattern);
+}
+
 const webRoot = path.resolve(import.meta.dirname, '..'), evidence = await fs.mkdtemp(path.join(os.tmpdir(), 'remote-settings-ui-'));
 for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
   const root = path.join(evidence, engineName), data = path.join(root, 'data'), config = path.join(root, 'config'); await fs.mkdir(data, { recursive: true }); await fs.mkdir(config);
@@ -107,12 +132,14 @@ for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]])
       };
       await recheck(page.getByRole('button', { name: '生成日志草稿', exact: true }));
       await expect(material).toHaveValue('保存设置后保留的合成学习材料');
+      await checkRetry(page, false);
       await page.getByRole('button', { name: '重点标注', exact: true }).first().click();
       await recheck(page.getByRole('button', { name: '标注重点', exact: true }));
       await page.goto(baseUrl + '?view=notes');
       await page.getByRole('button', { name: 'AI提取', exact: true }).click();
       await page.getByLabel('提取随记材料文件').setInputFiles({ name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('合成材料') });
       await recheck(page.getByRole('button', { name: '提取随记', exact: true }));
+      await checkRetry(page, true);
       await page.goto(baseUrl + '?view=stats');
       await page.getByRole('button', { name: '分类管理', exact: true }).click();
       await recheck(page.getByRole('button', { name: /AI 整理分类/ }));

@@ -121,7 +121,7 @@ export function useWriting(options: Options) {
     if (inputs.current.output.trim()) {
       confirming.current = true;
       let accepted = false;
-      try { accepted = await live.current.onConfirm({ title: "重新生成草稿？", message: "生成成功后会替换当前生成草稿；若失败，仍保留现有草稿。", confirmLabel: "重新生成" }); }
+      try { accepted = await live.current.onConfirm({ title: "重新生成草稿？", message: "生成成功后会替换当前草稿及你的修改。生成失败时会保留原稿。", confirmLabel: "重新生成" }); }
       finally { confirming.current = false; }
       if (!accepted || !live.current.active || token !== generation.current) return;
     }
@@ -130,6 +130,7 @@ export function useWriting(options: Options) {
     try {
       const { result } = await platform.request<{ result: GeneratedLog }>("/api/ai/generate", { date: operation.date, material: inputs.current.material, instruction: inputs.current.instruction, presetId: presets.selectedId }, operation.controller.signal);
       if (!current(operation)) return;
+      if (!result.content?.trim()) throw new Error("没有生成可用的草稿，请重试");
       setOutput(result.content); setOutputDate(operation.date); setGenerationWarnings(result.warnings);
       feedback(`已生成草稿，模型：${result.model}`);
     } catch (error) { if (current(operation)) feedback(error instanceof Error ? error.message : "生成失败，请重试", "error"); }
@@ -146,7 +147,10 @@ export function useWriting(options: Options) {
     finally { finish(operation); }
   }
   return { platform, aiSettings: configurationError ? undefined : capabilities?.settings?.ai, active: options.active, visible: options.visible, date: options.date, instruction, material, output, outputDate,
-    setInstruction, setMaterial, setOutput: (value: string) => { setOutput(value); if (!inputs.current.outputDate) setOutputDate(live.current.date); },
+    setInstruction, setMaterial, setOutput: (value: string) => {
+      setOutput(value);
+      setOutputDate(value.trim() ? inputs.current.outputDate || live.current.date : "");
+    },
     materialWarnings, generationWarnings, status, statusKind, busy, dirty, configured, inputProblem, presets,
     configurationLoading, configurationError, configurationMessages: capabilities ? writingConfigurationMessages(capabilities, usesLegacyTemplate) : [],
     refreshConfiguration, beforeLeave, discard, cancelOperation, importFiles, generate, apply };

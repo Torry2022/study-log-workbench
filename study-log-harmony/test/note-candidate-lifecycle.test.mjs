@@ -120,3 +120,14 @@ test('candidate batch confirmation checks every selected identity in request ord
   assert.equal(h.panel.drafts.length,2);assert.equal(h.panel.saving,false);
  }
 });
+
+test('a retry without any candidates keeps the previous review editable', async () => {
+  const h = subject();
+  h.apiClient.postFiles = async () => ({ document: { text: 'synthetic' } });
+  h.apiClient.post = async () => ({ result: { candidates: [], warnings: [], documents: [], model: 'synthetic' } });
+  const previous = h.panel.drafts;
+  await h.panel.extract();
+  assert.equal(h.panel.drafts, previous);
+  assert.match(h.panel.warning, /保留/);
+  assert.deepEqual(h.busy, [true, false]);
+});

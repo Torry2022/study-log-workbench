@@ -86,7 +86,7 @@ export function useNoteCandidates(options: Options) {
     if (!configured || !live.current.active || !live.current.visible || !files.length || locked || request.current || confirming.current) return;
     if (candidates.length) {
       confirming.current = true;
-      const accepted = await live.current.onConfirm({ title: "重新提取候选？", message: "成功后会替换当前候选及其中的修改；失败仍保留当前候选。", confirmLabel: "重新提取" });
+      const accepted = await live.current.onConfirm({ title: "重新提取候选？", message: "提取到新候选后会替换当前候选及你的修改。提取失败或没有新候选时会保留原稿。", confirmLabel: "重新提取" });
       confirming.current = false; if (!accepted || !live.current.active) return;
     }
     if (!isCurrent()) return;
@@ -108,10 +108,19 @@ export function useNoteCandidates(options: Options) {
       controller.signal.throwIfAborted(); setStatus("正在生成随记候选…");
       const { result } = await platform.request<{ result: StudyNoteCandidateResult }>("/api/notes/candidates", { documents: extracted }, controller.signal);
       if (controller.signal.aborted || !live.current.active || !live.current.visible) return;
+      if (!result.candidates.length && candidates.length) {
+        setStatus("没有提取到新候选，已保留上次的候选及修改。");
+        return;
+      }
       setCandidates(result.candidates.map(item => ({ ...item, selected: true, sourcesText: item.sources.join("\n"), tagsText: item.tags.join("、"), newTagsConfirmed: false })));
       setDocuments(result.documents); setWarnings([...problems, ...result.warnings]); setModel(result.model);
       setStatus(result.candidates.length ? "请逐项核对候选、原文依据与新增标签后保存。" : "这次材料中没有适合保存为随记的内容。");
-    } catch (failure) { if (!controller.signal.aborted && live.current.active) setError(failure instanceof Error ? failure.message : "提取失败，已有候选保留"); }
+    } catch (failure) {
+      if (!controller.signal.aborted && live.current.active) {
+        setStatus("");
+        setError(failure instanceof Error ? failure.message : "提取失败，已有候选保留");
+      }
+    }
     finally { if (request.current === controller) { request.current = null; setBusy(null); } }
   }
   async function save() {

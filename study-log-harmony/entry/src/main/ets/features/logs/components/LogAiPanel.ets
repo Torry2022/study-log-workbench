@@ -52,6 +52,14 @@ export struct LogAiPanel {
     this.materialHasText = !!this.material.trim();
   }
 
+  private requestGeneration(): void {
+    if (!this.output.trim()) { this.onGenerate(); return; }
+    AlertDialog.show({ title: '重新生成草稿？',
+      message: '生成成功后会替换当前草稿及你的修改。生成失败时会保留原稿。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '重新生成', action: () => this.onGenerate() } });
+  }
+
   @Builder
   private tab(mode: string, label: string, icon: Resource) {
     Button({ type: ButtonType.Normal }) {
@@ -174,7 +182,7 @@ export struct LogAiPanel {
             this.action(() => this.busy ? '生成中' : '生成日志草稿', $r('app.media.wand_sparkles'),
               () => !this.platform.issue() && this.ready && this.generateConfigured && !this.busy && !this.importing && !this.presetsLoading && !this.presetError &&
               (this.materialHasText || this.instructionHasText || !!this.material.trim() || !!this.instruction.trim()),
-              this.onGenerate)
+              () => this.requestGeneration())
             if (this.message) {
               Text(this.message).fontSize(12).lineHeight(19).fontColor($r('app.color.muted')).width('100%')
             }
@@ -188,7 +196,7 @@ export struct LogAiPanel {
               .width('100%').height(260).padding(12).fontFamily('JetBrains Mono')
               .fontSize(13).lineHeight(21).fontColor($r('app.color.body')).placeholderColor($r('app.color.muted'))
               .backgroundColor($r('app.color.surface_soft')).borderRadius(8)
-              .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.busy)
+              .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.busy && this.ready)
               .onChange((value: string) => this.onOutput(value))
               .id('log_ai_output')
           } else {
@@ -226,7 +234,7 @@ export struct LogAiPanel {
             .backgroundColor($r('app.color.surface_soft'))
             .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8).clip(true)
             .id('log_ai_apply')
-            .enabled(!this.busy && this.canApply).onClick(this.onApply)
+            .enabled(!this.busy && this.ready && this.canApply).onClick(this.onApply)
         }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 16 })
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))

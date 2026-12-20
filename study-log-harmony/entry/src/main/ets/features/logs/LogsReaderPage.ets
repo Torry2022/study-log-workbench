@@ -2541,20 +2541,23 @@ export struct LogsReaderPage {
       onReloadPresets: () => this.ai.loadPresets(),
       onInstruction: (value: string) => this.ai.instruction = value,
       onMaterial: (value: string) => this.ai.material = value,
-      onOutput: (value: string) => this.ai.output = value,
+      onOutput: (value: string) => this.ai.editOutput(value, this.session.selectedDate),
       busy: this.ai.busy, importing: this.ai.importing, ready: !!this.session.day,
       generateConfigured: this.ai.generationConfigured(this.aiCapabilities),
       highlightConfigured: !!this.aiCapabilities?.features.aiHighlighting.configured,
       onOpenAiSettings: this.onOpenAiSettings,
       canHighlight: !!this.session.text.trim(),
       canApply: !!this.ai.output.trim() && this.ai.outputDate === this.session.selectedDate,
-      message: this.ai.message || (this.aiMode === 'generate' &&
+      message: this.aiMode === 'generate' && this.ai.outputDate && this.ai.outputDate !== this.session.selectedDate ?
+        `该草稿属于 ${this.ai.outputDate}，切回对应日志后才能写入。` : this.ai.message || (this.aiMode === 'generate' &&
         !this.ai.generationConfigured(this.aiCapabilities) || this.aiMode === 'highlight' &&
         !this.aiCapabilities?.features.aiHighlighting.configured ?
         (this.aiMode === 'generate' ? '日志生成服务待配置' : '重点标注服务待配置') : ''),
       desktop: this.isWide(), onClose: () => this.closeAiTools(),
       onImport: () => this.importAiMaterial(),
-      onGenerate: () => this.ai.generate(this.session.selectedDate),
+      onGenerate: () => {
+        if (this.ai.generationConfigured(this.aiCapabilities)) this.ai.generate(this.session.selectedDate);
+      },
       onHighlight: () => this.highlightAiDraft(), onApply: () => this.applyAiOutput() })
     .width(this.isWide() ? this.aiPanelWidth : '100%').height('100%')
     .translate({ x: this.isWide() ? this.aiPanelWidth * this.aiOffset / 420 : 0 })

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { backupInstance, restoreInstance } from '../archive.mjs';
+import { restoreInstance } from '../archive.mjs';
 
 const require = createRequire(new URL('../../study-log-web/package.json', import.meta.url));
 const { _electron: electron, expect } = require('@playwright/test');
@@ -120,9 +120,32 @@ try {
     return window.studyLogDrafts.list('instance:' + instanceId);
   }), []);
   passed.push('exit retains the draft separately from the saved log until explicit discard');
-  await close();
   const archive = path.join(profile, 'synthetic.slarchive'), restored = path.join(profile, 'restored');
-  await backupInstance(root, archive); await restoreInstance(archive, restored);
+  const closedForBackup = page.waitForEvent('close', { timeout:60000 });
+  await application.evaluate(({ dialog, Menu }, filePath) => {
+    globalThis.archiveNotices = [];
+    dialog.showSaveDialog = async () => ({ canceled:false, filePath });
+    dialog.showMessageBox = async (...args) => { globalThis.archiveNotices.push(args.at(-1)); return { response:0 }; };
+    Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === '创建完整备份…').click();
+  }, archive);
+  await closedForBackup;
+  page = await workspacePage(application);
+  const notices = () => application.evaluate(() => globalThis.archiveNotices);
+  await expect.poll(notices).toHaveLength(1);
+  assert.equal((await notices())[0].type, 'info');
+  assert.match((await notices())[0].detail, /\.sha256/);
+  const incomplete = path.join(profile, 'unpaired.slarchive');
+  await fs.copyFile(archive, incomplete);
+  await application.evaluate(({ dialog, Menu }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled:false, filePaths:[file] });
+    Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === '从备份恢复…').click();
+  }, incomplete);
+  await expect.poll(notices).toHaveLength(2);
+  assert.match((await notices())[1].detail, /未找到.*\.sha256/);
+  await expect(page.locator('.markdown-preview')).toContainText('桌面合成记录');
+  passed.push('backup explains the pair and a missing digest keeps the current workspace open');
+  await close();
+  await restoreInstance(archive, restored);
   page = await start();
   await application.evaluate(({ dialog, Menu }, selected) => {
     dialog.showOpenDialog = async () => ({ canceled:false, filePaths:[selected] });

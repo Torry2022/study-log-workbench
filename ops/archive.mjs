@@ -177,9 +177,19 @@ async function scan(root) {
 }
 
 async function verifyOpen(archive, sidecar, handle, stat) {
-  const external = (await controlFile(sidecar)).toString("utf8").trim();
-  if (!digestPattern.test(external)) invalid();
-  if (await streamBytes(handle, 0, Number(stat.size)) !== external) fail("ARCHIVE_DIGEST_MISMATCH", "归档外部 SHA-256 校验失败");
+  let external;
+  try {
+    external = (await controlFile(sidecar)).toString("utf8").trim();
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      if (archive.toLowerCase().endsWith(".sha256")) fail("ARCHIVE_DIGEST_SELECTED", "选中的是校验文件。请选择同一文件夹中的备份文件。");
+      fail("ARCHIVE_DIGEST_MISSING", "未找到配套的 .sha256 校验文件。请从原备份位置一起复制这两个文件，保留原文件名并放在同一文件夹。");
+    }
+    if (error instanceof ArchiveError) throw error;
+    fail("ARCHIVE_DIGEST_UNREADABLE", "无法读取 .sha256 校验文件，请检查文件权限后重试。");
+  }
+  if (!digestPattern.test(external)) fail("ARCHIVE_DIGEST_INVALID", "校验文件格式有误。请重新复制原备份及配套的 .sha256 文件。");
+  if (await streamBytes(handle, 0, Number(stat.size)) !== external) fail("ARCHIVE_DIGEST_MISMATCH", "备份与校验文件不匹配。请重新复制同一次备份生成的两个文件。");
   const header = await readExact(handle, MAGIC.length + 4, 0);
   if (!header.subarray(0, MAGIC.length).equals(MAGIC)) invalid();
   const manifestLength = header.readUInt32BE(MAGIC.length);

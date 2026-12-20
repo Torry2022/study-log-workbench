@@ -423,14 +423,23 @@ async function selectExisting() {
 
 async function backup() {
   if (finishing || pendingAction || manager.state !== 'running') return;
-  const result = await dialog.showSaveDialog(win, { title: '创建完整备份', defaultPath: `学习日志备份-${new Date().toISOString().slice(0, 10)}.slarchive`, filters: [{ name: '备份归档', extensions: ['slarchive'] }] });
+  const now = new Date();
+  const stamp = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+  const result = await dialog.showSaveDialog(win, { title: '创建完整备份', defaultPath: '学习日志备份-' + stamp + '.slarchive',
+    filters: [{ name: '备份归档', extensions: ['slarchive'] }] });
   if (result.canceled) return;
-  pendingAction = async () => { await manager.backup(result.filePath); };
+  pendingAction = async () => {
+    await manager.backup(result.filePath);
+    return { message: '已创建完整备份',
+      detail: '备份包含已保存的记录、配置和密钥。请将备份文件和同名的 .sha256 校验文件一起保管，换机时两个文件都要复制。' };
+  };
   win.close();
 }
 async function restore() {
   if (finishing || pendingAction || manager.state !== 'running') return;
-  const archive = await dialog.showOpenDialog(win, { title: '选择备份', properties: ['openFile'] });
+  const archive = await dialog.showOpenDialog(win, { title: '选择备份文件', properties: ['openFile'],
+    filters: [{ name: '学习日志备份', extensions: ['slarchive', 'slwb'] }, { name: '所有文件', extensions: ['*'] }] });
   if (archive.canceled) return;
   await manager.verify(archive.filePaths[0]);
   const destination = await dialog.showOpenDialog(win, { title: '选择恢复位置（将在其中新建文件夹）', properties: ['openDirectory', 'createDirectory'] });
@@ -438,7 +447,10 @@ async function restore() {
   const root = path.join(destination.filePaths[0], `学习日志恢复-${Date.now()}`);
   const inspected = await manager.inspect(root);
   if (inspected.kind !== 'new') throw Error('请选择空文件夹，原有学习记录不会被覆盖。');
-  pendingAction = async () => { await manager.restore(archive.filePaths[0], root); };
+  pendingAction = async () => {
+    await manager.restore(archive.filePaths[0], root);
+    return { message: '已打开恢复的学习记录', detail: '恢复的记录保存在新文件夹中。原文件夹中的记录已保留。' };
+  };
   win.close();
 }
 function settingsTrusted(event, page = 'settings.html') {
@@ -591,13 +603,17 @@ async function finishWindow() {
   }
   nextRoot = null; pendingAction = null;
   if ((selected || action) && manager.state === 'stopped') {
+    let receipt;
     try {
-      if (action) await manager.operation(action);
+      if (action) receipt = await manager.operation(action);
     } catch (error) { await reportError(error); manager.root = previous; }
     try {
       await openWorkspace(selected || manager.root);
       finishing = false;
       if (closeAfterTransition) { closeAfterTransition = false; await finishWindow(); }
+      else if (receipt && win && !win.isDestroyed() && !startupCancelled && !sessionEnding) {
+        void dialog.showMessageBox(win, { type: 'info', title: '学习日志工作台', ...receipt, buttons: ['知道了'] }).catch(reportError);
+      }
       return;
     } catch (error) { await reportError(error); await manager.shutdown(); }
   }

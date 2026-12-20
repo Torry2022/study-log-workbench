@@ -127,6 +127,24 @@ test("restore refuses existing even empty targets and concurrent restores cannot
   assert.deepEqual(await fs.readFile(path.join(next, ".env")), await fs.readFile(path.join(root, ".env")));
 });
 
+test("moving a backup explains how to recover its paired file before creating a target", async t => {
+  const { root, archive, target } = await fixture(t);
+  await backupInstance(root, archive);
+  const digest = archive + ".sha256";
+  const copy = archive + ".copy";
+  await fs.copyFile(archive, copy);
+  for (const check of [file => verifyArchive(file), file => restoreInstance(file, target)]) {
+    await assert.rejects(check(digest), { code: "ARCHIVE_DIGEST_SELECTED", message: /选择.*备份文件/ });
+    await assert.rejects(check(copy), error =>
+      error.code === "ARCHIVE_DIGEST_MISSING" && error.message.includes(".sha256") && !error.message.includes(copy));
+  }
+  await fs.writeFile(copy + ".sha256", "incomplete");
+  await assert.rejects(restoreInstance(copy, target), { code: "ARCHIVE_DIGEST_INVALID" });
+  await assert.rejects(fs.stat(target), { code: "ENOENT" });
+  await fs.copyFile(digest, copy + ".sha256");
+  assert.equal((await restoreInstance(copy, target)).restored, true);
+});
+
 test("bad external digest, content corruption and altered per-file manifest fail before reserving a target", async t => {
   const { root, archive, target } = await fixture(t); await backupInstance(root, archive);
   await fs.writeFile(`${archive}.sha256`, `${"0".repeat(64)}\n`);

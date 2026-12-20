@@ -2,6 +2,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { listenLoopbackHttp } from "./loopback-http.mjs";
 
 // Acceptance-only loopback proxy. Reserve the worst-case charge before every call;
 // timed-out/failed calls keep their reservation. Never retries or logs credentials.
@@ -128,7 +129,8 @@ export async function startBudgetProxy({ apiKey, apiUrl, model, budgetCny, ledge
       } finally { complete(); }
     }
   });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try { await listenLoopbackHttp(server); }
+  catch (error) { await ledger.close(); throw error; }
   return {
     url: `http://127.0.0.1:${server.address().port}/chat/completions`, token: localToken,
     settled: () => completion,

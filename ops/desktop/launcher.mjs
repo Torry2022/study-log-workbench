@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { DesktopManager } from "./manager.mjs";
+import { listenLoopbackHttp } from "../loopback-http.mjs";
 import { privateDirectory, atomicPrivateFile } from "./security.mjs";
 import { assertNoLinks } from "../instance.mjs";
 
@@ -176,7 +177,7 @@ export async function startLauncher({ packageRoot = path.resolve(here, "../.."),
     await fs.unlink(descriptor); await fs.rmdir(lock);
   })();
   try {
-    await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
+    await listenLoopbackHttp(server, port);
     origin = `http://127.0.0.1:${server.address().port}`;
     await atomicPrivateFile(descriptor, JSON.stringify({ origin, token, launchId }));
     try {

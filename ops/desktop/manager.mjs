@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import net from "node:net";
+import { listenLoopbackHttp } from "../loopback-http.mjs";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -46,8 +47,7 @@ export async function probeAiDraft({ action, endpoint, model, key, signal, trans
 
 export async function availablePort(preferred = 0) {
   const server = net.createServer();
-  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(preferred, "127.0.0.1", resolve); });
-  const port = server.address().port;
+  const port = await listenLoopbackHttp(server, preferred);
   await new Promise(resolve => server.close(resolve));
   return port;
 }

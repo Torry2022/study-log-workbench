@@ -1,5 +1,5 @@
 import {
-  AppModalScrim, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, iconTint, workspaceSerifFamily
+  AppModalScrim, COMPARISON_SPLIT_WIDTH, ComparisonTabs, SearchPageHeader, ToolbarAction, WorkspaceBreakpoint, iconTint, workspaceSerifFamily
 } from '@study-log/arkui';
 import { KeyCode } from '@kit.InputKit';
 
@@ -62,18 +62,10 @@ export struct BackupComparisonTabs {
         Text(this.version).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.body'))
           .layoutWeight(1).textAlign(TextAlign.End)
       }.width('100%')
-      Row({ space: 0 }) {
-        ForEach(['current', 'historical'], (side: string) => {
-          Button(side === 'current' ? '当前内容' : '历史内容', { type: ButtonType.Normal })
-            .layoutWeight(1).height(38).fontSize(13).fontWeight(FontWeight.Medium)
-            .fontColor(this.comparisonSide === side ? $r('app.color.ink') : $r('app.color.muted'))
-            .backgroundColor(this.comparisonSide === side ? $r('app.color.canvas') : Color.Transparent)
-            .borderRadius(6).id(`backup_side_${side}`)
-            .onClick(() => this.onChoose(side))
-        }, (side: string) => side)
-      }.width('100%').padding(2)
-        .backgroundColor($r('app.color.surface_soft'))
-        .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+      ComparisonTabs({ first: '当前内容', second: '历史内容',
+        firstId: 'backup_side_current', secondId: 'backup_side_historical',
+        selected: this.comparisonSide === 'current' ? 0 : 1,
+        onChoose: (index: number) => this.onChoose(index === 0 ? 'current' : 'historical') })
     }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 })
       .border({ width: { bottom: 1 }, color: $r('app.color.hairline') })
   }
@@ -186,7 +178,7 @@ export struct BackupWindow {
       .border({ width: this.fullscreen() ? 0 : 1, color: $r('app.color.hairline') })
       .id('backup_dialog_surface')
       .onAreaChange((_old, area) => {
-        const split = Number(area.width) >= 760;
+        const split = Number(area.width) >= COMPARISON_SPLIT_WIDTH;
         if (this.split === split) return;
         this.split = split;
         this.onLayoutChange();

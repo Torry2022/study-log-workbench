@@ -19,7 +19,7 @@ test('history sizes the picker independently of the comparison and its sidebar',
   assert.match(shell, /private surface\(\) \{\s*Flex\(\{ direction: FlexDirection.Column/);
   assert.match(shell, /Scroll\(this.versionScroller\)[\s\S]*initialOffset\(\{ xOffset: 0, yOffset: this.listOffset \}\)/);
   assert.match(shell, /onScrollStop\(\(\) => this.listOffset = Math.max\(0, this.versionScroller.currentOffset\(\).yOffset\)\)/);
-  assert.match(shell, /const split = Number\(area.width\) >= 760/);
+  assert.match(shell, /const split = Number\(area.width\) >= COMPARISON_SPLIT_WIDTH/);
   assert.match(shell, /if \(!this.comparing \|\| this.split\) \{[\s\S]*id\('backup_close'\)[\s\S]*\} else \{\s*SearchPageHeader/);
   assert.match(shell, /if \(this.comparing && this.desktop\(\)\) \{\s*ToolbarAction/);
   assert.match(shell, /backLabel: '返回版本列表'/);
@@ -30,6 +30,21 @@ test('history sizes the picker independently of the comparison and its sidebar',
 test('single-column comparison shows the selected timestamp once, above the side controls', async () => {
   const shell = await component('BackupWindow');
   const css = await readFile(new URL('../entry/src/main/resources/rawfile/editor/backup.css', import.meta.url), 'utf8');
-  assert.match(shell, /Text\(this.version\)[\s\S]*backup_side_/);
+  assert.match(shell, /Text\(this.version\)[\s\S]*ComparisonTabs[\s\S]*backup_side_/);
   assert.match(css, /html\.single-column header\{display:none\}/);
+});
+
+test('highlight review uses the same comparison width and only applies a rendered draft', async () => {
+  const review = await component('LogHighlightReview');
+  const shell = await component('BackupWindow');
+  for (const source of [shell, review]) {
+    assert.match(source, /ComparisonTabs\(\{/);
+    assert.match(source, /Number\(area.width\) >= COMPARISON_SPLIT_WIDTH/);
+  }
+  assert.match(review, /comparisonSide: string = 'historical'/);
+  assert.match(review, /available: this.available && this.webContentReady/);
+  assert.match(review, /onRetry: \(\) => this.render\(\)/);
+  const select = review.slice(review.indexOf('private selectComparisonSide('), review.indexOf('private async render('));
+  assert.match(select, /runJavaScript\(this.comparisonLayout\(\)\)/);
+  assert.doesNotMatch(select, /renderBackup|this.render\(/);
 });

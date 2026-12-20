@@ -54,6 +54,11 @@ export function useHighlighting(options: Options) {
     try {
       const { result } = await platform.request<{ result: HighlightedLog }>("/api/ai/bold-highlights", { date, content: original }, controller.signal);
       if (controller.signal.aborted || token !== epoch.current || !live.current.active || !live.current.visible || live.current.date !== date) return;
+      if (reviewRef.current?.original === original && reviewRef.current.date === date &&
+          (result.boldCount === 0 || result.content === original)) {
+        feedback("没有可用的新标注，仍显示上次结果。", "warning");
+        return;
+      }
       const next = { date, original, highlighted: result.content, model: result.model, boldCount: result.boldCount, warnings: result.warnings };
       reviewRef.current = next; setReview(next);
       if (live.current.content !== original) feedback("当前编辑草稿已变化，请重新标注后再应用。", "warning");

@@ -32,7 +32,7 @@ test('ArkUI components depend only on the module and platform UI services', () =
       assert.ok(specifier.startsWith('.') && files.has(target), name + ' imports ' + specifier);
     }
   }
-  for (const symbol of ['WorkspaceWindow', 'AppSheetFrame', 'AppModalFrame', 'QuickSettingsPanel', 'appFeedback']) {
+  for (const symbol of ['WorkspaceWindow', 'AppSheetFrame', 'AppModalFrame', 'QuickSettingsPanel', 'ComparisonTabs', 'COMPARISON_SPLIT_WIDTH', 'appFeedback']) {
     assert.ok(api.includes(symbol), symbol);
   }
 });

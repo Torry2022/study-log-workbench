@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Info, Monitor, RefreshCw } from "lucide-react";
 import {
-  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, IconButton, InlineStatus, Meter, PasswordInput, Popover,
+  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, HighlightComparison, IconButton, InlineStatus, Meter, PasswordInput, Popover,
   QuickSettingsSheet, SettingsWindow, StatusMark, ThemeOptions, ThemeMenu, WorkspaceState, useFeedback, useMobileViewport, useTheme,
   type DialogHandle,
 } from "@study-log/ui";
@@ -14,7 +14,8 @@ const sections = [
   { id: "about", label: "关于", Icon: Info },
 ] as const;
 const windows = { compact: "小型表单", form: "表单", detail: "详情", reading: "阅读", picker: "选择器", work: "工作窗口" } as const;
-type Surface = keyof typeof windows | "settings" | "sheet" | "about" | "help";
+type Surface = keyof typeof windows | "settings" | "sheet" | "about" | "help" | "comparison";
+const original = ("核对" + "没有空格的长段落".repeat(14) + "\n").repeat(32);
 const records = async () => JSON.stringify({ records: [{}] });
 const clear = async () => {};
 
@@ -74,6 +75,7 @@ function Preview() {
           <Button key={key} onClick={() => open(key)}>{windows[key]}</Button>)}
         <Button onClick={() => { select("menu"); open("settings"); }}>设置</Button>
         <Button onClick={returnToSheet}>快捷面板</Button>
+        <Button onClick={() => open("comparison")}>重点标注</Button>
       </div>
     </section>
     {surface === "sheet" ? <QuickSettingsSheet theme={theme} onTheme={changeTheme} onClose={close}
@@ -86,6 +88,9 @@ function Preview() {
           : selected === "appearance" ? <section><h3>外观</h3><ThemeOptions theme={theme} onTheme={changeTheme} /></section>
           : <section><h3>关于</h3><Button onClick={() => select("diagnostics")}>诊断日志</Button></section>}
       </SettingsWindow>
+    : surface === "comparison" ? <Dialog kind="work" title="重点标注" onClose={close}>
+        <HighlightComparison original={original} highlighted={original.replaceAll("核对", "**核对**")} labels={["原文", "标注后"]} />
+      </Dialog>
     : surface === "help" ? <Dialog kind="reading" title="使用帮助" onClose={returnToSheet}>
         <div className="ui-dialog-content">关闭后返回快捷面板。</div>
       </Dialog>

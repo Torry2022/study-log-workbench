@@ -121,6 +121,25 @@ try {
         await expect(button('丢弃修改')).toBeFocused();
         expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await button('重点标注').click();
+        const comparison = overlay.locator('.highlight-comparison-scroll');
+        await settled(overlay);
+        expect(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await expect(comparison.locator('.diff-bold-token')).toHaveCount(64);
+        if ((await overlay.boundingBox()).width <= 800) {
+          await expect(button('标注后')).toHaveAttribute('aria-pressed', 'true');
+          await comparison.evaluate(el => { el.scrollTop = 470; });
+          const offset = () => comparison.locator('.diff-pair').nth(6).evaluate(el => el.getBoundingClientRect().top);
+          const line = await offset();
+          await button('原文').click();
+          await expect(comparison.locator('.diff-bold-token').first()).toBeHidden();
+          expect(await offset()).toBeCloseTo(line, 0);
+          expect(await comparison.evaluate(el => el.scrollTop)).toBe(470);
+        } else {
+          await expect(overlay.getByRole('columnheader')).toHaveCount(2);
+          await expect(button('原文')).toBeHidden();
+        }
+        await closeWindow();
         for (const name of ['小型表单', '表单', '详情', '阅读', '选择器', '工作窗口']) {
           await button(name).click();
           await settled(overlay);

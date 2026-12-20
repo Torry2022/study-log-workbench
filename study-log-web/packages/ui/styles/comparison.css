@@ -1,0 +1,78 @@
+.highlight-comparison {
+  container: highlight-comparison / inline-size;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.highlight-comparison > .ui-segmented { display: none; }
+.highlight-comparison-scroll {
+  margin: 14px 20px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--body);
+  font: 13px/1.7 var(--font-code);
+  padding-bottom: 8px;
+}
+
+.highlight-comparison .diff-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.highlight-comparison .diff-pair > :last-child { border-left: 1px solid var(--hairline); }
+.highlight-comparison .diff-head {
+  position: sticky;
+  top: 0;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--body-strong);
+  font: 600 13px/1.5 var(--font-ui);
+}
+.highlight-comparison .diff-head > div { padding: 10px 14px; }
+.highlight-comparison .changed { background: color-mix(in srgb, var(--primary) 9%, transparent); }
+.highlight-comparison .diff-line {
+  display: grid;
+  grid-template-columns: minmax(3.5ch, max-content) minmax(0, 1fr);
+  gap: 10px;
+  padding: 1px 12px 1px 6px;
+}
+.highlight-comparison .diff-line-number {
+  color: var(--muted-soft);
+  text-align: right;
+  user-select: none;
+}
+.highlight-comparison code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  font: inherit;
+  color: inherit;
+}
+.highlight-comparison .diff-bold-token {
+  white-space: nowrap;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface-card));
+  color: var(--primary-active);
+  font-weight: 700;
+}
+
+@container highlight-comparison (max-width: 800px) {
+  .highlight-comparison > .ui-segmented { display: grid; flex: none; margin: 8px 12px 0; }
+  .highlight-comparison > .ui-segmented button { min-height: 40px; }
+  .highlight-comparison-scroll { margin: 10px 12px; padding-top: 8px; }
+  .highlight-comparison .diff-head { display: none; }
+  .highlight-comparison .diff-pair { grid-template-columns: minmax(0, 1fr); }
+  .highlight-comparison .diff-pair > :last-child { border-left: 0; }
+  /* Both versions size the same row, so switching sides keeps the current line in place. */
+  .highlight-comparison .diff-line { grid-area: 1 / 1; }
+  .highlight-comparison[data-side="0"] .diff-line:last-child,
+  .highlight-comparison[data-side="1"] .diff-line:first-child { visibility: hidden; }
+}

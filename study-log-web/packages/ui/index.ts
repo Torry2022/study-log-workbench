@@ -5,6 +5,7 @@ export { Dialog, DialogFrame, DialogHeader, Sheet, type DialogHandle } from "./c
 export { SettingsWindow } from "./components/SettingsWindow";
 export { useCompactLayout, useMobileViewport } from "./hooks/use-mobile-viewport";
 export { ConfirmDialog, type ConfirmationOptions } from "./components/ConfirmDialog";
+export { HighlightComparison } from "./components/HighlightComparison";
 export { InlineStatus } from "./components/InlineStatus";
 export { QuickSettings, QuickSettingsSheet, QuickSettingsLink, ThemeOptions, type ThemePreference } from "./components/QuickSettings";
 export { WorkspaceState } from "./components/WorkspaceState";

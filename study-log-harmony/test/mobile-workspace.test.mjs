@@ -186,7 +186,7 @@ test('history keeps the narrow list and full-height comparison in one native cov
   assert.match(shell, /if \(this.comparing\) \{[\s\S]*this.comparison\(\)[\s\S]*\} else \{\s*this.list\(\)/);
   assert.match(shell, /\.height\(this.comparing \? '100%' : LayoutPolicy.wrapContent\)/);
   assert.doesNotMatch(shell, /this.panelHeight \* 0.32/);
-  assert.match(shell, /id\(`backup_side_\$\{side\}`\)/);
+  assert.match(shell, /firstId: 'backup_side_current', secondId: 'backup_side_historical'/);
 });
 
 

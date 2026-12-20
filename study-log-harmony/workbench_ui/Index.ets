@@ -23,6 +23,7 @@ export {
   useBottomSheet, actionSheetOptions, linkSheetOptions, AppSheetFrame
 } from './src/main/ets/common/ui/AppSheetFrame';
 export { BackToTopControl } from './src/main/ets/common/ui/BackToTopControl';
+export { ComparisonTabs, COMPARISON_SPLIT_WIDTH } from './src/main/ets/common/ui/ComparisonTabs';
 export { ContentLoadingState } from './src/main/ets/common/ui/ContentLoadingState';
 export { ContentRefresh } from './src/main/ets/common/ui/ContentRefresh';
 export { DelayedLoadingHint } from './src/main/ets/common/ui/DelayedLoadingHint';

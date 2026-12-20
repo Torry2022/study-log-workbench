@@ -10,7 +10,7 @@ export interface SearchResult {
 }
 
 export interface LogSearchOptions { ignoreCase?: boolean; headingsOnly?: boolean }
-interface SearchDay { date: string; content: string; fileName: string }
+interface SearchDay { date: string; content: string; fileName: string; outline?: ReturnType<typeof findRootAtxHeadings> }
 
 /** Literal, line-based search; full text deliberately includes code examples. */
 export function searchDayContents(blocks: readonly SearchDay[], query: string, options: LogSearchOptions = {}): SearchResult[] {
@@ -19,7 +19,7 @@ export function searchDayContents(blocks: readonly SearchDay[], query: string, o
   if (!needle) return [];
   const results: SearchResult[] = [];
   for (const block of blocks) {
-    const headings = findRootAtxHeadings(block.content, 3);
+    const headings = block.outline?.filter(item => item.level === 3) ?? findRootAtxHeadings(block.content, 3);
     const headingLines = new Set(headings.map(heading => heading.line));
     const matches = block.content.split(/\r?\n/)
       .filter((line, index) => (!options.headingsOnly || headingLines.has(index + 1)) && normalize(line).includes(needle))

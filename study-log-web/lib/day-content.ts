@@ -33,20 +33,30 @@ export function stripTrailingStructuralSeparator(markdown: string): string {
   return trimmed;
 }
 
-export function findRootAtxHeadings(markdown: string, depth?: 2 | 3 | 4 | 5 | 6): MarkdownRootHeading[] {
+export function atxHeadingText(line: string): string | undefined {
+  return line.match(/^ {0,3}(#{2,6})(?!#)[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/)?.[2].trim();
+}
+
+export function findRootAtxHeadings(markdown: string, depth?: 2 | 3 | 4 | 5 | 6, separators?: Set<number>): MarkdownRootHeading[] {
   const headings: MarkdownRootHeading[] = [];
   // Root headings describe days/sections; code, lists and quotes do not.
   for (const node of markdownParser.parse(markdown).children) {
+    if (separators && node.type === "thematicBreak" && node.position) {
+      const start = node.position.start.offset;
+      if (start !== undefined && markdown.slice(start, node.position.end.offset).trim() === "---") {
+        separators.add(markdown.indexOf("---", start));
+      }
+    }
     if (node.type !== "heading" || node.depth < 2 || (depth && node.depth !== depth) || !node.position) continue;
     const offset = node.position.start.offset;
     const end = node.position.end.offset;
     if (offset === undefined || end === undefined) continue;
     const start = offset === 0 ? 0 : markdown.lastIndexOf("\n", offset - 1) + 1;
     const line = markdown.slice(start, end);
-    const headingMatch = line.match(/^ {0,3}(#{2,6})(?!#)[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/);
-    if (!headingMatch) continue;
+    const text = atxHeadingText(line);
+    if (text === undefined) continue;
     headings.push({
-      text: headingMatch[2].trim(),
+      text,
       level: node.depth,
       line: node.position.start.line,
       start,

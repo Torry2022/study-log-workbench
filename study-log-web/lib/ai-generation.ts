@@ -4,7 +4,6 @@ import { getChatConfig, type ChatConfig } from "./ai-config.ts";
 import { readGenerationPreset } from "./generation-presets-store.ts";
 import { AiChatError, requestChat } from "./ai-chat.ts";
 import { getDay, listSavedDayContents } from "./log-store.ts";
-import { findRootAtxHeadings } from "./day-content.ts";
 import { isValidLogDate, todayInShanghai } from "./study-date.ts";
 
 export interface GenerateInput { date: string; material: string; extractedText?: string; instruction?: string; presetId?: string }
@@ -88,7 +87,7 @@ export async function generateLogDraft(value: GenerateInput, signal?: AbortSigna
   const [template, existing, days] = await Promise.all([readGenerationPreset(input.presetId), getDay(input.date), listSavedDayContents()]);
   if (signal?.aborted) throw new AiChatError("AI_CANCELLED", "已取消生成", 499);
   const headings = [...new Set(days.filter(day => day.date <= input.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)
-    .flatMap(day => findRootAtxHeadings(day.content, 3).map(heading => heading.text.slice(0, 160))))].slice(0, 30);
+    .flatMap(day => day.outline.filter(heading => heading.level === 3).map(heading => heading.text.slice(0, 160))))].slice(0, 30);
   const material = [input.material, input.extractedText].filter(Boolean).join("\n\n");
   const warnings: string[] = [];
   if (material.length > MAX_GENERATION_MATERIAL) warnings.push("学习材料超过 60,000 字符，本次生成只使用了前 60,000 字符");

@@ -31,10 +31,10 @@ function slugifyHeading(text: string): string {
   return slug || "section";
 }
 
-export function buildMarkdownOutline(markdown: string): MarkdownHeading[] {
+export function buildMarkdownOutline(markdown: string, markers = findRootAtxHeadings(markdown)): MarkdownHeading[] {
   const used = new Map<string, number>();
   const headings: MarkdownHeading[] = [];
-  for (const heading of findRootAtxHeadings(markdown)) {
+  for (const heading of markers) {
     const text = stripMarkdownInline(heading.text);
     if (!text || normalizeLogHeadingDate(text)) continue;
 

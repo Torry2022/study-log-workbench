@@ -1,12 +1,13 @@
+import { dayHeadings, indexLogFile, type RootHeadings } from "./log-index.ts";
 import { logHistoryPolicy, expireLogHistory } from "./log-history-policy.ts";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getBackupRoot, getLogRoot, LOG_FILE_PATTERN } from "./config.ts";
-import { findLevelTwoHeadings, findRootAtxHeadings, normalizeDayContent, stripTrailingStructuralSeparator } from "./day-content.ts";
+import { normalizeDayContent } from "./day-content.ts";
 import { buildMarkdownOutline } from "./markdown-outline.ts";
 import type { DayEntry, DaySummary, MonthSummary, SaveDayInput, DeleteDayInput } from "./types.ts";
-import { assertLogDateIsNotFuture, isValidLogDate, normalizeLogHeadingDate } from "./study-date.ts";
+import { assertLogDateIsNotFuture, isValidLogDate } from "./study-date.ts";
 
 
 interface LogFile {
@@ -16,6 +17,7 @@ interface LogFile {
 
 
 interface ParsedBlock {
+  outline: RootHeadings;
   date: string;
   start: number;
   end: number;
@@ -24,17 +26,6 @@ interface ParsedBlock {
   filePath: string;
   sourceContent: string;
 }
-
-const parsedFileCache = new Map<string, {
-  content: string;
-  headings: ReturnType<typeof findLevelTwoHeadings>;
-  bodies?: Map<number, string>;
-}>();
-
-const MAX_CACHED_CHARACTERS = 4_000_000;
-
-let cachedCharacters = 0;
-
 
 function assertDate(date: string): void {
   if (!isValidLogDate(date)) {
@@ -59,8 +50,8 @@ function getPreview(markdown: string): string {
 }
 
 
-function getHeadings(markdown: string): string[] {
-  return findRootAtxHeadings(markdown, 3)
+function getHeadings(outline: RootHeadings): string[] {
+  return outline.filter(heading => heading.level === 3)
     .map(heading => heading.text.replace(/^\d+\.\s+/, "").trim());
 }
 
@@ -90,50 +81,21 @@ async function listLogFiles(): Promise<LogFile[]> {
 
 
 function parseBlocks(content: string, file: LogFile, includeContent = true, requestedDate?: string): ParsedBlock[] {
-  const cached = parsedFileCache.get(file.filePath);
-  let headings = cached?.headings || [];
-  if (!cached || cached.content !== content) {
-    if (cached) {
-      cachedCharacters -= cached.content.length;
-      parsedFileCache.delete(file.filePath);
-    }
-    headings = findLevelTwoHeadings(content).flatMap(heading => {
-      const date = normalizeLogHeadingDate(heading.text);
-      return date ? [{ ...heading, text: date }] : [];
-    });
-    // Compare actual content, not mtimes: synced files can retain their timestamps.
-    if (content.length <= MAX_CACHED_CHARACTERS) {
-      while (parsedFileCache.size && (parsedFileCache.size >= 32 || cachedCharacters + content.length > MAX_CACHED_CHARACTERS)) {
-        const oldest = parsedFileCache.keys().next().value!;
-        cachedCharacters -= parsedFileCache.get(oldest)!.content.length;
-        parsedFileCache.delete(oldest);
-      }
-      parsedFileCache.set(file.filePath, { content, headings });
-      cachedCharacters += content.length;
-    }
-  } else {
-    parsedFileCache.delete(file.filePath);
-    parsedFileCache.set(file.filePath, cached);
-  }
-  const entry = parsedFileCache.get(file.filePath);
-  if (includeContent && entry && !entry.bodies) entry.bodies = new Map();
-  if (new Set(headings.map(heading => heading.text)).size !== headings.length) {
+  const days = indexLogFile(file.filePath, content);
+  if (new Set(days.map(day => day.date)).size !== days.length) {
     throw new LogWriteInputError("日志文件中存在重复日期");
   }
-  return headings.map((heading, index) => {
-    if (!isValidLogDate(heading.text)) throw new Error("源文件包含无效日期");
+  return days.map(day => {
+    const { date, start, end } = day;
+    if (!isValidLogDate(date)) throw new Error("源文件包含无效日期");
     const sourceDate = file.fileName.match(LOG_FILE_PATTERN);
     const prefix = sourceDate ? `${sourceDate[1]}-${sourceDate[2] ? sourceDate[2] + "-" : ""}` : null;
-    if (prefix && !heading.text.startsWith(prefix)) throw new Error("日志日期与源文件年月不一致");
-    const start = heading.start;
-    const end = index + 1 < headings.length ? headings[index + 1].start : content.length;
-    let body = "";
-    if (includeContent && (!requestedDate || heading.text === requestedDate)) {
-      body = entry?.bodies?.get(start) ?? stripTrailingStructuralSeparator(content.slice(start, end));
-      entry?.bodies?.set(start, body);
-    }
+    if (prefix && !date.startsWith(prefix)) throw new Error("日志日期与源文件年月不一致");
+    const body = includeContent && (!requestedDate || date === requestedDate)
+      ? content.slice(start, day.bodyEnd).trimEnd() : "";
     return {
-      date: heading.text,
+      outline: body ? dayHeadings(body, day) : [],
+      date,
       start,
       end,
       content: body,
@@ -178,7 +140,7 @@ function toDaySummary(block: ParsedBlock): DaySummary {
     date: block.date,
     month: toMonth(block.date),
     fileName: block.fileName,
-    headings: getHeadings(block.content),
+    headings: getHeadings(block.outline),
     preview: getPreview(block.content)
   };
 }
@@ -215,10 +177,9 @@ export async function listDays(month: string): Promise<DaySummary[]> {
     .map(toDaySummary);
 }
 
-export async function listSavedDayContents(): Promise<Array<{ date: string; content: string; fileName: string }>> {
-  return (await readBlocks()).map(({ date, content, fileName }) => ({ date, content, fileName }));
+export async function listSavedDayContents() {
+  return (await readBlocks()).map(({ date, content, fileName, outline }) => ({ date, content, fileName, outline }));
 }
-
 
 async function findDayBlock(date: string): Promise<ParsedBlock | null> {
   assertDate(date);

@@ -11,9 +11,9 @@ export interface ParsedDay { date: string; month: string; headings: ParsedHeadin
 export function assertMonth(month: string): void {
   if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) throw new TaxonomyInputError("月份无效，请使用YYYY-MM");
 }
-export function parseStatsDays(blocks: ReadonlyArray<{ date: string; content: string }>): ParsedDay[] {
+export function parseStatsDays(blocks: ReadonlyArray<{ date: string; content: string; outline?: ReturnType<typeof findRootAtxHeadings> }>): ParsedDay[] {
   return blocks.map(block => ({ date: block.date, month: block.date.slice(0, 7),
-    headings: findRootAtxHeadings(block.content, 3).map((heading, headingIndex) => ({
+    headings: (block.outline?.filter(item => item.level === 3) ?? findRootAtxHeadings(block.content, 3)).map((heading, headingIndex) => ({
       date: block.date, month: block.date.slice(0, 7), rawHeading: heading.text,
       headingText: headingTextOf(heading.text), headingIndex, tag: normalizeHeading(heading.text), domain: OTHER_DOMAIN
     })).filter(heading => heading.tag)

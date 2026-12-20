@@ -1,5 +1,5 @@
 import { listSavedDayContents } from "./log-store.ts";
-import { findRootAtxHeadings } from "./day-content.ts";
+import type { RootHeadings } from "./log-index.ts";
 import { buildMarkdownOutline } from "./markdown-outline.ts";
 import { isValidLogDate } from "./study-date.ts";
 import type { InternalLinkCandidate } from "./internal-links.ts";
@@ -16,9 +16,9 @@ function cleanInternalLinkText(markdown: string): string {
     .trim();
 }
 
-function getInternalLinkSections(markdown: string): Array<{ heading: string; headingId?: string; body: string }> {
-  const headings = findRootAtxHeadings(markdown, 3);
-  const outline = new Map(buildMarkdownOutline(markdown).map(heading => [heading.line, heading]));
+function getInternalLinkSections(markdown: string, markers: RootHeadings): Array<{ heading: string; headingId?: string; body: string }> {
+  const headings = markers.filter(heading => heading.level === 3);
+  const outline = new Map(buildMarkdownOutline(markdown, markers).map(heading => [heading.line, heading]));
   const sections = headings.map((node, index) => ({
     heading: (outline.get(node.line)?.text || node.text).replace(/^\d+\.\s+/, "").trim(),
     id: outline.get(node.line)?.id,
@@ -45,7 +45,7 @@ export async function searchInternalLinkCandidates(
 
   for (const block of blocks) {
     if (options.date && block.date !== options.date) continue;
-    const sections = getInternalLinkSections(block.content);
+    const sections = getInternalLinkSections(block.content, block.outline);
     const dayContent = cleanInternalLinkText(block.content);
     const dayPreview = dayContent.slice(0, 180);
     const dateText = normalize(block.date);

@@ -69,3 +69,7 @@ node (Join-Path $devEcoStudio 'tools\hvigor\bin\hvigorw.js') --mode module -p pr
 ## 编辑器运行时
 
 日志源码编辑器的维护入口位于 [`editor-runtime`](editor-runtime/README.md)。修改 `editor-runtime/src` 后运行构建脚本生成客户端使用的 `editor.js`，依赖许可见 `entry/src/main/resources/rawfile/editor/LICENSES.txt`。
+
+## 离线阅读资源
+
+阅读器使用随客户端打包的公式、图表和 HTML 清理脚本。更新这些依赖时，先在 `study-log-web` 安装锁定的依赖，再从仓库根目录运行 `node ops/harmony-reader-assets.mjs`。脚本复用阅读器已经加载的 KaTeX 和 DOMPurify。只需核对资源时，运行 `node ops/harmony-reader-assets.mjs --check`。

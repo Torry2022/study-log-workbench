@@ -101,6 +101,19 @@
     marked.use({
       extensions: [
         {
+          // Preserve TeX row separators and punctuation until KaTeX reads the sanitized text.
+          name: 'texSource',
+          level: 'inline',
+          start(source) { return source.indexOf('$'); },
+          tokenizer(source) {
+            const match = source.startsWith('$$')
+              ? /^\$\$(?:\\[\s\S]|[^\\$]|\$(?!\$))+\$\$/.exec(source)
+              : /^\$(?:\\[^\n]|[^\\$\n])+\$/.exec(source);
+            if (match) return { type: 'texSource', raw: match[0] };
+          },
+          renderer(token) { return escapeHtml(token.raw); }
+        },
+        {
           name: 'cjkStrong',
           level: 'inline',
           start(source) { return source.indexOf('**'); },

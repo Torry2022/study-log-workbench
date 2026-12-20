@@ -248,6 +248,16 @@ async function verifyLoginExpiry(page) {
     await button(journal ? "源码" : "新建随记").click();
     if (journal) {
       await editor.press("Control+End");
+      await page.keyboard.insertText("撤销后立即刷新");
+      await expect.poll(draftIds).toHaveLength(1);
+      await editor.press("Control+z");
+      await expect(save).toBeDisabled();
+      await page.reload();
+      await expect(button("源码")).toBeEnabled();
+      assert.deepEqual(await draftIds(), []);
+      await expect(button("保留草稿")).toBeHidden();
+      await button("源码").click();
+      await editor.press("Control+End");
       await page.keyboard.insertText(text);
     } else await editor.fill(text);
     await expect.poll(draftIds).toHaveLength(1);

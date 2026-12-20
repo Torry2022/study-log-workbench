@@ -38,6 +38,8 @@ async function transaction<T>(mode: IDBTransactionMode, operation: (store: IDBOb
   return new Promise((resolve, reject) => {
     const tx = db.transaction("drafts", mode);
     const request = operation(tx.objectStore("drafts"));
+    // Queue the commit before navigation can interrupt the pending request callbacks.
+    if (mode === "readwrite") tx.commit?.();
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () => reject(tx.error ?? request.error);
     tx.onerror = () => reject(tx.error ?? request.error);
@@ -73,10 +75,11 @@ export async function removeDraft(scope: string, id: string, updatedAt?: number)
     const tx = db.transaction("drafts", "readwrite");
     const store = tx.objectStore("drafts");
     const key = [scope, id];
-    if (updatedAt === undefined) store.delete(key);
+    const remove = () => { store.delete(key); tx.commit?.(); };
+    if (updatedAt === undefined) remove();
     else {
       const request = store.get(key);
-      request.onsuccess = () => { if (request.result?.updatedAt === updatedAt) store.delete(key); };
+      request.onsuccess = () => { if (request.result?.updatedAt === updatedAt) remove(); };
     }
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);

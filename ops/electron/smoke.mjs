@@ -75,12 +75,27 @@ try {
   await editor.press('Control+End'); await page.keyboard.insertText('\n待确认的草稿');
   await expect(editor).toContainText('待确认的草稿');
   await expect(page.getByRole('button', { name:'保存', exact:true }).filter({ visible:true })).toBeEnabled();
-  await application.evaluate(({ dialog }) => { globalThis.closePrompts = 0; dialog.showMessageBoxSync = () => { globalThis.closePrompts++; return 0; }; });
+  await application.evaluate(({ dialog }) => {
+    globalThis.closePrompts = [];
+    dialog.showMessageBoxSync = (_, options) => { globalThis.closePrompts.push(options); return 0; };
+  });
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-  await expect.poll(() => application.evaluate(() => globalThis.closePrompts)).toBe(1);
+  await expect.poll(() => application.evaluate(() => globalThis.closePrompts.length)).toBe(1);
+  const prompt = await application.evaluate(() => globalThis.closePrompts[0]);
+  assert.deepEqual(prompt.buttons, ['继续编辑', '离开工作台']);
+  assert.match(prompt.detail, /草稿会保留/);
   await expect(editor).toContainText('待确认的草稿');
   await page.screenshot({ path:path.join(evidence, 'workspace.png') });
   passed.push('actual editor save and canceled close retain draft');
+  await page.evaluate(() => window.addEventListener('study-log:flush-drafts',
+    event => event.detail.push(Promise.resolve(false)), { once: true }));
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  await expect.poll(() => application.evaluate(() => globalThis.closePrompts.length)).toBe(2);
+  const failed = await application.evaluate(() => globalThis.closePrompts[1]);
+  assert.equal(failed.defaultId, 0);
+  assert.match(failed.message, /无法确认草稿已暂存/);
+  await expect(editor).toContainText('待确认的草稿');
+  passed.push('an unconfirmed draft write warns and defaults to staying in the editor');
   await application.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
   await close();
   await assert.rejects(fs.stat(lock), { code:'ENOENT' });
@@ -88,7 +103,23 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('desktop-synthetic-preference')), 'retained');
   await expect(page.locator('.markdown-preview')).toContainText('桌面合成记录');
   await expect(page.locator('.markdown-preview')).not.toContainText('待确认的草稿');
-  passed.push('discard confirmed; normal shutdown releases lock; reopen preserves saved data');
+  const discard = page.getByRole('button', { name:'丢弃修改', exact:true });
+  await expect(discard).toBeVisible();
+  await discard.click();
+  await expect(discard).toBeHidden();
+  await close();
+  page = await start();
+  await expect(page.locator('.markdown-preview')).toContainText('桌面合成记录');
+  await expect(page.getByRole('button', { name:'保留草稿', exact:true })).toBeHidden();
+  await page.getByRole('button', { name:'源码', exact:true }).click();
+  const reopened = page.locator('main .cm-content[contenteditable="true"]');
+  await expect(reopened).toContainText('桌面合成记录');
+  await expect(reopened).not.toContainText('待确认的草稿');
+  assert.deepEqual(await page.evaluate(async () => {
+    const { instanceId } = await (await fetch('/study-log/api/capabilities')).json();
+    return window.studyLogDrafts.list('instance:' + instanceId);
+  }), []);
+  passed.push('exit retains the draft separately from the saved log until explicit discard');
   await close();
   const archive = path.join(profile, 'synthetic.slarchive'), restored = path.join(profile, 'restored');
   await backupInstance(root, archive); await restoreInstance(archive, restored);

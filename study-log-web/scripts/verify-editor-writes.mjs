@@ -165,8 +165,17 @@ async function verifyLogWrites(page) {
   await page.goto(url + "?view=log&date=" + first);
   await button("源码").click();
   await expect(editor).toContainText("当天的正文");
+  // A quick close can reach beforeunload before the debounce or maximum timer fires.
+  await page.clock.install({ time: new Date("2026-01-17T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-17T00:01:00Z"));
   await append("保留的修改");
-  await page.waitForTimeout(650);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  await expect.poll(async () => {
+    const { origins } = await page.context().storageState({ indexedDB: true });
+    return origins.some(origin => origin.indexedDB?.some(db => db.stores.some(store =>
+      store.name === "drafts" && store.records.some(row => row.value.body.includes("保留的修改")))));
+  }).toBe(true);
+  await page.clock.resume();
   await page.goto(url + "?view=log&date=" + second);
   await button("保留草稿").click();
   await button("源码").click();

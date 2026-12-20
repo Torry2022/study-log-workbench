@@ -657,12 +657,47 @@ async function openWorkspace(root, createDefault = false, remote = null, initial
   current.on('resize', layout); layout();
   // The workspace owns beforeunload; the shell closes only after it accepts leaving.
   let contentClosed = false, closeRequested = false;
+  function confirmLeave(stored) {
+    const choice = dialog.showMessageBoxSync(current, { type: stored ? 'question' : 'warning', title: '离开工作台',
+      message: stored ? '还有内容未保存，要离开工作台吗？' : '无法确认草稿已暂存，要离开工作台吗？',
+      detail: stored ? '已暂存到本机的日志和随记草稿会保留。其他未保存的内容可能丢失。' :
+        '最近的修改可能丢失。建议继续编辑，保存后再离开。',
+      buttons: ['继续编辑', stored ? '离开工作台' : '仍然离开'], defaultId: 0, cancelId: 0 });
+    if (choice === 1) return true;
+    nextRoot = null; pendingAction = null; nextConnection = null; closeRequested = false;
+    return false;
+  }
+  async function requestClose() {
+    closeRequested = true;
+    if (content.isCrashed() || !content.getURL() || sessionEnding) { content.close(); return; }
+    // The renderer serializes edits. Closing it while a previous write is pending can lose the last edit.
+    current.setEnabled(false);
+    let timer;
+    let stored = false;
+    try {
+      stored = await Promise.race([
+        content.executeJavaScript(`(async () => {
+          const pending = [];
+          window.dispatchEvent(new CustomEvent('study-log:flush-drafts', { detail: pending }));
+          return (await Promise.all(pending)).every(Boolean);
+        })()`),
+        new Promise(resolve => { timer = setTimeout(() => resolve(false), 10000); })
+      ]);
+    } catch { /* Navigation may have interrupted the handoff. Ask before losing any edits. */ }
+    finally {
+      clearTimeout(timer);
+      if (!current.isDestroyed()) current.setEnabled(true);
+    }
+    if (content.isDestroyed() || current.isDestroyed()) return;
+    if (stored) content.close({ waitForBeforeUnload: true });
+    else if (confirmLeave(false)) content.close();
+  }
   current.on('close', event => {
     const bounds = current.getNormalBounds();
     savedPreferences.windowSize = { width: bounds.width, height: bounds.height, maximized: current.isMaximized() };
     if (contentClosed) return;
     event.preventDefault();
-    if (!closeRequested) { closeRequested = true; content.close({ waitForBeforeUnload: true }); }
+    if (!closeRequested) void requestClose();
   });
   content.once('destroyed', () => { contentClosed = true; if (!current.isDestroyed()) current.close(); });
   current.once('closed', () => { if (!content.isDestroyed()) content.close(); });
@@ -688,9 +723,7 @@ async function openWorkspace(root, createDefault = false, remote = null, initial
     return { action: 'deny' };
   });
   content.on('will-prevent-unload', event => {
-    const choice = dialog.showMessageBoxSync(current, { type: 'question', title: '离开工作台',
-      message: '当前内容尚未保存，是否离开？', buttons: ['继续编辑', '放弃修改并离开'], defaultId: 0, cancelId: 0 });
-    if (choice === 1) event.preventDefault(); else { nextRoot = null; pendingAction = null; nextConnection = null; closeRequested = false; }
+    if (confirmLeave(true)) event.preventDefault();
   });
   content.on('render-process-gone', () => { void reportError(new Error('页面意外退出，请关闭后重新打开。已保存的学习记录仍保留。')); });
   current.on('closed', () => { if (win === current) win = null; void finishWindow(); });

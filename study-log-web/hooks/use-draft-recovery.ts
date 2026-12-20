@@ -77,15 +77,26 @@ export function useDraftCapture(scope: string, target: string, input: DraftInput
     clearTimeout(debounced.current);
     debounced.current = setTimeout(flush, 300);
     maximum.current ??= setTimeout(flush, 1000);
+    // Start the pending write before a close prompt can tear down the renderer.
+    window.addEventListener("beforeunload", flush);
+    return () => window.removeEventListener("beforeunload", flush);
   // The serialized input represents the complete editing snapshot.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, target, serialized]);
 
   useEffect(() => {
     const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
+    const beforeDesktopClose = (event: Event) => {
+      const pending = (event as CustomEvent<Promise<boolean>[]>).detail;
+      if (!Array.isArray(pending)) return;
+      flush();
+      pending.push(work.current.then(() => !lastFailure.current && !queued.current));
+    };
+    if (window.studyLogDrafts) window.addEventListener("study-log:flush-drafts", beforeDesktopClose);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
     return () => {
+      window.removeEventListener("study-log:flush-drafts", beforeDesktopClose);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);
       flush();

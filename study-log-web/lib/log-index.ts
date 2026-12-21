@@ -1,9 +1,10 @@
+import path from "node:path";
 import { createHash } from "node:crypto";
 import { atxHeadingText, findRootAtxHeadings, stripTrailingStructuralSeparator } from "./day-content.ts";
 import { normalizeLogHeadingDate } from "./study-date.ts";
 
 export type RootHeadings = ReturnType<typeof findRootAtxHeadings>;
-interface DayRange {
+export interface DayRange {
   date: string;
   start: number;
   end: number;
@@ -11,23 +12,42 @@ interface DayRange {
   headings: Omit<RootHeadings[number], "text">[];
 }
 
-const cache = new Map<string, { digest: string; days: DayRange[]; weight: number }>();
-const MAX_FILES = 256;
-const MAX_HEADINGS = 100_000;
-let totalWeight = 0;
+interface WorkspaceCache {
+  files: Map<string, { digest: string; days: DayRange[]; weight: number }>;
+  weight: number;
+}
 
-// Recheck the bytes even when a sync client preserves size and mtime. Retain
-// dates and offsets only. Never keep source files or parsed Markdown trees.
+// Single-file reads and the scan fallback share a bounded working set per root.
+// A bulk scan in one account must not evict individual files in every other one.
+const workspaces = new Map<string, WorkspaceCache>();
+const MAX_WORKSPACES = 8;
+const MAX_FILES = 96;
+const MAX_HEADINGS = 32_000;
+
+function cacheFor(root: string): WorkspaceCache {
+  const cache = workspaces.get(root) ?? { files: new Map(), weight: 0 };
+  workspaces.delete(root);
+  if (workspaces.size >= MAX_WORKSPACES) workspaces.delete(workspaces.keys().next().value!);
+  workspaces.set(root, cache);
+  return cache;
+}
+
+export function sourceDigest(content: string): string {
+  return createHash("sha256").update(content, "utf16le").digest("hex");
+}
+
+// Retain dates and offsets only. Validate them against the actual bytes on use.
 export function indexLogFile(filePath: string, content: string): readonly DayRange[] {
-  const digest = createHash("sha256").update(content, "utf16le").digest("hex");
-  const hit = cache.get(filePath);
+  const digest = sourceDigest(content);
+  const cache = cacheFor(path.dirname(filePath));
+  const hit = cache.files.get(filePath);
   if (hit) {
-    cache.delete(filePath);
+    cache.files.delete(filePath);
     if (hit.digest === digest) {
-      cache.set(filePath, hit);
+      cache.files.set(filePath, hit);
       return hit.days;
     }
-    totalWeight -= hit.weight;
+    cache.weight -= hit.weight;
   }
 
   const separators = new Set<number>();
@@ -55,13 +75,13 @@ export function indexLogFile(filePath: string, content: string): readonly DayRan
   }
   const weight = headings.length;
   if (weight <= MAX_HEADINGS) {
-    while (cache.size && (cache.size >= MAX_FILES || totalWeight + weight > MAX_HEADINGS)) {
-      const oldest = cache.keys().next().value!;
-      totalWeight -= cache.get(oldest)!.weight;
-      cache.delete(oldest);
+    while (cache.files.size && (cache.files.size >= MAX_FILES || cache.weight + weight > MAX_HEADINGS)) {
+      const oldest = cache.files.keys().next().value!;
+      cache.weight -= cache.files.get(oldest)!.weight;
+      cache.files.delete(oldest);
     }
-    cache.set(filePath, { digest, days, weight });
-    totalWeight += weight;
+    cache.files.set(filePath, { digest, days, weight });
+    cache.weight += weight;
   }
   return days;
 }

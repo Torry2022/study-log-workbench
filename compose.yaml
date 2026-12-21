@@ -14,6 +14,7 @@ services:
         required: false
     environment:
       LOG_ROOT: /instance/data
+      INDEX_ROOT: /instance/index
       BACKUP_ROOT: /instance/backups
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
@@ -24,6 +25,11 @@ services:
       - type: bind
         source: ${INSTANCE_ROOT:-./.local/instance}/data
         target: /instance/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INSTANCE_ROOT:-./.local/instance}/index
+        target: /instance/index
         bind:
           create_host_path: false
       - type: bind

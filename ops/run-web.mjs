@@ -20,6 +20,6 @@ try {
   const environment = parseEnv(await fs.readFile(path.join(root, ".env"), "utf8"));
   await runService(process.execPath, ["node_modules/next/dist/bin/next", command, "-H", "127.0.0.1", "-p", port], {
     cwd: path.join(repository, "study-log-web"),
-    env: { ...process.env, ...environment, LOG_ROOT: data, BACKUP_ROOT: backups, NODE_ENV: command === "dev" ? "development" : "production" }
+    env: { ...process.env, ...environment, LOG_ROOT: data, BACKUP_ROOT: backups, INDEX_ROOT: path.join(root, "index"), NODE_ENV: command === "dev" ? "development" : "production" }
   });
 } catch (error) { console.error(error.message); process.exitCode = 1; }

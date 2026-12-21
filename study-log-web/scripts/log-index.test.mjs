@@ -40,3 +40,16 @@ test("the file index agrees with parsing each day, including structural and lite
     }
   }
 });
+
+test("rotating four six-year roots and scanning a fifth root preserves the others' ranges", () => {
+  const index = (workspace, month) => {
+    const ym = new Date(Date.UTC(2020, month)).toISOString().slice(0, 7);
+    return indexLogFile(`${workspace}/${ym}_学习日志.md`, `## ${ym}-01\n\n### Example\n${workspace}`);
+  };
+  const roots = ["one", "two", "three", "four"];
+  const initial = roots.map(root => Array.from({ length: 73 }, (_, i) => index(root, i)));
+  for (let i = 0; i < 300; i++) index("busy", i);
+  for (const [n, root] of roots.entries()) {
+    for (const [i, ranges] of initial[n].entries()) assert.equal(index(root, i), ranges);
+  }
+});

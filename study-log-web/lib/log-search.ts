@@ -33,5 +33,6 @@ export function searchDayContents(blocks: readonly SearchDay[], query: string, o
 
 export async function searchLogs(query: string, options: LogSearchOptions = {}): Promise<SearchResult[]> {
   if (!query.trim()) return [];
-  return searchDayContents(await listSavedDayContents(), query, options);
+  const needle = options.ignoreCase === false ? query.trim() : query.trim().toLowerCase();
+  return searchDayContents(await listSavedDayContents(needle), query, options);
 }

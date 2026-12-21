@@ -29,6 +29,11 @@ export function getLogRoot(): string {
   return resolveRoot(root);
 }
 
+export function getLogIndexRoot(): string | undefined {
+  const root = process.env.INDEX_ROOT?.trim();
+  return root && path.isAbsolute(root) ? resolveRoot(root) : undefined;
+}
+
 export function getBackupRoot(): string {
   const root = process.env.BACKUP_ROOT?.trim();
   if (!root || !path.isAbsolute(root)) throw new Error("BACKUP_ROOT must be an explicit absolute backup directory");

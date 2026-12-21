@@ -1,3 +1,4 @@
+import { readIndexedLogs, updateIndexedLog } from "./log-full-text.ts";
 import { dayHeadings, indexLogFile, type RootHeadings } from "./log-index.ts";
 import { logHistoryPolicy, expireLogHistory } from "./log-history-policy.ts";
 import crypto from "node:crypto";
@@ -80,17 +81,24 @@ async function listLogFiles(): Promise<LogFile[]> {
 }
 
 
-function parseBlocks(content: string, file: LogFile, includeContent = true, requestedDate?: string): ParsedBlock[] {
+function checkedRanges(file: LogFile, content: string) {
   const days = indexLogFile(file.filePath, content);
   if (new Set(days.map(day => day.date)).size !== days.length) {
     throw new LogWriteInputError("日志文件中存在重复日期");
   }
+  const sourceDate = file.fileName.match(LOG_FILE_PATTERN);
+  const prefix = sourceDate ? `${sourceDate[1]}-${sourceDate[2] ? sourceDate[2] + "-" : ""}` : null;
+  for (const { date } of days) {
+    if (!isValidLogDate(date)) throw new Error("源文件包含无效日期");
+    if (prefix && !date.startsWith(prefix)) throw new Error("日志日期与源文件年月不一致");
+  }
+  return days;
+}
+
+function parseBlocks(content: string, file: LogFile, includeContent = true, requestedDate?: string,
+  days = checkedRanges(file, content)): ParsedBlock[] {
   return days.map(day => {
     const { date, start, end } = day;
-    if (!isValidLogDate(date)) throw new Error("源文件包含无效日期");
-    const sourceDate = file.fileName.match(LOG_FILE_PATTERN);
-    const prefix = sourceDate ? `${sourceDate[1]}-${sourceDate[2] ? sourceDate[2] + "-" : ""}` : null;
-    if (prefix && !date.startsWith(prefix)) throw new Error("日志日期与源文件年月不一致");
     const body = includeContent && (!requestedDate || date === requestedDate)
       ? content.slice(start, day.bodyEnd).trimEnd() : "";
     return {
@@ -118,13 +126,16 @@ export function extractDayBlockFromSource(content: string, fileName: string, dat
 }
 
 
-async function readBlocks(month?: string, includeContent = true, requestedDate?: string): Promise<ParsedBlock[]> {
+async function readBlocks(month?: string, includeContent = true, requestedDate?: string, needle?: string): Promise<ParsedBlock[]> {
   const files = await listLogFiles();
+  const indexed = month ? undefined : await readIndexedLogs(files, checkedRanges, includeContent, needle);
   const all: ParsedBlock[] = [];
   for (const file of files) {
     if (month && file.fileName !== `${month}_学习日志.md` && file.fileName !== `${month.slice(0, 4)}_学习日志.md`) continue;
-    const content = await readText(file.filePath);
-    all.push(...parseBlocks(content, file, includeContent, requestedDate));
+    const hit = indexed?.get(file.fileName);
+    if (indexed && !hit) continue;
+    const content = hit?.content ?? await readText(file.filePath);
+    all.push(...parseBlocks(content, file, includeContent, requestedDate, hit?.days));
   }
   const dates = new Set<string>();
   for (const block of all) {
@@ -177,8 +188,8 @@ export async function listDays(month: string): Promise<DaySummary[]> {
     .map(toDaySummary);
 }
 
-export async function listSavedDayContents() {
-  return (await readBlocks()).map(({ date, content, fileName, outline }) => ({ date, content, fileName, outline }));
+export async function listSavedDayContents(needle?: string) {
+  return (await readBlocks(undefined, true, undefined, needle)).map(({ date, content, fileName, outline }) => ({ date, content, fileName, outline }));
 }
 
 async function findDayBlock(date: string): Promise<ParsedBlock | null> {
@@ -397,6 +408,7 @@ async function mutateDay(date: string, baseVersion: string | null, replacement: 
     } finally {
       if (!committed) await fs.unlink(temporary).catch(error => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; });
     }
+    await updateIndexedLog(file, checkedRanges);
     // Retention failure must not report an already committed save as failed.
     await assertUnlinkedPath(backupRoot).then(() => expireLogHistory(fileName)).catch(() => {});
     if (!updated) return {

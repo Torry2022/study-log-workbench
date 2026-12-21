@@ -96,7 +96,7 @@ export class DesktopManager {
   async rootPath(value) {
     if (typeof value !== "string" || !path.isAbsolute(value)) throw new Error("请选择保存位置的绝对路径");
     const root = path.resolve(value);
-    if (inside(this.packageRoot, root) || inside(root, this.packageRoot)) throw new Error("保存文件夹必须与程序目录分开，不能使用程序目录或其父目录");
+    if (inside(this.packageRoot, root) || inside(root, this.packageRoot)) throw new Error("请选择其他保存位置，不能使用程序目录、它的子目录或上级目录。");
     await assertNoLinks(root); return root;
   }
   async inspect(value) {
@@ -279,7 +279,11 @@ export class DesktopManager {
       return this.status();
     } catch (error) { this.state = "failed"; this.issue = errorText; throw error; }
   }
-  async backup(archive) { await this.stop(); return backupInstance(this.root, archive, { protectFile: privateFile }); }
+  async backup(archive) {
+    const destination = await this.rootPath(archive);
+    await this.stop();
+    return backupInstance(this.root, destination, { protectFile: privateFile });
+  }
   async shutdown() {
     try { return await this.stop(); }
     catch {

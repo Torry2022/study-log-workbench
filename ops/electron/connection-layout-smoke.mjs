@@ -25,6 +25,12 @@ try{
  const next=setup.getByRole('button',{name:'继续',exact:true});
  await expect(next).toBeDisabled();
  assert.equal(await fs.stat(path.join(profile,'instance')).catch(()=>null),null,'no instance created before choice');
+ if(process.argv[2]){
+  const bundledRoot=path.join(path.dirname(process.argv[2]),'my-records');
+  await pick(app,setup,{canceled:false,filePaths:[bundledRoot]});
+  await expect(setup.locator('#notice')).toContainText('程序目录');
+  await expect(setup.locator('#root')).toHaveValue('');await expect(next).toBeDisabled();
+ }
  await pick(app,setup,{canceled:false,filePaths:[invalidRoot]});await expect(setup.locator('#notice')).toHaveText('此文件夹已有其他文件。请选择空文件夹，或原有学习记录的保存位置。');await expect(setup.locator('#root')).toHaveValue('');await expect(next).toBeDisabled();assert.equal(await fs.readFile(path.join(invalidRoot,'keep.txt'),'utf8'),'synthetic unrelated file');
  await pick(app,setup,{canceled:false,filePaths:[selectedRoot]});await expect(setup.locator('#root')).toHaveValue(selectedRoot);assert.deepEqual(await fs.readdir(selectedRoot),[],'picker does not initialize directory');
  await pick(app,setup,{canceled:true,filePaths:[]});await expect(setup.locator('#root')).toHaveValue(selectedRoot);

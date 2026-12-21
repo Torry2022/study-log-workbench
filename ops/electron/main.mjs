@@ -44,8 +44,11 @@ const payload = app.isPackaged ? path.join(process.resourcesPath, 'payload') : r
 const { DesktopManager, availablePort, probeAiDraft } = await import(pathToFileURL(path.join(payload, 'ops/desktop/manager.mjs')));
 const { privateDirectory, atomicPrivateFile } = await import(pathToFileURL(path.join(payload, 'ops/desktop/security.mjs')));
 const { assertNoLinks } = await import(pathToFileURL(path.join(payload, 'ops/instance.mjs')));
-const manager = new DesktopManager({ packageRoot: payload,
-  ...(app.isPackaged ? { node: path.join(payload, 'runtime/node.exe') } : {
+const manager = new DesktopManager({ packageRoot: app.isPackaged ? path.dirname(process.execPath) : repository,
+  ...(app.isPackaged ? {
+    webRoot: path.join(payload, 'web'), mcpRoot: path.join(payload, 'mcp'),
+    node: path.join(payload, 'runtime/node.exe')
+  } : {
     webRoot: path.join(repository, 'study-log-web'), mcpRoot: path.join(repository, 'study-log-mcp'),
     node: path.join(repository, '.local/windows-runtime/node-v22.23.3-win-x64/node.exe')
   }) });
@@ -429,6 +432,7 @@ async function backup() {
   const result = await dialog.showSaveDialog(win, { title: '创建完整备份', defaultPath: '学习日志备份-' + stamp + '.slarchive',
     filters: [{ name: '备份归档', extensions: ['slarchive'] }] });
   if (result.canceled) return;
+  await manager.rootPath(result.filePath);
   pendingAction = async () => {
     await manager.backup(result.filePath);
     return { message: '已创建完整备份',

@@ -110,6 +110,8 @@ test("IPC stop drains an actual in-flight write before releasing lock; restart a
   assert.equal(await fs.readFile(path.join(root, "data", "completed"), "utf8"), "done");
   await assert.rejects(fs.stat(path.join(root, "data", ".instance-operation.lock")), { code: "ENOENT" });
   await manager.start(); assert.equal(manager.state, "running");
+  await assert.rejects(manager.backup(path.join(manager.packageRoot, "records.slarchive")), /程序目录/);
+  assert.equal(manager.state, "running");
   const archive = path.join(base, "synthetic.slwb"); await manager.backup(archive);
   assert.equal(manager.state, "stopped"); assert.equal((await manager.verify(archive)).verified, true);
   await assert.rejects(manager.restore(archive, root));

@@ -78,12 +78,21 @@ try{
  const hashes=await Promise.all(files.map(hash));
  const unchanged=async()=>assert.deepEqual(await Promise.all(files.map(hash)),hashes);
  passed.push('NSIS first install; default userData; synthetic log saved; normal exit releases lock');
+ const misplaced=await fs.mkdtemp(path.join(install,'misplaced-'));
+ await fs.mkdir(path.join(misplaced,'data'));
+ const marker=path.join(misplaced,'data','.instance.json');
+ await fs.copyFile(path.join(root,'data','.instance.json'),marker);
+ const before=[await hash(exe),await hash(marker),await registry()];
+ await assert.rejects(exec(installers[1],['/S'],{windowsHide:true,env,timeout:300000}),{code:23});
+ assert.deepEqual([await hash(exe),await hash(marker),await registry()],before);await unchanged();
+ await fs.rename(misplaced,path.join(evidence,'misplaced'));
+ passed.push('misplaced records block upgrade before the previous installation is removed');
  await installPackage(installers[1]);await unchanged();page=await launch();
  await expect(page.locator('.markdown-preview')).toContainText('安装验收合成记录');
  assert.equal(await page.evaluate(()=>localStorage.getItem('installation-synthetic-marker')),'retained');
  assert.ok(await application.evaluate(({Menu})=>Menu.getApplicationMenu().items[0].submenu.items.some(x=>x.label==='模型设置…')));
  await page.screenshot({path:path.join(evidence,'after-replacement.png')});await close();await unchanged();
- passed.push('same-version candidate replacement preserves original data/configuration/browser preferences; new menu present');
+ passed.push('candidate replacement preserves original data/configuration/browser preferences; new menu present');
  await uninstall();await unchanged();passed.push('normal uninstall removes executable and registration, retains default data/configuration');
  await installPackage(installers[1]);page=await launch();await expect(page.locator('.markdown-preview')).toContainText('安装验收合成记录');
  assert.equal(await page.evaluate(()=>localStorage.getItem('installation-synthetic-marker')),'retained');await close();await unchanged();
@@ -93,7 +102,7 @@ try{
  assert.ok(allowedProfiles.includes(profile));assert.equal(root,path.join(profile,'instance'));
  const retained=path.join(path.dirname(profile),`study-log-install-evidence-${path.basename(evidence)}`);
  await assert.rejects(fs.stat(retained),{code:'ENOENT'});await fs.rename(profile,retained);
- await fs.writeFile(path.join(evidence,'report.json'),JSON.stringify({passed,installers,installerHashes:await Promise.all(installers.map(hash)),installedVersions,profile,retained,install,scope:'Silent NSIS installation and same-version replacement; no interactive wizard or version-number migration claim'},null,2));
+ await fs.writeFile(path.join(evidence,'report.json'),JSON.stringify({passed,installers,installerHashes:await Promise.all(installers.map(hash)),installedVersions,profile,retained,install,scope:'Silent NSIS install, replacement, uninstall and reinstall with the listed versions'},null,2));
  console.log(JSON.stringify({evidence,passed}));
 }catch(error){console.error('Acceptance incomplete; preserve isolated files for diagnosis:',evidence);throw error;}
 finally{if(application){const ended=application.waitForEvent('close',{timeout:60000});await application.evaluate(({dialog,BrowserWindow})=>{dialog.showMessageBoxSync=()=>1;for(const w of BrowserWindow.getAllWindows())w.close();});await ended;}}

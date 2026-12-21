@@ -121,16 +121,25 @@ try {
   }), []);
   passed.push('exit retains the draft separately from the saved log until explicit discard');
   const archive = path.join(profile, 'synthetic.slarchive'), restored = path.join(profile, 'restored');
-  const closedForBackup = page.waitForEvent('close', { timeout:60000 });
-  await application.evaluate(({ dialog, Menu }, filePath) => {
+  const requestBackup = target => application.evaluate(({ dialog, Menu }, filePath) => {
     globalThis.archiveNotices = [];
     dialog.showSaveDialog = async () => ({ canceled:false, filePath });
     dialog.showMessageBox = async (...args) => { globalThis.archiveNotices.push(args.at(-1)); return { response:0 }; };
     Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === '创建完整备份…').click();
-  }, archive);
+  }, target);
+  const notices = () => application.evaluate(() => globalThis.archiveNotices);
+  if (process.argv[2]) {
+    const unsafe = path.join(path.dirname(executablePath), 'synthetic.slarchive');
+    await requestBackup(unsafe);
+    await expect.poll(notices).toHaveLength(1);
+    assert.match((await notices())[0].detail, /程序目录/);
+    assert.equal(page.isClosed(), false);
+    await assert.rejects(fs.stat(unsafe), { code:'ENOENT' });
+  }
+  const closedForBackup = page.waitForEvent('close', { timeout:60000 });
+  await requestBackup(archive);
   await closedForBackup;
   page = await workspacePage(application);
-  const notices = () => application.evaluate(() => globalThis.archiveNotices);
   await expect.poll(notices).toHaveLength(1);
   assert.equal((await notices())[0].type, 'info');
   assert.match((await notices())[0].detail, /\.sha256/);

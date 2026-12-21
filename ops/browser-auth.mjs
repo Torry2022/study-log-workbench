@@ -43,6 +43,19 @@ try {
     await page.getByLabel("访问密码").fill(environment.APP_PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator(".workspace").waitFor();
+    const retry = page.getByRole("button", { name: "重试连接" });
+    const sessionPath = "**/api/auth/me";
+    await page.route(sessionPath, route => route.fulfill({ status: 503, json: {} }));
+    await page.reload();
+    await retry.waitFor();
+    assert.equal(await page.getByLabel("访问密码").count(), 0);
+    await page.unroute(sessionPath);
+    await page.route(sessionPath, route => route.fulfill({ json: {} }), { times: 1 });
+    await Promise.all([page.waitForResponse(sessionPath), retry.click()]);
+    await retry.waitFor();
+    assert.equal(await page.getByLabel("访问密码").count(), 0);
+    await retry.click();
+    await page.locator(".workspace").waitFor();
     await page.reload();
     await page.locator(".workspace").waitFor();
     if (width === 390) {

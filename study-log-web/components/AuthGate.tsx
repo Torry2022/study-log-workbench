@@ -2,10 +2,10 @@
 
 import { diagnosticFetch, recordDiagnostic } from "@/lib/diagnostics";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests } from "@/lib/client-http";
+import { AUTH_EXPIRED_EVENT, cancelWorkspaceRequests, requestJson } from "@/lib/client-http";
 import { withBasePath } from "@/lib/base-path";
 import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
-import { WorkspaceState } from "@study-log/ui";
+import { Button, WorkspaceState } from "@study-log/ui";
 import { LoginScreen } from "./LoginScreen";
 
 const SessionContext = createContext({ active: false, hosted: false, username: "", onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
@@ -27,13 +27,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     let hosted = false;
     setConnectionError("");
-    diagnosticFetch(withBasePath("/api/auth/me"), { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error("连接失败，请重试");
-        return response.json();
-      })
+    requestJson<{ authenticated: boolean; accounts?: boolean; workspace?: string | null; username?: string; onboardingPending?: boolean }>(
+      "/api/auth/me", { signal: controller.signal, cache: "no-store" }
+    )
       .then(value => {
         if (controller.signal.aborted) return;
+        if (typeof value?.authenticated !== "boolean" ||
+            (value.accounts && value.authenticated && (typeof value.workspace !== "string" || !value.workspace))) {
+          throw new Error("无法确认登录状态");
+        }
+        window.addEventListener(AUTH_EXPIRED_EVENT, expire);
         setClientWorkspace(value.workspace || "");
         if (value.accounts) {
           try {
@@ -46,17 +49,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setUsername(hosted && value.authenticated && typeof value.username === "string" ? value.username : "");
         setOnboardingPending(value.onboardingPending === true);
         recordDiagnostic(value.authenticated ? "auth.accepted" : "auth.rejected", { operation: "auth" });
-        setAuthenticated(Boolean(value.authenticated));
-        setHasWorkspace(Boolean(value.authenticated));
+        setAuthenticated(value.authenticated);
+        setHasWorkspace(value.authenticated);
       })
-      .catch(() => { if (!controller.signal.aborted) setConnectionError("连接失败，请检查服务状态后重试"); });
+      .catch(() => { if (!controller.signal.aborted) setConnectionError("暂时无法确认登录状态，请检查连接后重试。"); });
     const expire = () => {
       cancelWorkspaceRequests();
       recordDiagnostic("auth.rejected"); setAuthenticated(false);
       if (hosted) setHasWorkspace(false);
       setNotice(hosted ? "请重新登录工作台" : "登录已过期，请重新登录以继续；当前工作区保留在此页面中");
     };
-    window.addEventListener(AUTH_EXPIRED_EVENT, expire);
     return () => { controller.abort(); window.removeEventListener(AUTH_EXPIRED_EVENT, expire); };
   }, [attempt]);
 
@@ -93,7 +95,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (authenticated === null) {
-    return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"} description={connectionError || undefined} layout="fullscreen" actions={connectionError ? <button className="button secondary" type="button" onClick={() => setAttempt(value => value + 1)}>重试连接</button> : undefined} /></main>;
+    return <main><WorkspaceState kind={connectionError ? "error" : "loading"} title={connectionError ? "连接失败" : "正在连接学习日志"}
+      description={connectionError || undefined} layout="fullscreen"
+      actions={connectionError ? <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试连接</Button> : undefined} /></main>;
   }
   return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, username: authenticated ? username : "", onboardingPending, finishOnboarding, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {

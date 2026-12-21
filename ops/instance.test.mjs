@@ -102,6 +102,9 @@ test("new workspaces get one editable Shanghai-dated welcome log without recreat
   assert.equal(files[0], `${date.slice(0, 7)}_学习日志.md`);
   const example = await fs.readFile(new URL('./welcome-log.md', import.meta.url), 'utf8');
   assert.equal(content, `## ${date}\n\n${example}`);
+  assert.match(example, /手机上.*铅笔图标.*保存图标/);
+  assert.match(example, /电脑.*源码.*保存/);
+  assert.match(example, /连接服务器.*备份由服务器管理者/);
   const headings = unified().use(remarkParse).parse(content).children.filter(node => node.type === 'heading');
   assert.deepEqual(headings.map(node => node.depth), [2, 3, 3, 4, 3, 3, 3]);
   const identity = await fs.readFile(path.join(data, '.instance.json'));

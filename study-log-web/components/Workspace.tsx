@@ -90,6 +90,22 @@ export function Workspace() {
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
   const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
   const [feedback, setFeedback] = useFeedback();
+  useEffect(() => {
+    if (!active || !hosted) return;
+    function dismissInvite() {
+      const url = new URL(window.location.href);
+      const params = new URLSearchParams(url.hash.slice(1));
+      if (!params.has("invite")) return;
+      params.delete("invite");
+      url.hash = params.toString();
+      window.history.replaceState(window.history.state, "", url);
+      setFeedback({ tone: "info", message: "你已登录。邀请仅用于注册新账号，本次未使用。",
+        action: { label: "知道了", onClick: () => setFeedback(null) } });
+    }
+    dismissInvite();
+    window.addEventListener("hashchange", dismissInvite);
+    return () => window.removeEventListener("hashchange", dismissInvite);
+  }, [active, hosted, setFeedback]);
   const notes = useNotes({ active, onFeedback: setFeedback, scope: draftScope, visible: logs.selection.view === "notes", onConfirm: confirm, routeNoteId: logs.selection.noteId, routeToken: logs.navigationRevision });
   const extraction = useNoteCandidates({ active, visible: logs.selection.view === "notes", tags: notes.tags, onConfirm: confirm, onSaved: async () => { notes.clearFilters(); notes.clearSearch(); await notes.reload(); } });
   const notesWithExtraction = { ...notes, openNew: async () => { if (!(await extraction.beforeLeave())) return false; return notes.openNew(); } };
@@ -153,7 +169,7 @@ export function Workspace() {
   const pendingStatsLocation = useRef<{ date: string; heading: string } | null>(null);
   function closeGuide() {
     setGuideOpen(false);
-    if (onboardingPending) void finishOnboarding().catch(() => setFeedback({ message: "引导进度暂未保存，可稍后从使用帮助重新打开", tone: "error" }));
+    if (onboardingPending) void finishOnboarding().catch(() => setFeedback({ message: "未能保存引导进度，下次打开工作台时可能再次显示引导。", tone: "error" }));
   }
   const statsHeadingLocated = useCallback((date: string, heading: string, found: boolean) => {
     const target = pendingStatsLocation.current;

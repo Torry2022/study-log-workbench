@@ -87,11 +87,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function finishOnboarding() {
-    const headers = workspaceHeaders();
-    const workspace = headers.get("X-Study-Log-Workspace");
-    const response = await diagnosticFetch(withBasePath("/api/auth/onboarding"), { method: "POST", headers });
+    setOnboardingPending(false);
+    const response = await diagnosticFetch(withBasePath("/api/auth/onboarding"), { method: "POST", headers: workspaceHeaders() });
     if (!response.ok) throw new Error("引导进度暂时无法保存");
-    if (workspaceHeaders().get("X-Study-Log-Workspace") === workspace) setOnboardingPending(false);
   }
 
   if (authenticated === null) {

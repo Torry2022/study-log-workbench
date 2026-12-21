@@ -18,7 +18,13 @@ function load() {
   } catch { /* Memory retains the active flow. */ }
 }
 function flush() {
-  if (!desktop()) void browser.flush().catch(() => { storageFailed = true; });
+  if (!desktop()) return browser.flush().catch(() => { storageFailed = true; });
+}
+export async function recordLogin() {
+  recordDiagnostic('auth.accepted', { operation: 'auth' });
+  // A reload can discard the batch. Give it time to finish without waiting on a stalled tab.
+  const pending = flush();
+  if (pending) await Promise.race([pending, new Promise<void>(resolve => setTimeout(resolve, 250))]);
 }
 export function diagnosticFlow() { load(); if (!flow) newDiagnosticFlow(); return flow; }
 export function newDiagnosticFlow() {

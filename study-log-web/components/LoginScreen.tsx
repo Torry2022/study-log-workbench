@@ -1,6 +1,6 @@
 "use client";
 import { withBasePath } from "@/lib/base-path";
-import { diagnosticFetch } from "@/lib/diagnostics";
+import { diagnosticFetch, recordLogin } from "@/lib/diagnostics";
 import { Button, LoginIdentity, PasswordInput } from "@study-log/ui";
 import { DiagnosticsDialog } from "./DiagnosticsPanel";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -65,7 +65,9 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
         return setStatus(typeof result?.error === "string" && result.error ? result.error : interrupted);
       }
       if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
-      setPassword(""); onAuthenticated();
+      setPassword("");
+      await recordLogin();
+      onAuthenticated();
     } catch { setStatus(token ? interrupted : "连接失败，请重试"); }
     finally { setBusy(false); }
   }

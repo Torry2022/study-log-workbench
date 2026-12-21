@@ -40,9 +40,15 @@ try {
     await page.getByLabel("访问密码").fill("wrong");
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "密码错误" }).waitFor();
+    if (width === 390) {
+      // Hold the diagnostics lock until the next navigation.
+      await page.evaluate(() => new Promise(resolve => {
+        void navigator.locks.request("study-log:diagnostics:v1", () => new Promise(() => resolve()));
+      }));
+    }
     await page.getByLabel("访问密码").fill(environment.APP_PASSWORD);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.locator(".workspace").waitFor();
+    await page.locator(".workspace").waitFor({ timeout: 5000 });
     const retry = page.getByRole("button", { name: "重试连接" });
     const sessionPath = "**/api/auth/me";
     await page.route(sessionPath, route => route.fulfill({ status: 503, json: {} }));

@@ -101,7 +101,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
   return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, username: authenticated ? username : "", onboardingPending, finishOnboarding, logout }}>
     {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
-      recordDiagnostic("auth.accepted", { operation: "auth" });
       if (accounts) { window.location.reload(); return; }
       cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");
     }} />}

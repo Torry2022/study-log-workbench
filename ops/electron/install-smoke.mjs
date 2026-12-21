@@ -94,6 +94,8 @@ try{
  await page.screenshot({path:path.join(evidence,'after-replacement.png')});await close();await unchanged();
  passed.push('candidate replacement preserves original data/configuration/browser preferences; new menu present');
  await uninstall();await unchanged();passed.push('normal uninstall removes executable and registration, retains default data/configuration');
+ await fs.mkdir(install,{recursive:true});
+ assert.deepEqual(await fs.readdir(install),[],'reinstall into an existing empty directory');
  await installPackage(installers[1]);page=await launch();await expect(page.locator('.markdown-preview')).toContainText('安装验收合成记录');
  assert.equal(await page.evaluate(()=>localStorage.getItem('installation-synthetic-marker')),'retained');await close();await unchanged();
  passed.push('reinstall reads retained log and browser preferences');

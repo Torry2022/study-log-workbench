@@ -12,6 +12,8 @@
     System::Call 'kernel32::GetFileAttributesW(w r0) i.r3'
     IntOp $3 $3 & 0x400
     IntCmp $3 0 0 unsafe unsafe
+    # A missing install registry key can leave the NSIS error flag set.
+    ClearErrors
     FindFirst $1 $2 "$0\*"
     IfErrors unsafe
     next:

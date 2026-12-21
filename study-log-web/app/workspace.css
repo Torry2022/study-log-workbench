@@ -230,6 +230,9 @@
     width: 100%;
   }
 
+  /* Keep the horizontal reveal inside the reader without taking over vertical scrolling. */
+  .view-log .reader { overflow-x: clip; }
+
   .sidebar .sidebar-filter-heading .section-title {
     display: none;
   }

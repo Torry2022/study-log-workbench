@@ -203,6 +203,12 @@ try {
     if (engine === 'chromium') assert.equal(await page.evaluate(() => window.s36NativeCalls), count + 2);
     await page.setViewportSize({ width: 390, height: 844 }); await page.getByLabel('打开日志导航', { exact: true }).click();
     await expect(page.locator('.sidebar.mobile-open')).toBeVisible(); await page.locator('.sidebar.mobile-open').getByLabel('关闭日志导航', { exact: true }).click(); await page.waitForTimeout(240);
+    const overflow = await page.locator('.reader [data-workspace-transition-surface]').evaluate(surface => {
+      surface.classList.add('workspace-content-revealing');
+      try { return document.documentElement.scrollWidth - innerWidth; }
+      finally { surface.classList.remove('workspace-content-revealing'); }
+    });
+    assert.ok(overflow <= 0, `Mobile reader reveal overflowed by ${overflow}px`);
     const logActions = page.getByRole('button', { name: '更多日志操作', exact: true });
     await logActions.click();
     const sheet = page.getByRole('dialog', { name: '日志操作', exact: true });

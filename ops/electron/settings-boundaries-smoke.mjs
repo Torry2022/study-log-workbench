@@ -105,8 +105,12 @@ try{
     return {button:Object.fromEntries(properties.map(key=>[key,style[key]])),tokens:Object.fromEntries(tokens.map(key=>[key,root.getPropertyValue(key).trim()]))};
    },{properties,tokens});
    assert.deepEqual(dialogStyles,webStyles,`${kind}/${theme}: shared Web and dialog primitives`);
-   const geometry=await dialog.evaluate(()=>({gap:innerHeight-document.querySelector('footer').getBoundingClientRect().bottom,overflow:document.documentElement.scrollHeight-innerHeight}));
-   assert.ok(geometry.gap>=23&&geometry.gap<=25,JSON.stringify(geometry));assert.ok(geometry.overflow<=1);
+   const geometry=await dialog.evaluate(()=>{
+    const main=document.querySelector('main').getBoundingClientRect();
+    return {gap:main.bottom-document.querySelector('footer').getBoundingClientRect().bottom,
+     frame:innerHeight-Math.ceil(main.height),overflow:document.documentElement.scrollHeight-innerHeight};
+   });
+   assert.ok(Math.abs(geometry.gap-24)<=1&&Math.abs(geometry.frame)<=1,JSON.stringify(geometry));assert.ok(geometry.overflow<=1);
    await dialog.screenshot({path:path.join(evidence,`${kind}-${theme}.png`)});
   }
   await dialog.locator('[name=enabled]').uncheck();await expect(save).toBeEnabled();await expect(dialog.locator('[name=days]')).toBeDisabled();

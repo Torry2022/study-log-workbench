@@ -40,9 +40,17 @@ try{
  await workspacePage(app);
  await app.evaluate(({Menu})=>Menu.getApplicationMenu().items[0].submenu.items.find(i=>i.label==='使用方式…').click());
  const page=await chooser(app);await expect(page.locator('#root')).toHaveValue(selectedRoot);
- const resize=(width,height)=>app.evaluate(({BrowserWindow},[w,h])=>BrowserWindow.getAllWindows().find(b=>b.isModal()).setContentSize(w,h),[width,height]);
+ const resize=async(width,height)=>{
+  const size=await app.evaluate(({BrowserWindow},[w,h])=>{
+   const modal=BrowserWindow.getAllWindows().find(b=>b.isModal());
+   modal.setContentSize(w,h);return modal.getContentSize();
+  },[width,height]);
+  // Native frame rounding can add one DIP to the requested client area.
+  assert.ok(Math.abs(size[0]-width)<=1&&Math.abs(size[1]-height)<=1,JSON.stringify({width,height,size}));
+  await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual(size);
+ };
  for(const theme of ['light','dark']){await app.evaluate(({nativeTheme},theme)=>nativeTheme.themeSource=theme,theme);await page.emulateMedia({colorScheme:theme});await expect.poll(()=>page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme==='dark');
-  for(const width of [640,420]){await resize(width,520);await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);
+  for(const width of [640,420]){await resize(width,520);
    let previous;
    for(const mode of ['local','remote']){await page.locator(`[value=${mode}]`).check();
     await expect.poll(()=>page.evaluate(()=>Math.abs(innerHeight-document.querySelector('main').getBoundingClientRect().height))).toBeLessThanOrEqual(1);
@@ -54,7 +62,7 @@ try{
    }
   }
  }
- await resize(420,360);await expect.poll(()=>page.evaluate(()=>innerHeight)).toBe(360);await page.locator('[value=remote]').check();
+ await resize(420,360);await page.locator('[value=remote]').check();
  const fields=page.locator('.fields');
  assert.ok(await fields.evaluate(e=>e.scrollHeight>e.clientHeight));
  await page.locator('[name=password]').focus();

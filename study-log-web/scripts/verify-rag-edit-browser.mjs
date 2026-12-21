@@ -250,21 +250,43 @@ try {
     await expect(editor).toBeEnabled();
     await expect(editor).toHaveValue('合成保存：后台重读不得更换原基线');
     record(`${engine}: real background task refresh cannot silently rebase an open draft; stale send is rejected before generation`);
-    const latest = await getSession();
-    // Session snapshots cannot truncate history. Another client's question edit replaces the later branch.
-    const replacementNumber = streams + 1;
-    const removedTarget = await page.request.post(`${base}/api/rag/tasks`, { data: { submissionId: randomUUID(), sessionId: latest.id, baseVersion: latest.version,
-      question: '合成保存：另一端改写早期问题', editMessageId: latest.messages[0].id, mode: latest.answerMode } }); assert.equal(removedTarget.status(), 200);
-    await until(() => streams, value => value === replacementNumber); finish(replacementNumber);
-    await until(getSession, value => value.messages.length === 2 && value.messages[0].content === '合成保存：另一端改写早期问题');
-    await rejectStaleEdit(); await retryEdit.click();
+    // Exercise a stale submission before the next background read can remove the editor.
+    // The other client uses page.request, which is independent of the page's routes.
+    const submitBeforeRefresh = async (mutate, status) => {
+      const reads = /\/api\/rag\/(?:tasks|sessions)(?:[/?]|$)/;
+      const gate = Promise.withResolvers();
+      const hold = async route => {
+        if (route.request().method() === 'GET') await gate.promise;
+        await route.fallback();
+      };
+      await page.route(reads, hold);
+      try {
+        await mutate();
+        await rejectStaleEdit(status);
+      } finally {
+        gate.resolve();
+        await page.unroute(reads, hold);
+      }
+      await retryEdit.click();
+    };
+    await submitBeforeRefresh(async () => {
+      const latest = await getSession();
+      const replacementNumber = streams + 1;
+      const removedTarget = await page.request.post(`${base}/api/rag/tasks`, { data: { submissionId: randomUUID(), sessionId: latest.id, baseVersion: latest.version,
+        question: '合成保存：另一端改写早期问题', editMessageId: latest.messages[0].id, mode: latest.answerMode } }); assert.equal(removedTarget.status(), 200);
+      await until(() => streams, value => value === replacementNumber); finish(replacementNumber);
+      await until(getSession, value => value.messages.length === 2 && value.messages[0].content === '合成保存：另一端改写早期问题');
+    }, 409);
     await expect(page.getByRole('textbox', { name: '保留的修改稿', exact: true })).toHaveValue('合成保存：后台重读不得更换原基线');
     await page.getByRole('button', { name: '复制修改稿', exact: true }).click(); assert.equal(await page.evaluate(() => window.s36Copied), '合成保存：后台重读不得更换原基线');
     await page.getByRole('button', { name: '取消编辑', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '保留的修改稿', exact: true })).toHaveCount(0);
     await workspace.getByRole('button', { name: '编辑此问题', exact: true }).first().click(); await editor.fill('会话删除后仍需保留的草稿');
-    const beforeDelete = await getSession(); const deleted = await page.request.delete(`${base}/api/rag/sessions/${beforeDelete.id}`, { data: { mutationId: randomUUID(), baseVersion: beforeDelete.version } }); assert.equal(deleted.status(), 200);
-    await rejectStaleEdit(410); await retryEdit.click();
+    await submitBeforeRefresh(async () => {
+      const beforeDelete = await getSession();
+      const deleted = await page.request.delete(`${base}/api/rag/sessions/${beforeDelete.id}`, { data: { mutationId: randomUUID(), baseVersion: beforeDelete.version } });
+      assert.equal(deleted.status(), 200);
+    }, 410);
     await expect(page.getByRole('textbox', { name: '保留的修改稿', exact: true })).toHaveValue('会话删除后仍需保留的草稿');
     await page.getByRole('button', { name: '取消编辑', exact: true }).click();
     record(`${engine}: removed targets and deleted sessions retain visible recoverable drafts until explicit cancellation`);

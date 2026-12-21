@@ -4,13 +4,11 @@
 
 此目录是服务器使用者的部署入口，部署附件包含 `compose.yaml`、`compose.ai-settings.yaml`、`.env.example`、本说明和 `RELEASE-NOTES.md`，不需要源码、Node 或 npm。需要 Docker Engine 与 Docker Compose 2.24 或以上；当前支持 Linux amd64。三个镜像共用同一发布版本。
 
-下方下载链接对应已发布的 **`0.4.0`（Linux amd64）**。请保持 Web、MCP、tools 与部署文件版本一致。源码分支中的部署文件可能包含尚未发布的改动。任务库升级及备份要求见[版本说明](RELEASE-NOTES.md)。镜像前缀也可换成自己的兼容镜像仓库。
-
-旧版本部署请使用对应版本的附件，避免混用不同版本的镜像与配置。
+本目录对应 **v0.5.0-rc.1**。候选版使用本机已构建或导入的镜像。配置包只含部署文件，未包含镜像。升级前请阅读[版本说明](RELEASE-NOTES.md)并按下方步骤备份和试恢复。
 
 ## 获取部署文件
 
-下载 [0.4.0 服务器部署附件](https://github.com/Torry2022/study-log-workbench/releases/download/v0.4.0/study-log-server-0.4.0.zip)，在[正式发布页面](https://github.com/Torry2022/study-log-workbench/releases/tag/v0.4.0)取得 SHA-256 校验文件；也可从源码仓同版本 `deploy/` 目录取得上述五个文件。附件与同版本 ACR 镜像配套。无需下载 Windows 安装包、鸿蒙调试包或源码依赖，也无需创建自己的 ACR 仓库。
+候选版请使用配套配置包或同版本源码中的 `deploy/` 目录。若要安装已发布的 [v0.4.0](https://github.com/Torry2022/study-log-workbench/releases/tag/v0.4.0)，请下载该版本的部署包，按包内的说明操作。不同版本的配置和镜像不能混用。
 
 本文命令在你自己的 Linux 服务器上执行。准备 Docker Engine、Docker Compose 2.24 或以上及一个专用保存文件夹；使用已有服务器即可，无需为本项目另买服务器。先完成下面的本机检查，再配置公网访问，不接管其他网站或服务。
 
@@ -18,7 +16,7 @@
 
 将本目录的部署文件放入一个专用部署目录，在该目录执行后续 Compose 命令。不同实例使用不同目录和 Compose 项目名，不在其他应用目录运行。
 
-1. 复制 `.env.example` 为 `.env`。首次使用保留已填写的 `IMAGE_PREFIX` 和 `RELEASE_VERSION`；以后更新时使用发布说明指定的配套版本，不建议使用 `latest`。填写专用实例父目录和实例目录的绝对路径，实例目录须位于父目录内。该文件不放应用密码或 API Key。
+1. 复制 `.env.example` 为 `.env`。确认 `IMAGE_PREFIX` 与本机的镜像名称匹配，`RELEASE_VERSION` 与三个镜像的版本一致。填写专用实例父目录和实例目录的绝对路径，实例目录须位于父目录内。该文件不放应用密码或 API Key。
 2. 准备新的实例父目录。以下 `/srv/study-log` 必须是本项目新建的专用目录；若已存在，先核对用途及权限，不直接更改现有文件的所有权：
 
 ```sh
@@ -31,18 +29,19 @@ cp .env.example .env
 
 服务和维护容器使用 UID/GID 1000。工具只挂载指定的实例父目录。Web 读写实例内的 `data`、`backups` 和 `index`，启用 AI 设置时还会挂载 `config`。检索服务只读日志，需写入索引目录。若有权限错误，应修正这个专用目录的授权，不用 root 运行应用，不递归改动其他目录。
 
-3. 默认 ACR 镜像公开，可直接拉取，无需登录。仅当你主动换成自己的私有镜像仓库时才需要相应只读凭据。检查配置后拉取镜像：
+3. 核对配置和本机镜像。以下命令应列出 Web、MCP 和 tools 三个镜像，版本均为 `0.5.0-rc.1`。如果缺少镜像，请先补齐再继续。
 
 ```sh
 docker compose config --quiet
-docker compose --profile retrieval --profile tools pull
+docker compose --profile retrieval --profile tools config --images
+docker image inspect --format '{{.RepoTags}} {{.Os}}/{{.Architecture}}' $(docker compose --profile retrieval --profile tools config --images)
 ```
 
 4. 初始化并启动：
 
 ```sh
-docker compose run --rm --no-deps tools ops/instance.mjs init /instances/instance
-docker compose up -d web
+docker compose run --pull never --rm --no-deps tools ops/instance.mjs init /instances/instance
+docker compose up --pull never -d web
 docker compose ps
 ```
 

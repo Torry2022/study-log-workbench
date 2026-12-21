@@ -50,7 +50,7 @@ Windows 本地模式把记录保存在这台电脑。选择连接服务器后，
 
 源码采用 [MIT 许可证](LICENSE)。
 
-v0.4.0 提供 Windows 安装包、服务器部署文件和供自行签名的鸿蒙 HAP。各平台的更新内容见[版本说明](deploy/RELEASE-NOTES.md)。
+下方下载链接指向已发布的 [v0.4.0](https://github.com/Torry2022/study-log-workbench/releases/tag/v0.4.0)。当前源码为 v0.5.0-rc.1，改动和升级注意事项见[候选版说明](deploy/RELEASE-NOTES.md)。
 
 ### Windows：本地使用
 
@@ -66,9 +66,9 @@ v0.4.0 提供 Windows 安装包、服务器部署文件和供自行签名的鸿�
 
 ### 服务器：使用预构建镜像
 
-在 Linux amd64 主机上安装 Docker 和 Docker Compose，然后下载[服务器部署配置包](https://github.com/Torry2022/study-log-workbench/releases/download/v0.4.0/study-log-server-0.4.0.zip)（或使用 `deploy/` 中的文件）。按[部署指南](deploy/README.md)拉取公开镜像、初始化并启动服务。
+在 Linux amd64 主机上安装 Docker 和 Docker Compose，然后下载 [v0.4.0 服务器部署配置包](https://github.com/Torry2022/study-log-workbench/releases/download/v0.4.0/study-log-server-0.4.0.zip)。按包内的部署指南拉取同版镜像、初始化并启动服务。
 
-请使用同一版本配套的镜像、Compose 示例和[版本说明](deploy/RELEASE-NOTES.md)。首次部署先确认本机能够访问，再按需要配置模型、HTTPS 和其他客户端。服务器和域名由部署者准备。
+源码中的 [部署指南](deploy/README.md) 适用于候选版。首次部署先确认本机能够访问，再按需要配置模型、HTTPS 和其他客户端。服务器和域名由部署者准备。
 
 ## 保存与备份
 

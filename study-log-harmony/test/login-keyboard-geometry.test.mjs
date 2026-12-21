@@ -24,3 +24,10 @@ test('password context uses the shared form keyboard policy', () => {
   assert.match(source, /formKeyboard\.reveal\(this\.getUIContext\(\)\)/);
   assert.doesNotMatch(source, /scrollEdge|revealPasswordContext/);
 });
+
+test('login feedback reserves one line above the action and can wrap without clipping', () => {
+  const actions = source.slice(source.indexOf('ConnectionOptions({'), source.indexOf(".id('login_submit_button')"));
+  assert.doesNotMatch(actions, /if \(this\.errorMessage\)/);
+  assert.match(actions, /Text\(this\.errorMessage\)\.id\('login_feedback'\)[\s\S]*?\.lineHeight\((\d+)\)[\s\S]*?minHeight: \1\b[\s\S]*?ConnectionAction\(/);
+  assert.doesNotMatch(actions, /maxLines|maxHeight|\.height\(/);
+});

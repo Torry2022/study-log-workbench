@@ -810,8 +810,9 @@ struct Index {
   aboutToDisappear(): void { this.settingsConfirmation.settle(false); this.connectionOpen = false; this.connection.dispose(); this.invalidateModules(); this.removeUnauthorizedHandler(); appFeedback.detach(); }
 
   private async expireSession(): Promise<void> {
+    // LoginPage handles a rejected restore before the workspace has opened.
+    if (!this.connected || this.expiring) return;
     diagnostics.record('auth.rejected', 'auth', 401);
-    if (this.expiring) return;
     this.expiring = true;
     this.connection.cancel();
     this.connectionOpen = false;

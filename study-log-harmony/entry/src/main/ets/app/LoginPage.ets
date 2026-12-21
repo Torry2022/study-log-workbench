@@ -102,6 +102,15 @@ export struct LoginPage {
     }
   }
 
+  private changeOrigin(value: string): void {
+    if (value === this.origin) return;
+    this.accountInspection?.cancel();
+    this.accountInspection = undefined;
+    this.accounts = false;
+    this.origin = value;
+    this.errorMessage = '';
+  }
+
   private async inspectAccounts(): Promise<void> {
     this.accountInspection?.cancel();
     if (!this.origin || this.submitting) return;
@@ -202,14 +211,14 @@ export struct LoginPage {
 
   @Builder
   private accessContent() {
-    Column({ space: 16 }) {
+    Column({ space: 12 }) {
       Column({ space: 6 }) {
         Text('连接工作台').fontFamily(workspaceSerifFamily(this.workspaceBreakpoint)).fontSize(34)
           .fontWeight(FontWeight.Regular).fontColor($r('app.color.ink')).width('100%')
         Text(this.accounts ? '使用受邀账号登录工作台' : '请输入工作台地址和访问密码').fontSize(14).lineHeight(21)
           .fontColor($r('app.color.muted')).width('100%')
       }.width('100%').padding({ bottom: 4 })
-      Column({ space: 8 }) {
+      Column({ space: 6 }) {
         Text('工作台地址').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
           .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
         TextInput({ text: this.origin, placeholder: 'https://notes.example.com' })
@@ -222,9 +231,9 @@ export struct LoginPage {
             color: this.originFocused ? $r('app.color.primary') : $r('app.color.hairline') })
           .onFocus(() => { this.originFocused = true; this.formKeyboard.focus(this.getUIContext(), 'login_origin_input', 'login_origin_input'); })
           .onBlur(() => { this.originFocused = false; this.formKeyboard.blur('login_origin_input'); void this.inspectAccounts(); })
-          .onChange((value: string) => { this.accountInspection?.cancel(); this.accountInspection = undefined; this.accounts = false; this.origin = value; this.errorMessage = ''; })
+          .onChange((value: string) => this.changeOrigin(value))
       }.width('100%')
-      if (this.accounts) Column({ space: 8 }) {
+      if (this.accounts) Column({ space: 6 }) {
         Text('账号').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
           .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
         TextInput({ text: this.username, placeholder: '输入账号' }).id('login_username_input').tabIndex(2)
@@ -236,7 +245,7 @@ export struct LoginPage {
           .onBlur(() => this.formKeyboard.blur('login_username_input'))
           .onChange((value: string) => { this.username = value; this.errorMessage = ''; })
       }.width('100%')
-      Column({ space: 8 }) {
+      Column({ space: 6 }) {
         Text(this.accounts ? '密码' : '访问密码').fontFamily(workspaceSansFamily(this.workspaceBreakpoint)).fontSize(14)
           .fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%')
         TextInput({ text: this.password, placeholder: this.accounts ? '输入账号密码' : '输入访问密码' })
@@ -252,13 +261,16 @@ export struct LoginPage {
           .onChange((value: string) => { this.password = value; this.errorMessage = ''; })
           .onSubmit(() => this.submit())
       }.width('100%')
-      ConnectionOptions({ localHttp: $localHttp, available: !this.submitting, rowId: 'login_connection_options',
-        onChanged: () => { void this.inspectAccounts(); } })
-      if (this.errorMessage) Text(this.errorMessage).id('login_feedback')
-        .fontSize(13).lineHeight(20).fontColor($r('app.color.error')).width('100%')
-      ConnectionAction({ label: this.ready ? '连接' : '正在恢复连接', primary: true, fullWidth: true,
-        busy: this.submitting || !this.ready, available: this.ready && !this.entryBusy && !!this.password && !!this.origin,
-        onAction: () => { void this.submit(); } }).id('login_submit_button')
+      Column({ space: 4 }) {
+        ConnectionOptions({ localHttp: $localHttp, available: !this.submitting, rowId: 'login_connection_options',
+          onChanged: () => { void this.inspectAccounts(); } })
+        Text(this.errorMessage).id('login_feedback')
+          .fontSize(13).lineHeight(20).constraintSize({ minHeight: 20 })
+          .fontColor($r('app.color.error')).width('100%')
+        ConnectionAction({ label: this.ready ? '连接' : '正在恢复连接', primary: true, fullWidth: true,
+          busy: this.submitting || !this.ready, available: this.ready && !this.entryBusy && !!this.password && !!this.origin,
+          onAction: () => { void this.submit(); } }).id('login_submit_button')
+      }.width('100%')
     }.id('login_credentials').width('100%').onAreaChange(() => this.formKeyboard.reveal(this.getUIContext()))
   }
 

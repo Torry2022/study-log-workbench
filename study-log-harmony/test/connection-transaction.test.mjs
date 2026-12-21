@@ -165,6 +165,66 @@ async function host(file, names, globals) {
   return new module.exports.Host();
 }
 
+test('a rejected startup session belongs to the login form until the workspace is connected', async () => {
+  const { ApiClient, ApiError } = await load('common/network/ApiClient', {
+    '@kit.ArkTS': { util: {} }, '@kit.PerformanceAnalysisKit': { hilog: { error() {} } },
+    './InstanceConfig': { activeInstance }, './ReadCancellation': { ReadCancellation },
+    '@kit.RemoteCommunicationKit': { rcp: { Request: class {}, createSession: () => ({
+      fetch: async () => ({ statusCode: 401, toString: () => '{}' }), close() {}
+    }) } }
+  }, { setTimeout, clearTimeout });
+  const apiClient = new ApiClient(), events = [];
+  const TokenStore = { read: async () => 'saved-token', clear: async () => { events.push('clear'); } };
+  const context = { setKeyboardAvoidMode() {}, getHostContext() { return {}; } };
+  const page = await host('pages/Index', ['aboutToAppear', 'expireSession'], {
+    apiClient, TokenStore, diagnostics: { record() {} }, KeyboardAvoidMode: { RESIZE: 1 },
+    appFeedback: { attach() {} }, workspacePreferences: { initialize() {} }
+  });
+  Object.assign(page, { connected: false, getUIContext: () => context, registerFonts() {}, connection: { cancel() {} },
+    captureDraft: async () => { events.push('capture'); }, invalidateModules() { events.push('reset'); } });
+  page.aboutToAppear();
+  const login = await host('app/LoginPage', ['aboutToAppear'], {
+    apiClient, ApiError, TokenStore, activeInstance, loginErrorMessage: (_, fallback) => fallback,
+    instanceStore: { initialize: async () => {}, connectionDeferred: async () => false,
+      restore: async () => ({ origin: input.origin, namespace: first, instanceId: first, username: 'reader' }) }
+  });
+  Object.assign(login, { generation: 0, restoreOnAppear: true, getUIContext: () => context,
+    onBackHandler() {}, onInitialReady() {} });
+  await login.aboutToAppear();
+  assert.equal(login.errorMessage, '登录已过期，请重新输入密码');
+  assert.equal(apiClient.getToken(), '');
+  assert.deepEqual(events, []);
+
+  page.connected = true;
+  apiClient.setToken('active-token');
+  await assert.rejects(apiClient.get('/notes'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['capture', 'clear', 'reset']);
+  assert.equal(page.connected, false);
+});
+
+for (const file of ['app/LoginPage', 'app/components/ConnectionPanel']) {
+  test(`${file} keeps the saved account and error until the address actually changes`, async () => {
+    const form = await host(file, ['changeOrigin'], {});
+    let cancelled = false;
+    const inspection = { cancel() { cancelled = true; } };
+    Object.assign(form, { origin: input.origin, username: 'reader', accounts: true });
+    const login = file === 'app/LoginPage';
+    if (login) Object.assign(form, { accountInspection: inspection, errorMessage: '离线' });
+    else Object.assign(form, { inspection, controller: { error: '离线' } });
+    const error = () => login ? form.errorMessage : form.controller.error;
+    form.changeOrigin(input.origin);
+    assert.equal(form.accounts, true);
+    assert.equal(form.username, 'reader');
+    assert.equal(error(), '离线');
+    assert.equal(cancelled, false);
+    form.changeOrigin('https://another.example');
+    assert.equal(cancelled, true);
+    assert.equal(form.accounts, false);
+    assert.equal(error(), '');
+  });
+}
+
 async function strictTokenFixture() {
   const assets = new Map(); let failure;
   const alias = query => new TextDecoder().decode(query.get('alias'));

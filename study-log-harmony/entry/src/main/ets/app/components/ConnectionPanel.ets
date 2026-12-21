@@ -72,6 +72,15 @@ export struct ConnectionFields {
 
   aboutToDisappear(): void { this.inspection?.cancel(); this.inspection = undefined; this.password = ''; this.keyboard.clear(); }
 
+  private changeOrigin(value: string): void {
+    if (value === this.origin) return;
+    this.inspection?.cancel();
+    this.inspection = undefined;
+    this.accounts = false;
+    this.origin = value;
+    this.controller.error = '';
+  }
+
   private async inspectAccounts(): Promise<void> {
     this.inspection?.cancel();
     if (!this.origin || this.controller.busy) return;
@@ -100,7 +109,7 @@ export struct ConnectionFields {
           .border({ width: 1, color: $r('app.color.hairline') }).enabled(!this.controller.busy)
           .onFocus(() => this.keyboard.focus(this.getUIContext(), 'connection_origin', 'connection_fields'))
           .onBlur(() => { this.keyboard.blur('connection_origin'); void this.inspectAccounts(); })
-          .onChange((value: string) => { this.inspection?.cancel(); this.inspection = undefined; this.accounts = false; this.origin = value; this.controller.error = ''; })
+          .onChange((value: string) => this.changeOrigin(value))
         Text('填写已部署工作台的完整访问地址。').fontSize(12)
           .fontColor($r('app.color.muted')).width('100%')
         if (this.accounts) Column({ space: 12 }) {

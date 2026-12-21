@@ -45,17 +45,25 @@ try{
    const modal=BrowserWindow.getAllWindows().find(b=>b.isModal());
    modal.setContentSize(w,h);return modal.getContentSize();
   },[width,height]);
-  // Native frame rounding can add one DIP to the requested client area.
-  assert.ok(Math.abs(size[0]-width)<=1&&Math.abs(size[1]-height)<=1,JSON.stringify({width,height,size}));
-  await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual(size);
+  // Windows rounds both frame edges. Chromium covers the client area in whole device pixels.
+  const scale=await page.evaluate(()=>devicePixelRatio);
+  const tolerance=Number.isInteger(scale)?1:2;
+  assert.ok(Math.abs(size[0]-width)<=tolerance&&Math.abs(size[1]-height)<=tolerance,JSON.stringify({width,height,size,scale}));
+  await expect.poll(()=>page.evaluate(()=>[visualViewport.width,visualViewport.height].map(n=>Math.round(n*devicePixelRatio))))
+   .toEqual(size.map(n=>Math.ceil(n*scale)));
  };
  for(const theme of ['light','dark']){await app.evaluate(({nativeTheme},theme)=>nativeTheme.themeSource=theme,theme);await page.emulateMedia({colorScheme:theme});await expect.poll(()=>page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme==='dark');
   for(const width of [640,420]){await resize(width,520);
    let previous;
    for(const mode of ['local','remote']){await page.locator(`[value=${mode}]`).check();
-    await expect.poll(()=>page.evaluate(()=>Math.abs(innerHeight-document.querySelector('main').getBoundingClientRect().height))).toBeLessThanOrEqual(1);
-    const geometry=await page.evaluate(()=>({height:innerHeight,scroll:document.documentElement.scrollHeight,bottom:innerHeight-document.querySelector('footer').getBoundingClientRect().bottom,buttonTop:document.querySelector('[type=submit]').getBoundingClientRect().top}));
-    assert.ok(geometry.scroll<=geometry.height+1);assert.ok(Math.abs(geometry.bottom-24)<=1,'footer has one 24px inset');
+    const geometry=await page.evaluate(()=>({
+     height:visualViewport.height,scroll:document.documentElement.scrollHeight,
+     main:document.querySelector('main').getBoundingClientRect().height,
+     bottom:visualViewport.height-document.querySelector('footer').getBoundingClientRect().bottom,
+     buttonTop:document.querySelector('[type=submit]').getBoundingClientRect().top
+    }));
+    assert.ok(Math.abs(geometry.main-geometry.height)<0.01);assert.ok(geometry.scroll<=geometry.height+1);
+    assert.ok(Math.abs(geometry.bottom-24)<0.01,'footer has one 24px inset');
     if(previous){assert.equal(geometry.height,previous.height,'mode switching retains window height');assert.equal(geometry.buttonTop,previous.buttonTop,'mode switching retains button position');}previous=geometry;
     const logo=page.locator(theme==='dark'?'.logo-dark':'.logo-light');await expect(logo).toHaveCSS('opacity','1');await expect.poll(()=>logo.evaluate(e=>e.complete&&e.naturalWidth>0)).toBe(true);
     await page.screenshot({path:path.join(evidence,`${theme}-${width}-${mode}.png`)});
@@ -67,7 +75,9 @@ try{
  assert.ok(await fields.evaluate(e=>e.scrollHeight>e.clientHeight));
  await page.locator('[name=password]').focus();
  await expect(page.locator('[name=password]')).toBeInViewport({ratio:0.95});
- assert.ok(await page.locator('[type=submit]').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight-12));
+ await expect(page.locator('[type=submit]')).toBeInViewport({ratio:1});
+ const inset=await page.locator('[type=submit]').evaluate(e=>visualViewport.height-e.getBoundingClientRect().bottom);
+ assert.ok(Math.abs(inset-12)<0.01,'compact footer has one 12px inset');
  await page.screenshot({path:path.join(evidence,'remote-small.png')});
  await page.getByRole('button',{name:'取消',exact:true}).click();await expect.poll(()=>page.isClosed()).toBe(true);
  const saved=JSON.parse(await fs.readFile(path.join(profile,'desktop.json'),'utf8'));assert.equal(saved.usageConfirmed,true);assert.equal(saved.root,selectedRoot);

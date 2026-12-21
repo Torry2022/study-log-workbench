@@ -18,6 +18,24 @@ export const runtime = Object.freeze({ version: "22.23.3", archive: "node-v22.23
 const sha256 = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const safeCopy = source => !/^\.env(?:\.|$)/i.test(path.basename(source)) && ![".local", ".git", ".diagnostics"].includes(path.basename(source));
 
+// Next uses the same build paths as module IDs in both RSC chunks and their
+// client manifests. Both server entry points change to the installed web root.
+export async function relocateWebServer(web, webRoot) {
+  const cache = path.join(web, ".next-build-cache");
+  const generated = (await fs.readdir(cache, { recursive: true }))
+    .filter(name => /\.(js|json)$/.test(name)).map(name => path.join(cache, name));
+  const forms = root => [JSON.stringify(root).slice(1, -1), encodeURIComponent(root), root.replaceAll("\\", "/")];
+  const roots = forms(webRoot);
+  const parent = forms(path.win32.dirname(webRoot));
+  for (const file of [path.join(web, "server.js"), ...generated]) {
+    const source = await fs.readFile(file, "utf8");
+    const relocated = roots.reduce((text, root) => text.replaceAll(root, "."), source);
+    if (parent.some(prefix => relocated.includes(prefix)))
+      throw new Error("独立服务仍包含本机构建路径，请检查打包配置");
+    if (relocated !== source) await fs.writeFile(file, relocated);
+  }
+}
+
 export async function packageWindows(output, { cache = path.join(repository, ".local", "windows-runtime"), archive: createArchive = true } = {}) {
   if (process.platform !== "win32" || process.arch !== "x64") throw new Error("请在 Windows x64 上构建此安装包");
   if (!output || !path.isAbsolute(output)) throw new Error("请指定新的输出绝对路径");
@@ -54,6 +72,7 @@ export async function packageWindows(output, { cache = path.join(repository, ".l
   await fs.mkdir(path.join(output, "runtime"));
   for (const name of ["node.exe", "LICENSE"]) await fs.copyFile(path.join(extracted, name), path.join(output, "runtime", name));
   await fs.cp(standalone, path.join(output, "web"), { recursive: true, dereference: true, filter: safeCopy });
+  await relocateWebServer(path.join(output, "web"), path.join(repository, "study-log-web"));
   await fs.cp(path.join(repository, "study-log-web", ".next-build-cache", "static"), path.join(output, "web", ".next-build-cache", "static"), { recursive: true });
   await fs.cp(path.join(repository, "study-log-web", "public"), path.join(output, "web", "public"), { recursive: true });
   await fs.copyFile(path.join(repository, "study-log-web", "app", "icon.svg"), path.join(output, "web", "public", "icon.svg"));

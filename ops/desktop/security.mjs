@@ -2,10 +2,22 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { assertNoLinks } from "../instance.mjs";
 import { windowsSystem } from "./windows-system.mjs";
 const execute = promisify(execFile);
 let windowsUser;
+
+export async function assertNoLinks(target) {
+  const absolute = path.resolve(target);
+  let current = path.parse(absolute).root;
+  for (const part of absolute.slice(current.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    const stat = await fs.lstat(current).catch(error => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (stat?.isSymbolicLink()) throw new Error("保存路径不能包含符号链接或目录联接");
+  }
+}
 
 export async function privateDirectory(directory) {
   await assertNoLinks(directory);

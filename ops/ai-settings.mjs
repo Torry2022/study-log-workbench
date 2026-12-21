@@ -1,8 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { assertNoLinks } from "./instance.mjs";
-import { atomicPrivateFile } from "./desktop/security.mjs";
+import { assertNoLinks, atomicPrivateFile } from "./desktop/security.mjs";
 import { aiSettingsFields as fields, aiSettingsIdPattern as identityPattern, parseAiSettings } from "../study-log-web/lib/ai-settings-schema.mjs";
 
 // Only these values migrate from the deployment environment. Other service

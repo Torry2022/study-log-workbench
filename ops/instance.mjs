@@ -2,19 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { assertNoLinks } from "./desktop/security.mjs";
 
-export async function assertNoLinks(target) {
-  const absolute = path.resolve(target);
-  let current = path.parse(absolute).root;
-  for (const part of absolute.slice(current.length).split(path.sep).filter(Boolean)) {
-    current = path.join(current, part);
-    const stat = await fs.lstat(current).catch(error => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (stat?.isSymbolicLink()) throw new Error("保存路径不能包含符号链接或目录联接");
-  }
-}
+export { assertNoLinks };
 
 export async function acquireInstanceLock(data, operation = "maintenance", desktop = undefined) {
   if (!data || !path.isAbsolute(data)) throw new Error("运行锁需要明确的数据绝对路径");

@@ -4,11 +4,11 @@
 
 此目录是服务器使用者的部署入口，部署附件包含 `compose.yaml`、`compose.ai-settings.yaml`、`.env.example`、本说明和 `RELEASE-NOTES.md`，不需要源码、Node 或 npm。需要 Docker Engine 与 Docker Compose 2.24 或以上；当前支持 Linux amd64。三个镜像共用同一发布版本。
 
-本目录对应 **v0.5.0-rc.1**。候选版使用本机已构建或导入的镜像。配置包只含部署文件，未包含镜像。升级前请阅读[版本说明](RELEASE-NOTES.md)并按下方步骤备份和试恢复。
+本目录对应 **v0.5.0**。配置包只含部署文件，未包含镜像。升级前请阅读[版本说明](RELEASE-NOTES.md)并按下方步骤备份和试恢复。
 
 ## 获取部署文件
 
-候选版请使用配套配置包或同版本源码中的 `deploy/` 目录。若要安装已发布的 [v0.4.0](https://github.com/Torry2022/study-log-workbench/releases/tag/v0.4.0)，请下载该版本的部署包，按包内的说明操作。不同版本的配置和镜像不能混用。
+下载 [v0.5.0 服务器部署配置包](https://github.com/Torry2022/study-log-workbench/releases/download/v0.5.0/study-log-server-0.5.0.zip)，对照发布页的 SHA256SUMS.txt 校验后解压。也可以使用同版本源码中的 `deploy/` 目录。不同版本的配置和镜像不能混用。
 
 本文命令在你自己的 Linux 服务器上执行。准备 Docker Engine、Docker Compose 2.24 或以上及一个专用保存文件夹；使用已有服务器即可，无需为本项目另买服务器。先完成下面的本机检查，再配置公网访问，不接管其他网站或服务。
 
@@ -16,24 +16,23 @@
 
 将本目录的部署文件放入一个专用部署目录，在该目录执行后续 Compose 命令。不同实例使用不同目录和 Compose 项目名，不在其他应用目录运行。
 
-1. 复制 `.env.example` 为 `.env`。确认 `IMAGE_PREFIX` 与本机的镜像名称匹配，`RELEASE_VERSION` 与三个镜像的版本一致。填写专用实例父目录和实例目录的绝对路径，实例目录须位于父目录内。该文件不放应用密码或 API Key。
+1. 首次部署时执行 `cp -n .env.example .env`，然后编辑 `.env`。使用公开镜像时，保留默认的 `IMAGE_PREFIX` 和 `RELEASE_VERSION`。填写专用实例父目录和实例目录的绝对路径，实例目录须位于父目录内。该文件不放应用密码或 API Key。
 2. 准备新的实例父目录。以下 `/srv/study-log` 必须是本项目新建的专用目录；若已存在，先核对用途及权限，不直接更改现有文件的所有权：
 
 ```sh
 sudo mkdir /srv/study-log
 sudo chown 1000:1000 /srv/study-log
 sudo chmod 700 /srv/study-log
-cp .env.example .env
-# 用编辑器填写 .env 后再继续
 ```
 
 服务和维护容器使用 UID/GID 1000。工具只挂载指定的实例父目录。Web 读写实例内的 `data`、`backups` 和 `index`，启用 AI 设置时还会挂载 `config`。检索服务只读日志，需写入索引目录。若有权限错误，应修正这个专用目录的授权，不用 root 运行应用，不递归改动其他目录。
 
-3. 核对配置和本机镜像。以下命令应列出 Web、MCP 和 tools 三个镜像，版本均为 `0.5.0-rc.1`。如果缺少镜像，请先补齐再继续。
+3. 核对配置并拉取镜像。以下命令应列出 Web、MCP 和 tools 三个镜像，版本均为 `0.5.0`。若已离线导入全部镜像，可跳过 `pull`。
 
 ```sh
 docker compose config --quiet
 docker compose --profile retrieval --profile tools config --images
+docker compose --profile retrieval --profile tools pull
 docker image inspect --format '{{.RepoTags}} {{.Os}}/{{.Architecture}}' $(docker compose --profile retrieval --profile tools config --images)
 ```
 
@@ -147,7 +146,7 @@ docker compose run --rm --no-deps tools ops/archive-cli.mjs restore /instances/b
 
 ### 从 0.4.0 升级到带全文索引的版本
 
-1. 保留旧版部署文件、部署用的 `.env`、镜像和原有的 Compose 项目名。先确认目标版本的兼容说明，准备好对应的部署文件和三个镜像。
+1. 保留旧版部署文件、部署用的 `.env`、镜像和原有的 Compose 项目名。在独立目录准备新版部署文件，按“首次使用”的第 1 步创建新版 `.env`，填入原实例路径和端口，再按第 3 步拉取并核对三个镜像。
 2. 暂停外部访问和其他写入。用旧版执行上面的停止、备份和校验命令。先把备份还原到未使用的目录，核对资料可读，确认回退可行后再继续。检查结束后停止演练实例。
 3. 使用目标版本的 Compose 文件，保留原实例路径、端口和已启用的服务。新版 Web 也需要挂载 `INSTANCE_ROOT/index`，先确认该目录存在且容器可写。仅修改旧部署文件中的镜像标签会漏掉这一挂载。
 4. 执行 `docker compose config --quiet` 后，按上文启动服务并检查预建结果。使用原密码登录，核对旧日志、历史版本、附件、随记、收藏和搜索结果。确认能保存并重新读取一条测试记录后再恢复访问。启用了检索服务时一并检查检索结果。

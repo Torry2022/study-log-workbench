@@ -12,6 +12,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { startHttpServer } from "../src/http-server.mjs";
 import { MAX_REQUEST_BYTES } from "../src/server.mjs";
 import { acquireIndexGuard } from "../src/index-guard.mjs";
+import packageInfo from "../package.json" with { type: "json" };
 
 const source = "## 2026-01-01\n\nSynthetic preamble.\n\n### Alpha\nSyntheticAlpha source evidence.\n\n---\n\n## 2026-01-02\n\n### Beta\nSyntheticBeta other evidence.";
 const noModels = { embedding: { apiKey: "", apiUrl: "", model: "" }, reranker: { apiKey: "", apiUrl: "", model: "" }, rerankEnabled: false };
@@ -28,6 +29,7 @@ function client(era = "modern") {
 }
 function data(result) { assert.notEqual(result.isError, true, JSON.stringify(result)); return JSON.parse(result.content[0].text); }
 async function checkTools(c) {
+  assert.equal(c.getServerVersion()?.version, packageInfo.version);
   const { tools } = await c.listTools(); assert.equal(tools.length, 9);
   assert.ok(tools.every(tool => tool.annotations.readOnlyHint && !tool.annotations.destructiveHint));
   const call = async (name, args = {}) => data(await c.callTool({ name, arguments: args }));

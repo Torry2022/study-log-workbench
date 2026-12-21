@@ -7,8 +7,9 @@ import { SourceError } from "./paths.mjs";
 import { checkCancelled, ProviderError } from "./providers.mjs";
 import { acquireIndexGuard } from "./index-guard.mjs";
 import { tools, validateToolArguments } from "./tools.mjs";
+import packageInfo from "../package.json" with { type: "json" };
 export { tools } from "./tools.mjs";
-export const SERVER_INFO = { name: "study-log-mcp", version: "0.1.0" };
+export const SERVER_INFO = { name: "study-log-mcp", version: packageInfo.version };
 export const MAX_REQUEST_BYTES = 1024 * 1024;
 export const safeLog = () => console.error("MCP request or transport failed.");
 

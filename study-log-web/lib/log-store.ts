@@ -1,4 +1,5 @@
-import { readIndexedLogs, updateIndexedLog } from "./log-full-text.ts";
+import { prebuildIndexedLogs, readIndexedLogs, updateIndexedLog, type LogIndexTarget } from "./log-full-text.ts";
+import { pendingLogPrebuild } from "./log-prebuild.ts";
 import { dayHeadings, indexLogFile, type RootHeadings } from "./log-index.ts";
 import { logHistoryPolicy, expireLogHistory } from "./log-history-policy.ts";
 import crypto from "node:crypto";
@@ -68,8 +69,7 @@ async function readText(filePath: string): Promise<string> {
 }
 
 
-async function listLogFiles(): Promise<LogFile[]> {
-  const root = getLogRoot();
+async function listLogFiles(root = getLogRoot()): Promise<LogFile[]> {
   const entries = await fs.readdir(root, { withFileTypes: true });
   return entries
     .filter((entry) => entry.isFile() && LOG_FILE_PATTERN.test(entry.name))
@@ -126,9 +126,20 @@ export function extractDayBlockFromSource(content: string, fileName: string, dat
 }
 
 
+export function prebuildLogIndex(target: LogIndexTarget, pause?: () => Promise<boolean>) {
+  return prebuildIndexedLogs(target, listLogFiles, checkedRanges, pause);
+}
+
 async function readBlocks(month?: string, includeContent = true, requestedDate?: string, needle?: string): Promise<ParsedBlock[]> {
+  const pending = month ? undefined : pendingLogPrebuild(getLogRoot());
   const files = await listLogFiles();
-  const indexed = month ? undefined : await readIndexedLogs(files, checkedRanges, includeContent, needle);
+  const indexed = month ? undefined : await readIndexedLogs(files, checkedRanges, includeContent, needle, !!pending);
+  if (pending && !indexed) {
+    // A current index is usable immediately. Otherwise let the worker finish,
+    // then list files again to pick up saves and deletions made while waiting.
+    await pending();
+    return readBlocks(month, includeContent, requestedDate, needle);
+  }
   const all: ParsedBlock[] = [];
   for (const file of files) {
     if (month && file.fileName !== `${month}_学习日志.md` && file.fileName !== `${month.slice(0, 4)}_学习日志.md`) continue;

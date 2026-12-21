@@ -4,7 +4,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { deleteDay, getDay, listMonths, saveDay } from "../lib/log-store.ts";
+import { logIndexTarget } from "../lib/log-full-text.ts";
+import { logPrebuildActive, prebuildLogIndexes, pendingLogPrebuild } from "../lib/log-prebuild.ts";
+import { deleteDay, prebuildLogIndex, getDay, listMonths, saveDay } from "../lib/log-store.ts";
 import { randomUUID } from "node:crypto";
 import { withWorkspace } from "../lib/config.ts";
 import { searchLogs } from "../lib/log-search.ts";
@@ -205,4 +207,155 @@ test("lost postings and a locked database cannot hide a committed edit", async t
   const reads = trackReads(t);
   assert.deepEqual(await dates("FindThisTerm"), []);
   assert.deepEqual(reads, []);
+});
+
+async function monthsOfLogs(data, count) {
+  for (let i = 1; i <= count; i++) {
+    const month = "2024-" + String(i).padStart(2, "0");
+    await fs.writeFile(path.join(data, month + "_学习日志.md"), "## " + month + "-02\n\nBatch" + i + "Source\n");
+  }
+}
+
+test("startup prepares existing logs without a request and a second pass reuses them", async t => {
+  const { data, index } = await fixture(t);
+  const empty = await prebuildLogIndexes();
+  assert.equal(empty.failed, 0);
+  await assert.rejects(fs.stat(index), { code: "ENOENT" });
+  await monthsOfLogs(data, 12);
+  const startup = prebuildLogIndexes();
+  assert.equal(logPrebuildActive(), true);
+  const built = await startup;
+  assert.equal(logPrebuildActive(), false);
+  assert.equal(built.failed, 0);
+  assert.equal(built.filesUpdated, 12);
+  const file = await database(index);
+  const snapshot = await fs.readFile(file);
+  const second = await prebuildLogIndexes();
+  assert.equal(second.filesUpdated, 0);
+  assert.equal(second.failed, 0);
+  assert.deepEqual(await fs.readFile(file), snapshot);
+  const reads = trackReads(t);
+  assert.equal((await listMonths()).length, 12);
+  assert.deepEqual(await dates("NoMatch"), []);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await dates("Batch12Source"), ["2024-12-02"]);
+  assert.deepEqual(reads, ["2024-12_学习日志.md"]);
+});
+
+test("yielding a worker commits one batch and resumes without rereading it", async t => {
+  const { data } = await fixture(t);
+  await monthsOfLogs(data, 12);
+  const target = logIndexTarget();
+  const reads = trackReads(t);
+  assert.equal(await prebuildLogIndex(target, async () => true), 8);
+  assert.equal(reads.length, 8);
+  assert.equal(await prebuildLogIndex(target), 4);
+  assert.equal(new Set(reads).size, 12);
+  assert.equal(reads.length, 12);
+  assert.equal((await listMonths()).length, 12);
+});
+
+test("an interrupted prebuild resumes at uncommitted sources and reconciles a restored copy", async t => {
+  const { data, index } = await fixture(t);
+  await monthsOfLogs(data, 12);
+  const target = logIndexTarget();
+  const read = fs.readFile;
+  const failed = t.mock.method(fs, "readFile", async (file, ...args) => {
+    if (path.basename(file) === "2024-09_学习日志.md") throw new Error("Interrupted");
+    return read(file, ...args);
+  });
+  await assert.rejects(prebuildLogIndex(target), /Interrupted/);
+  failed.mock.restore();
+  const db = new DatabaseSync(await database(index), { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sources").get().n, 8);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM postings").get().n, 8);
+  } finally { db.close(); }
+  const reads = trackReads(t);
+  assert.equal(await prebuildLogIndex(target), 4);
+  assert.equal(reads.length, 4);
+  assert.ok(reads.every(name => name >= "2024-09"));
+  await fs.unlink(path.join(data, "2024-02_学习日志.md"));
+  await fs.writeFile(path.join(data, "2024-12_学习日志.md"), "## 2024-12-03\n\nRestored\n");
+  reads.length = 0;
+  assert.equal(await prebuildLogIndex(target), 1);
+  assert.deepEqual(reads, ["2024-12_学习日志.md"]);
+  reads.length = 0;
+  assert.equal(await prebuildLogIndex(target), 0);
+  assert.deepEqual(await dates("Batch2Source"), []);
+  assert.deepEqual(await dates("Batch12Source"), []);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await dates("Restored"), ["2024-12-03"]);
+});
+
+test("a save between batches wins over the earlier snapshot and prebuild finishes", async t => {
+  const { data } = await fixture(t);
+  await monthsOfLogs(data, 12);
+  const date = "2024-01-02";
+  const first = await getDay(date);
+  const read = fs.readFile;
+  let changed = false;
+  t.mock.method(fs, "readFile", async (file, ...args) => {
+    if (!changed && path.basename(file) === "2024-09_学习日志.md") {
+      changed = true;
+      await saveDay({ date, baseVersion: first.version, content: "CommittedEdit", mode: "replace" });
+    }
+    return read(file, ...args);
+  });
+  await prebuildLogIndex(logIndexTarget());
+  assert.ok(changed);
+  assert.equal(await prebuildLogIndex(logIndexTarget()), 0);
+  assert.deepEqual(await dates("Batch1Source"), []);
+  assert.deepEqual(await dates("CommittedEdit"), [date]);
+  assert.deepEqual(await dates("Batch12Source"), ["2024-12-02"]);
+});
+
+test("disabled or unsafe startup targets never write through links or inside the data directory", async t => {
+  const { data, index, root } = await fixture(t);
+  await monthsOfLogs(data, 1);
+  delete process.env.INDEX_ROOT;
+  assert.equal(await prebuildLogIndexes(), undefined);
+  process.env.INDEX_ROOT = path.join(data, "derived");
+  assert.equal(await prebuildLogIndexes(), undefined);
+  process.env.INDEX_ROOT = path.join(root, "backups", "derived");
+  assert.equal(await prebuildLogIndexes(), undefined);
+  process.env.INDEX_ROOT = index;
+  process.env.LOG_ROOT = path.join(root, "linked");
+  await fs.symlink(data, process.env.LOG_ROOT, process.platform === "win32" ? "junction" : "dir");
+  assert.equal((await prebuildLogIndexes()).failed, 1);
+  await assert.rejects(fs.stat(index), { code: "ENOENT" });
+  assert.deepEqual(await fs.readdir(data), ["2024-01_学习日志.md"]);
+});
+
+test("hosted startup isolates queued readers and one broken workspace", async t => {
+  const { data, index } = await fixture(t);
+  const ids = Array.from({ length: 6 }, () => randomUUID());
+  for (const [i, id] of ids.entries()) {
+    const folder = path.join(data, id);
+    await fs.mkdir(folder);
+    await fs.writeFile(path.join(folder, "2024-01_学习日志.md"),
+      "## " + (i ? "2024-01-02" : "2024-02-02") + "\n\n" + id);
+  }
+  const targets = ids.map(id => withWorkspace(id, logIndexTarget));
+  const all = prebuildLogIndexes(targets);
+  const last = ids.at(-1);
+  assert.equal(await prebuildLogIndexes(targets), undefined);
+  assert.equal(typeof pendingLogPrebuild(path.join(data, last)), "function");
+  const reads = trackReads(t);
+  await withWorkspace(last, () => Promise.all([listMonths(), listMonths(), dates("Missing")]));
+  assert.deepEqual(reads, []);
+  assert.equal(pendingLogPrebuild(path.join(data, last)), undefined);
+  const result = await all;
+  assert.equal(result.workspaces, ids.length);
+  assert.equal(result.failed, 1);
+  assert.equal(logPrebuildActive(), false);
+  assert.equal(result.filesUpdated, ids.length - 1);
+  for (const id of ids.slice(1)) {
+    await database(path.join(index, id));
+    await withWorkspace(id, async () => {
+      assert.deepEqual(await dates(last), id === last ? ["2024-01-02"] : []);
+      assert.deepEqual(await dates(id), ["2024-01-02"]);
+    });
+  }
+  await assert.rejects(withWorkspace(ids[0], () => listMonths()), /年月不一致/);
 });

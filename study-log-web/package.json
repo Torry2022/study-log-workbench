@@ -13,7 +13,7 @@
     "dev": "node ../ops/run-web.mjs dev",
     "start": "node ../ops/run-web.mjs start",
     "typecheck": "tsc --noEmit",
-    "build": "next build"
+    "build": "next build && node scripts/build-log-worker.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.67",

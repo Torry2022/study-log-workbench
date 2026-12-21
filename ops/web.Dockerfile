@@ -24,4 +24,6 @@ COPY --chown=node:node study-log-web/lib/ai-settings-schema.mjs ./study-log-web/
 COPY --chown=node:node prompts ./prompts
 USER node
 EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=2m --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/study-log/api/ready',{method:'HEAD'}).then(async r=>process.exit(r.status===204&&(await fetch('http://127.0.0.1:3000/study-log')).ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "ops/serve.mjs", "study-log-web/server.js"]

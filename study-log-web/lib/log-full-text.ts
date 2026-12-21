@@ -39,20 +39,32 @@ function indexPath() {
   const root = getLogIndexRoot();
   if (!root) return;
   const source = getLogRoot();
-  const relative = path.relative(source, root);
-  if (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep)) return;
+  // A hosted target also has to stay outside the parent data and backup trees.
+  for (const parent of [process.env.LOG_ROOT || source, process.env.BACKUP_ROOT, process.env.BACKUP_ARCHIVE_ROOT]) {
+    if (!parent) continue;
+    const relative = path.relative(parent.trim(), root);
+    if (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep)) return;
+  }
   const id = createHash("sha256").update(source).digest("hex");
   return path.join(root, "log-search", `v1-${id}.sqlite`);
 }
 
-function checkPath(file: string, create: boolean) {
-  let current = path.parse(file).root;
-  for (const part of path.dirname(file).slice(current.length).split(path.sep).filter(Boolean)) {
+function checkDirectory(directory: string, create: boolean) {
+  let current = path.parse(directory).root;
+  for (const part of directory.slice(current.length).split(path.sep).filter(Boolean)) {
     current = path.join(current, part);
     const stat = fs.lstatSync(current, { throwIfNoEntry: false });
-    if (!stat && create) fs.mkdirSync(current, { mode: 0o700 });
-    else if (!stat?.isDirectory()) throw new Error("Unsafe index directory");
+    if (!stat && create) {
+      try { fs.mkdirSync(current, { mode: 0o700 }); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !fs.lstatSync(current).isDirectory()) throw error;
+      }
+    } else if (!stat?.isDirectory()) throw new Error("Unsafe index directory");
   }
+}
+
+function checkPath(file: string, create: boolean) {
+  checkDirectory(path.dirname(file), create);
   for (const suffix of ["", "-journal", "-shm", "-wal"]) {
     const stat = fs.lstatSync(file + suffix, { throwIfNoEntry: false });
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error("Unsafe index file");
@@ -116,50 +128,83 @@ function commit(db: DatabaseSync, remove: Set<string>, updates: Update[]) {
   }
 }
 
-// No SQLite write locks across awaits. Reconcile atomic replacements, missing
-// files and restores even if the previous process stopped just after rename.
-async function reconcile(db: DatabaseSync, files: Source[], inspect: Inspect, full: boolean, needle?: string) {
+// Reads reconcile the entire snapshot before consulting postings. Startup also
+// records complete source files in small transactions, so interruption leaves
+// resumable work, never a partial month marked as current.
+const PREBUILD_BATCH = 8;
+class IndexChanged extends Error {}
+type Operation =
+  | { kind: "read"; needle?: string; existingOnly: boolean }
+  | { kind: "update" }
+  | { kind: "prebuild"; updated: number; pause?: () => Promise<boolean> };
+
+async function reconcile(db: DatabaseSync, files: Source[], inspect: Inspect,
+  operation: Operation) {
   const version = () => db.prepare("PRAGMA data_version").get()!.data_version;
   const before = version();
-  // A missing FTS row looks like a valid miss. Repair inconsistent tables in
-  // the same transaction as the replacement, never expose a partial rebuild.
-  const rebuild = full && !db.prepare(
+  // A missing FTS row looks like a valid miss. Invalidate the sources as well
+  // as the postings when repairing so no reader can use incomplete results.
+  let rebuild = operation.kind !== "update" && !db.prepare(
     "SELECT (SELECT count(*) FROM days) = (SELECT count(*) FROM postings) AS complete"
   ).get()!.complete;
-  const rows = full && !rebuild ? db.prepare("SELECT name, stamp, digest FROM sources").all() : [];
+  const rows = operation.kind !== "update" && !rebuild ? db.prepare("SELECT name, stamp, digest FROM sources").all() : [];
   const known = new Map(rows.map(row => [String(row.name), row]));
   const remove = new Set(known.keys());
-  const updates: Update[] = [];
-  const stamps = await Promise.all(files.map(stamp));
-  for (const [i, file] of files.entries()) {
-    const name = file.fileName;
-    if (known.get(name)?.stamp === stamps[i]) {
-      remove.delete(name);
-      continue;
+  const changes = [];
+  for (let i = 0; i < files.length; i += 32) {
+    const group = files.slice(i, i + 32);
+    const stamps = await Promise.all(group.map(stamp));
+    for (const [j, file] of group.entries()) {
+      const name = file.fileName;
+      if (known.get(name)?.stamp === stamps[j]) remove.delete(name);
+      else {
+        if (operation.kind === "update") remove.add(name);
+        changes.push({ file, expected: stamps[j] });
+      }
     }
-    const content = await fsp.readFile(file.filePath, "utf8");
-    if (await stamp(file) !== stamps[i]) throw new Error("Log changed while indexing");
-    if (!rebuild) remove.add(name);
-    const digest = sourceDigest(content);
-    const days = inspect(file, content).map(day => ({
-      date: day.date, offsets: JSON.stringify(day), grams: documentTerms(content.slice(day.start, day.bodyEnd))
-    }));
-    updates.push({ name, stamp: stamps[i], digest, days });
-    known.set(name, { name, stamp: stamps[i], digest });
   }
-  const writing = rebuild || remove.size || updates.length;
-  db.exec(writing ? "BEGIN IMMEDIATE" : "BEGIN");
-  try {
-    if (version() !== before) throw new Error("Index changed while reading");
-    if (rebuild) db.exec("DELETE FROM postings; DELETE FROM days; DELETE FROM sources;");
-    if (writing) commit(db, remove, updates);
-    const hits = full ? candidates(db, needle) : undefined;
-    db.exec("COMMIT");
-    return { hits, known };
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+
+  if (operation.kind === "read" && operation.existingOnly && (rebuild || remove.size || changes.length)) return;
+  const size = operation.kind === "prebuild" ? PREBUILD_BATCH : changes.length;
+  let hits: Map<string, Candidate> | undefined;
+  let offset = 0;
+  do {
+    const updates: Update[] = [];
+    for (const { file, expected } of changes.slice(offset, offset + size)) {
+      const content = await fsp.readFile(file.filePath, "utf8");
+      if (await stamp(file) !== expected) throw new IndexChanged("Log changed while indexing");
+      const name = file.fileName;
+      const digest = sourceDigest(content);
+      const days = inspect(file, content).map(day => ({
+        date: day.date, offsets: JSON.stringify(day), grams: documentTerms(content.slice(day.start, day.bodyEnd))
+      }));
+      updates.push({ name, stamp: expected, digest, days });
+      known.set(name, { name, stamp: expected, digest });
+    }
+    const writing = rebuild || remove.size || updates.length;
+    if (!writing && operation.kind === "prebuild") break;
+    db.exec(writing ? "BEGIN IMMEDIATE" : "BEGIN");
+    try {
+      // Other connections include interactive saves. Never overwrite their
+      // results with an older batch. Our own commits don't change data_version.
+      if (version() !== before) throw new IndexChanged("Index changed while reading");
+      if (rebuild) db.exec("DELETE FROM postings; DELETE FROM days; DELETE FROM sources;");
+      if (writing) commit(db, remove, updates);
+      if (operation.kind === "read") hits = candidates(db, operation.needle);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    offset += updates.length;
+    if (operation.kind === "prebuild") {
+      operation.updated += updates.length;
+      if (offset < changes.length && await operation.pause?.()) break;
+    }
+    remove.clear();
+    rebuild = false;
+  } while (offset < changes.length);
+  return { hits, known };
 }
 
 function candidates(db: DatabaseSync, needle?: string) {
@@ -178,8 +223,8 @@ function candidates(db: DatabaseSync, needle?: string) {
   return result;
 }
 
-async function withIndex<T>(create: boolean, operation: (db: DatabaseSync) => Promise<T>): Promise<T | undefined> {
-  const file = indexPath();
+async function withIndex<T>(file: string | undefined, create: boolean,
+  operation: (db: DatabaseSync) => Promise<T>): Promise<T | undefined> {
   if (!file || (!create && !fs.existsSync(file))) return;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -198,9 +243,39 @@ async function withIndex<T>(create: boolean, operation: (db: DatabaseSync) => Pr
   }
 }
 
-export async function readIndexedLogs(files: Source[], inspect: Inspect, includeContent: boolean, needle?: string) {
+export interface LogIndexTarget { root: string; file: string }
+
+// Resolve the authenticated workspace here. Workers receive only these two
+// absolute paths, never the server's credentials or a mutable workspace context.
+export function logIndexTarget(): LogIndexTarget | undefined {
+  if (!path.isAbsolute(process.env.LOG_ROOT || "")) return;
+  const file = indexPath();
+  if (file) return { root: getLogRoot(), file };
+}
+
+export async function prebuildIndexedLogs({ root, file }: LogIndexTarget,
+  list: (root: string) => Promise<Source[]>, inspect: Inspect, pause?: () => Promise<boolean>) {
+  const progress = { kind: "prebuild" as const, updated: 0, pause };
+  for (let attempt = 0; ; attempt++) {
+    checkDirectory(root, false);
+    const files = await list(root);
+    try {
+      await withIndex(file, files.length > 0, db => reconcile(db, files, inspect, progress));
+      return progress.updated;
+    } catch (error) {
+      // A concurrent save or deletion wins. Rediscover files once, then leave
+      // persistent contention to the normal read path rather than loop.
+      const { code, errcode } = error as NodeJS.ErrnoException & { errcode?: number };
+      if (attempt || !(error instanceof IndexChanged || code === "ENOENT" || errcode === 5)) throw error;
+    }
+  }
+}
+
+export async function readIndexedLogs(files: Source[], inspect: Inspect, includeContent: boolean,
+  needle?: string, existingOnly = false) {
   try {
-    const snapshot = await withIndex(true, db => reconcile(db, files, inspect, true, needle));
+    const snapshot = await withIndex(indexPath(), !existingOnly,
+      db => reconcile(db, files, inspect, { kind: "read", needle, existingOnly }));
     if (!snapshot?.hits) return;
     const { hits, known } = snapshot;
     if (includeContent) {
@@ -222,7 +297,7 @@ export async function readIndexedLogs(files: Source[], inspect: Inspect, include
 
 export async function updateIndexedLog(source: Source, inspect: Inspect) {
   try {
-    await withIndex(false, db => reconcile(db, [source], inspect, false));
+    await withIndex(indexPath(), false, db => reconcile(db, [source], inspect, { kind: "update" }));
   } catch {
     // Never report a failed save after committing the file. Recheck on the next read.
   }

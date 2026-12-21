@@ -33,8 +33,10 @@ export async function recoverWorkspaceTasks() {
     if (error.code === "ENOENT") return [];
     throw error;
   });
+  const ids: string[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(entry.name)) continue;
+    ids.push(entry.name);
     try {
       if (await needsRecovery(path.join(root, entry.name))) withWorkspace(entry.name, () => startRagTaskRuntime(runWorkspaceTask));
     } catch { console.error("Workspace question storage could not be reopened"); }
@@ -45,4 +47,5 @@ export async function recoverWorkspaceTasks() {
       if (stat?.isFile() && !stat.isSymbolicLink() && stat.nlink === 1) withWorkspace(entry.name, () => workspaceAiRuntime());
     } catch { console.error("Workspace AI operation storage could not be reopened"); }
   }
+  return ids;
 }

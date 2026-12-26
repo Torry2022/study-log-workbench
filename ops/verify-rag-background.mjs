@@ -51,9 +51,9 @@ try {
    const a=await send('A');assert.ok(a);await expect(row(a).getByRole('status',{name:'正在生成',exact:true})).toBeVisible();
    await fresh();const b=await send('B');assert.notEqual(a,b);await expect(row(a).getByRole('status',{name:'正在生成',exact:true})).toBeVisible();
    await open(a);await expect(workspace).toContainText(`${q('A')} 的流式片段`);await expect(workspace).not.toContainText(q('B'));
-   await page.getByRole('button',{name:'最近问答',exact:true}).count().then(async count=>{if(!count)await page.getByRole('button',{name:'折叠左侧栏',exact:true}).click();});
+   await page.getByRole('button',{name:'最近问答',exact:true}).count().then(async count=>{if(!count)await page.getByRole('button',{name:'折叠问答历史',exact:true}).click();});
    await page.getByRole('button',{name:'最近问答',exact:true}).click();await expect(page.locator('.rag-history-popover').getByRole('status',{name:'正在生成',exact:true})).toHaveCount(2);
-   await page.screenshot({path:path.join(root,`${engine}-${theme}-running.png`)});await page.keyboard.press('Escape');await page.getByRole('button',{name:'展开左侧栏',exact:true}).click();
+   await page.screenshot({path:path.join(root,`${engine}-${theme}-running.png`)});await page.keyboard.press('Escape');await page.getByRole('button',{name:'展开问答历史',exact:true}).click();
    await page.getByRole('button',{name:'随记',exact:true}).click();assert.ok(!closed.has(q('A'))&&!closed.has(q('B')));
    finish(q('A'));await saved(a,'A');finish(q('B'));await saved(b,'B');await expect(page.getByRole('heading',{name:'随记',exact:true})).toBeVisible();
    await page.getByRole('button',{name:'问答',exact:true}).click();await expect(workspace).toContainText(answer(q('A')));await expect(row(b).getByRole('status',{name:'新回答',exact:true})).toBeVisible();
@@ -66,9 +66,22 @@ try {
    await open(b);finish(q('E'));await expect(row(e).getByRole('status',{name:'未保存',exact:true})).toBeVisible();await expect(workspace).toContainText(answer(q('B')));
    await open(e);await expect(workspace).toContainText(answer(q('E')));await page.getByRole('button',{name:'重试保存',exact:true}).click();await saved(e,'E');assert.deepEqual(writes[0],writes[1]);
    await open(b);let renameFail=true;const renameWrites=[];await page.route(`**/api/rag/sessions/${a}`,async route=>{if(route.request().method()!=='PATCH')return route.continue();renameWrites.push(route.request().postDataJSON());if(renameFail){renameFail=false;return route.fulfill({status:500,json:{error:'合成后台重命名失败'}});}await route.continue();});
-   await row(a).locator('.rag-session-menu-button').click();await row(a).getByRole('button',{name:'重命名',exact:true}).click();const rename=page.getByRole('textbox',{name:'会话标题',exact:true});await rename.fill(q('A改名'));await rename.press('Enter');await expect(page.locator('.editor-navigation-status[role=alert]').filter({visible:true})).toContainText('合成后台重命名失败');await page.getByRole('button',{name:'重新读取',exact:true}).click();await expect(page).toHaveURL(new RegExp(`session=${b}`));await expect(workspace).toContainText(answer(q('B')));await expect(page.locator('.editor-navigation-status[role=alert]').filter({visible:true})).toHaveCount(0);await rename.press('Enter');await expect(rename).toHaveCount(0);assert.deepEqual(renameWrites[0],renameWrites[1]);
-   await page.unroute(`**/api/rag/sessions/${a}`);let releaseRead,readStarted;const readGate=new Promise(resolve=>{releaseRead=resolve;}),readStart=new Promise(resolve=>{readStarted=resolve;});await page.route(`**/api/rag/sessions/${a}`,async route=>{if(route.request().method()!=='GET')return route.continue();readStarted();await readGate;try{const response=await route.fetch();await route.fulfill({response});}catch{}});
-   await row(a).locator('.rag-session-main').click();await readStart;await open(b);await expect(input).toBeEnabled();await expect(workspace).toContainText(answer(q('B')));releaseRead();await page.unroute(`**/api/rag/sessions/${a}`,{behavior:'wait'});
+   await row(a).locator('.rag-session-menu-button').click();await row(a).getByRole('button',{name:'重命名',exact:true}).click();const rename=page.getByRole('textbox',{name:'会话标题',exact:true});await rename.fill(q('A改名'));await rename.press('Enter');await expect(workspace.getByRole('alert').filter({hasText:'合成后台重命名失败'})).toContainText('合成后台重命名失败');await workspace.getByRole('alert').getByRole('button',{name:'重试',exact:true}).click();await expect(page).toHaveURL(new RegExp(`session=${b}`));await expect(workspace).toContainText(answer(q('B')));await expect(workspace.getByRole('alert').filter({hasText:'合成后台重命名失败'})).toHaveCount(0);await rename.press('Enter');await expect(rename).toHaveCount(0);assert.deepEqual(renameWrites[0],renameWrites[1]);
+   await page.unroute(`**/api/rag/sessions/${a}`);
+   const readA=url=>url.pathname.endsWith(`/api/rag/sessions/${a}`);
+   let releaseRead;
+   const readGate=new Promise(resolve=>{releaseRead=resolve;});
+   const readStart=page.waitForRequest(request=>readA(new URL(request.url())));
+   await page.route(readA,async route=>{await readGate;await route.continue().catch(()=>{});});
+   await input.fill(q('B保留的追问'));
+   try{
+    await row(a).locator('.rag-session-main').click();await readStart;
+    await expect(input).toBeDisabled();
+    await expect(workspace.getByRole('button',{name:'发送问题',exact:true})).toBeDisabled();
+    await open(b);await expect(input).toBeEnabled();await expect(workspace).toContainText(answer(q('B')));
+   }finally{releaseRead();}
+   await page.unroute(readA,{behavior:'wait'});
+   await expect(input).toHaveValue(q('B保留的追问'));await input.clear();
    await page.unroute('**/api/rag/sessions');await fresh();const savingId=await send('保存中登录');let releaseSave,saveStarted;const saveGate=new Promise(resolve=>{releaseSave=resolve;}),saveStart=new Promise(resolve=>{saveStarted=resolve;}),authWrites=[];
    await page.route('**/api/rag/sessions',async route=>{if(route.request().method()!=='POST'||route.request().postDataJSON().id!==savingId)return route.continue();authWrites.push(route.request().postDataJSON());if(authWrites.length===1){saveStarted();await saveGate;}const response=await route.fetch();await route.fulfill({response});});
    finish(q('保存中登录'));await saveStart;await expect(row(savingId).getByRole('status',{name:'正在保存',exact:true})).toBeVisible();await page.evaluate(()=>window.dispatchEvent(new Event('study-log:auth-expired')));await page.getByLabel('访问密码').fill('synthetic-background-password');await page.getByRole('button',{name:'登录',exact:true}).click();releaseSave();await expect(page.getByRole('button',{name:'重试保存',exact:true})).toBeVisible();await page.getByRole('button',{name:'重试保存',exact:true}).click();await saved(savingId,'保存中登录');await expect(page.getByRole('button',{name:'重试保存',exact:true})).toHaveCount(0);assert.deepEqual(authWrites[0],authWrites[1]);await page.unroute('**/api/rag/sessions');

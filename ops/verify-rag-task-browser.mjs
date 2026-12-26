@@ -79,7 +79,10 @@ try {
       page.on('request', request => { const url = new URL(request.url()); if (url.pathname.includes('/api/rag/')) report.requests.push({ engine, page: pageIndex, path: url.pathname, method: request.method(), ...(request.method() === 'POST' && /\/tasks$/.test(url.pathname) ? { body: request.postDataJSON() } : {}) }); });
       if (legacy || unavailable || unknownProtocol) await page.route('**/api/capabilities', async route => { const response = await route.fetch(), json = await response.json(); if (legacy) delete json.features.ragTasks; if (unavailable) json.features.ragTasks.configured = false; if (unknownProtocol) json.features.ragTasks.protocolVersion = 99; await route.fulfill({ response, json }); });
       await navigate(page, base); await page.getByLabel('访问密码').fill(environment.APP_PASSWORD); await page.getByRole('button', { name: '登录', exact: true }).click(); await expect(page.locator('.workspace')).toBeVisible(); await page.waitForLoadState('networkidle');
-      await page.getByRole('button', { name: '问答', exact: true }).click(); await expect(page.getByRole('textbox', { name: '输入知识库问题', exact: true })).toBeVisible(); await page.waitForLoadState('networkidle');
+      await page.getByRole('button', { name: '问答', exact: true }).click();
+      if (unavailable || unknownProtocol) await expect(page.getByText('问答服务暂不可用', { exact: true })).toBeVisible();
+      else await expect(page.getByRole('textbox', { name: '输入知识库问题', exact: true })).toBeEnabled();
+      await page.waitForLoadState('networkidle');
       return page;
     }
     const page = await pageFor(), input = page.getByRole('textbox', { name: '输入知识库问题', exact: true });
@@ -175,18 +178,60 @@ try {
     record(`${engine}: save conflict retains result, offers no overwrite and respects another client's version`);
 
     const deleted = await send(), deleteVersion = (await getSession(deleted.sessionId)).version;
-    assert.equal((await page.request.delete(`${base}/api/rag/sessions/${deleted.sessionId}`, { data: { mutationId: randomUUID(), baseVersion: deleteVersion } })).status(), 200);
-    await until(() => pending.has(deleted.n), value => !value); await expect(rows(page, deleted.sessionId)).toHaveCount(0); await expect(workspace.locator('.rag-message')).toHaveCount(0); assert.equal(await getSession(deleted.sessionId), null);
-    record(`${engine}: another client deletes the session; recovery stops and never recreates it`);
+    const deletedUrl = `${base}/api/rag/sessions/${deleted.sessionId}`;
+    const deletionRead = url => url.origin + url.pathname === deletedUrl;
+    let releaseDeletion;
+    const deletionGate = new Promise(resolve => { releaseDeletion = resolve; });
+    await page.route(deletionRead, async route => {
+      if (route.request().method() === 'GET') await deletionGate;
+      await route.continue();
+    });
+    try {
+      const checking = page.waitForRequest(r => r.method() === 'GET' && deletionRead(new URL(r.url())));
+      assert.equal((await page.request.delete(deletedUrl, { data: { mutationId: randomUUID(), baseVersion: deleteVersion } })).status(), 200);
+      await checking;
+      await input.fill('其他设备删除会话时正在输入的追问');
+      await expect(input).toHaveValue('其他设备删除会话时正在输入的追问');
+    } finally { releaseDeletion(); }
+    await until(() => pending.has(deleted.n), value => !value);
+    await expect(rows(page, deleted.sessionId)).toHaveCount(0);
+    await expect(workspace.locator('.rag-message')).toHaveCount(0);
+    await expect(input).toHaveValue('其他设备删除会话时正在输入的追问');
+    await expect(page.getByText('原会话已删除。未发送的问题已保留，发送后会开始新问答。', { exact: true })).toBeVisible();
+    await page.unroute(deletionRead);
+    assert.equal(await getSession(deleted.sessionId), null);
+    assert.equal(streams, deleted.n);
+    record(`${engine}: another client deletes the session, preserving the unsent question without recreating history`);
 
-    await fresh(); const failed = await send(); finish(failed.n, true); await expect(workspace.getByRole('button', { name: '重试', exact: true })).toBeVisible();
-    await navigate(page); await expect(workspace.getByRole('button', { name: '重试', exact: true })).toBeVisible(); const beforeRetry = streams;
-    await workspace.getByRole('button', { name: '重试', exact: true }).click(); await until(() => streams, n => n === beforeRetry + 1); finish(streams); await expect(workspace).toContainText(answer(streams)); await expect(workspace.locator('.rag-message')).toHaveCount(2);
+    await fresh(); const failed = await send(); finish(failed.n, true);
+    const retryAnswer = workspace.getByRole('button', { name: '重试', exact: true });
+    await expect(retryAnswer).toBeVisible();
+    // The session endpoint returns 404 until the first answer is saved. Hold its task independently.
+    let releaseTask;
+    const taskGate = new Promise(resolve => { releaseTask = resolve; });
+    const taskUrl = `${base}/api/rag/tasks/${failed.taskId}`;
+    await page.route(taskUrl, async route => { await taskGate; await route.continue(); });
+    try {
+      const reading = page.waitForRequest(taskUrl);
+      const missing = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/api/rag/sessions/' + failed.sessionId) && r.status() === 404);
+      await navigate(page);
+      await Promise.all([reading, missing]);
+      await expect(input).toBeDisabled();
+      await expect(workspace.locator('.rag-navigation-error')).toHaveCount(0);
+    } finally { releaseTask(); }
+    await expect(retryAnswer).toBeVisible();
+    await page.unroute(taskUrl);
+    await input.fill('重试前未发送的追问');
+    await expect(retryAnswer).toBeDisabled();
+    await expect(input).toHaveValue('重试前未发送的追问');
+    await input.fill('');
+    const beforeRetry = streams;
+    await retryAnswer.click(); await until(() => streams, n => n === beforeRetry + 1); finish(streams); await expect(workspace).toContainText(answer(streams)); await expect(workspace.locator('.rag-message')).toHaveCount(2);
     await expect(workspace.locator('.rag-answer-versions')).toHaveText('2 / 2');await workspace.getByRole('button',{name:'上一个回答版本'}).click();
     const failedSnapshot = await task(failed.taskId); await expect(workspace.locator('.rag-message-assistant')).toContainText(failedSnapshot.error || '回答生成失败');
     if (failedSnapshot.partial) await expect(workspace.locator('.rag-message-assistant')).toContainText(failedSnapshot.partial);
     await workspace.getByRole('button',{name:'下一个回答版本'}).click();await expect(workspace.locator('.rag-answer')).toContainText(answer(streams)); assert.equal((await getSession(failed.sessionId)).messages.length, 2);
-    record(`${engine}: failed generation and partial remain discoverable; explicit retry succeeds once`);
+    record(`${engine}: task recovery precedes input, a draft blocks retry, and explicit retry succeeds once`);
 
     await page.setViewportSize({ width: 390, height: 844 }); await expect(input).toBeVisible(); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(root, `${engine}-${theme}-mobile.png`), fullPage: true });
@@ -197,12 +242,21 @@ try {
     record(`${engine}: desktop/mobile layout and actual instance-binding rejection`);
 
     for (const mode of [{ unavailable: true }, { unknownProtocol: true }]) {
-      const blockedPage = await pageFor(mode); await blockedPage.getByRole('textbox', { name: '输入知识库问题', exact: true }).fill('合成保存不能静默退回普通请求');
-      await expect(blockedPage.getByRole('button', { name: '发送问题', exact: true })).toBeDisabled();
+      const blockedPage = await pageFor(mode);
+      const question = blockedPage.getByRole('textbox', { name: '输入知识库问题', exact: true });
+      const sendButton = blockedPage.getByRole('button', { name: '发送问题', exact: true });
+      await expect(question).toBeHidden();
+      await expect(sendButton).toBeHidden();
+      await blockedPage.unroute('**/api/capabilities');
+      await blockedPage.getByRole('button', { name: '重新检查', exact: true }).click();
+      await expect(question).toBeEnabled();
+      await question.fill('服务恢复后尚未发送的追问');
+      await expect(sendButton).toBeEnabled();
+      await expect(question).toHaveValue('服务恢复后尚未发送的追问');
       const index = contexts.indexOf(blockedPage.context()); assert.ok(!report.requests.some(r => r.engine === engine && r.page === index && r.method === 'POST' && /\/rag\/(tasks|query)$/.test(r.path)));
       await blockedPage.unrouteAll({ behavior: 'wait' }); await blockedPage.context().close();
     }
-    record(`${engine}: unavailable or unknown task protocol blocks sending rather than silently using legacy generation`);
+    record(`${engine}: unavailable or unknown task protocol hides input until recheck, without sending a question`);
 
     const durableWrites = report.requests.filter(r => r.engine === engine && ['POST', 'PUT'].includes(r.method) && /\/rag\/sessions(?:\/[^/]+)?$/.test(r.path)); assert.equal(durableWrites.length, 0, JSON.stringify(durableWrites));
     const legacy = await pageFor({ legacy: true }), legacyInput = legacy.getByRole('textbox', { name: '输入知识库问题', exact: true }), legacyBefore = streams;
@@ -214,8 +268,16 @@ try {
     (report.unhandledRejections ||= []).push(...unhandled);
     // WebKit sometimes reports a caught Fetch cancellation as pageerror while its document is leaving.
     // Keep the raw event and its actual navigation window; no other errors or unhandled rejections are allowed.
-    const navigationTransport = browserErrors.filter(error => engine === 'webkit' && /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/study-log\/api\/.*due to access control checks\./.test(error.stack || '') &&
-      navigations.some(navigation => navigation.page === error.page && error.at >= navigation.startedAt && error.at <= (navigation.endedAt || navigation.startedAt) + 500));
+    const localTaskEvents = '/' + new URL(base).host + new URL(base).pathname + '/api/rag/tasks/';
+    const navigationTransport = browserErrors.filter(error => {
+      if (engine !== 'webkit' || !navigations.some(navigation => navigation.page === error.page &&
+        error.at >= navigation.startedAt && error.at <= (navigation.endedAt || navigation.startedAt) + 500)) return false;
+      const detailed = error.stack?.startsWith('Fetch API cannot load ' + base + '/api/') &&
+        error.stack.includes('due to access control checks.');
+      const abbreviated = error.message.startsWith(localTaskEvents) && error.message.includes('/events?') &&
+        error.message.endsWith(' due to access control checks.');
+      return detailed || abbreviated;
+    });
     (report.navigationTransportDiagnostics ||= []).push(...navigationTransport); (report.navigations ||= []).push(...navigations);
     assert.deepEqual(unhandled, []); assert.deepEqual(browserErrors.filter(error => !navigationTransport.includes(error)), []);
     for (const context of contexts) { for (const page of context.pages()) await page.unrouteAll({ behavior: 'wait' }); await context.close(); } await browser.close(); browser = null;

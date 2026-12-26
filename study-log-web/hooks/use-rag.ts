@@ -4,8 +4,8 @@ import type { AiSettingsCapability } from "@/lib/ai-settings-form";
 import { usePlatformModel } from "./use-platform-model";
 import { useAiSettingsRefresh } from "./use-ai-settings-refresh";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { type ConfirmationOptions } from "@study-log/ui";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ConfirmationOptions, type FeedbackMessage } from "@study-log/ui";
 import { ApiRequestError, requestJson } from "@/lib/client-http";
 import { clientUuid, requestRagStream } from "@/lib/rag-client";
 import type { RagAnswerMode, RagChatMessage, RagSession, RagSessionSummary } from "@/lib/rag-types";
@@ -19,6 +19,7 @@ interface Options {
   hosted?: boolean;
   active: boolean; visible: boolean; routeSessionId: string; routeToken: number;
   onConfirm: (options: ConfirmationOptions) => Promise<boolean>;
+  onFeedback: (feedback: FeedbackMessage) => void;
   onRoute: (id: string) => void;
 }
 interface Snapshot { id: string; mutationId: string; baseVersion: string | null; answerMode: RagAnswerMode; messages: RagChatMessage[] }
@@ -29,7 +30,7 @@ interface SessionState {
   id: string; session: RagSession | null; messages: RagChatMessage[]; question: string; answerMode: RagAnswerMode;
   unsaved: boolean; generating: boolean; saving: boolean; stage: string; error: string; saveError: string;
   pendingSave: Snapshot | null; selectionSave: Snapshot | null; request: AbortController | null; unread: boolean; createdAt: string;
-  task: RagTask | null; pendingTask: PendingRagTask | null; awaitingSession: boolean; viewRevision: number;
+  task: RagTask | null; pendingTask: PendingRagTask | null; firstSubmissionId?: string; awaitingSession: boolean; viewRevision: number;
   editingId: string; edits: Map<string, QuestionEdit>;
 }
 function sessionState(id: string, session: RagSession | null = null): SessionState {
@@ -60,7 +61,10 @@ export function useRag(options: Options) {
   const owned = (state: SessionState) => mounted.current && live.current.active && states.current.get(state.id) === state;
   const state = states.current.get(selectedId.current)!;
   const { session, messages, question, answerMode, unsaved, generating, saving, stage, error, saveError } = state;
-  const setQuestion = (value: string) => { if (!configured) return; states.current.get(selectedId.current)!.question = value; notify(); };
+  const setQuestion = (value: string) => {
+    if (!configured || initializing || states.current.get(selectedId.current) !== state) return;
+    state.question = value; notify();
+  };
   const setAnswerMode = (value: RagAnswerMode) => { if (!canAsk) return; states.current.get(selectedId.current)!.answerMode = value; notify(); };
   const setError = (value: string) => { states.current.get(selectedId.current)!.error = value; notify(); };
   const [query, setQuery] = useState("");
@@ -68,7 +72,9 @@ export function useRag(options: Options) {
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
   const [historyRevision, setHistoryRevision] = useState(0);
-  const [initializing, setInitializing] = useState(false);
+  const [readingSession, setReadingSession] = useState(false);
+  const [missingSession, setMissingSession] = useState<{ target: string; message: string; signal: AbortSignal } | null>(null);
+  const initializing = readingSession || Boolean(missingSession);
   const [navigationError, setNavigationError] = useState("");
   const [configured, setConfigured] = useState(false);
   const [configurationError, setConfigurationError] = useState("");
@@ -147,7 +153,7 @@ export function useRag(options: Options) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [options.active, options.visible, query, refreshList, historyRevision]);
   useAiSettingsRefresh(options.active && options.visible, refreshConfiguration);
-  useEffect(() => { if (options.active && options.visible) void refreshConfiguration(); }, [options.active, options.visible, refreshConfiguration]);
+  useLayoutEffect(() => { if (options.active && options.visible) void refreshConfiguration(); }, [options.active, options.visible, refreshConfiguration]);
   const install = useCallback((value: SessionState) => {
     const previous = states.current.get(selectedId.current);
     if (previous?.id && previous !== value && !previous.generating && !previous.saving && !previous.unsaved && !previous.pendingSave && !previous.question.trim() && !previous.edits.size && !previous.unread) states.current.delete(previous.id);
@@ -194,6 +200,7 @@ export function useRag(options: Options) {
           if (input.editMessageId && input.baseVersion && !owner.edits.has(input.editMessageId)) owner.edits.set(input.editMessageId, { body: input.question, baseVersion: input.baseVersion, error: "", submissionId: input.submissionId });
           if (owner.task?.submissionId === input.submissionId) return;
           answerViews.current.delete(owner.id); owner.viewRevision++;
+          if (input.baseVersion === null) owner.firstSubmissionId = input.submissionId;
           owner.pendingTask = input; owner.generating = true; owner.createdAt = input.createdAt;
           owner.stage = input.cancelRequested ? "正在确认停止…" : "正在确认问答任务…";
           const previous = owner.session?.messages || [];
@@ -224,11 +231,14 @@ export function useRag(options: Options) {
           // Show the complete result while fetching the authoritative session, never append a snapshot delta.
           if (task.saveState !== "saved" || !previous || previous.saveState !== "saved" || previous.id !== task.id) owner.messages = ragTaskMessages({ ...task, saveState: task.saveState === "saved" ? "pending" : task.saveState }, owner.session, task.id !== latest?.id);
           if (live.current.routeSessionId === task.sessionId && selectedId.current !== task.sessionId && task.saveState !== "saved" && !loadRequest.current) {
-            loadedRoute.current = task.sessionId; install(owner); setInitializing(false); setNavigationError("");
+            loadedRoute.current = task.sessionId; install(owner); setReadingSession(false); setNavigationError("");
           }
           if (!ragTaskActive(task)) owner.unread = selectedId.current !== owner.id || !live.current.visible;
           notify();
-          if (!owner.session || task.saveState === "saved" && previous?.saveState !== "saved") {
+          // A first submission has no saved history until the task commits.
+          const needsHistory = !owner.session && owner.firstSubmissionId !== task.submissionId &&
+            !(loadRequest.current && live.current.routeSessionId === task.sessionId);
+          if (needsHistory || task.saveState === "saved" && (!owner.session || previous?.id !== task.id || previous.saveState !== "saved")) {
             if (task.saveState === "saved") owner.awaitingSession = true;
             try {
               const result = await readSaved(task.sessionId);
@@ -348,30 +358,46 @@ export function useRag(options: Options) {
     if (!validSession(result.session) || result.session.id !== id) throw new Error("会话响应不完整，请重试");
     return { session: result.session, questionTimes };
   }, []);
-  useEffect(() => {
+  // Lock the previous composer before the browser can accept input for the new route.
+  useLayoutEffect(() => {
     if (!options.active || !options.visible) return;
+    setMissingSession(null);
     setNavigationError("");
-    if (options.routeSessionId === loadedRoute.current) { setInitializing(false); return; }
+    if (options.routeSessionId === loadedRoute.current) { setReadingSession(false); return; }
     loadRequest.current?.abort(); const controller = new AbortController(); loadRequest.current = controller;
     const target = options.routeSessionId;
     const cached = states.current.get(target);
-    if (cached) { if (cached.session && !cached.editingId) cached.session = reopenRagHistory(cached.session); loadRequest.current = null; loadedRoute.current = target; install(cached); setInitializing(false); return; }
-    setInitializing(true);
+    if (cached) { if (cached.session && !cached.editingId) cached.session = reopenRagHistory(cached.session); loadRequest.current = null; loadedRoute.current = target; install(cached); setReadingSession(false); return; }
+    setReadingSession(true);
     void readSession(target, controller.signal).then(result => {
       if (!validSession(result.session) || result.session.id !== target) throw new Error("会话响应不完整，请重试");
       if (!controller.signal.aborted) { loadedRoute.current = target; install({ ...sessionState(target, result.session), questionTimes: result.questionTimes }); }
     }).catch(failure => {
       if (controller.signal.aborted) return;
-      const retained = states.current.get(target);
-      if (failure instanceof ApiRequestError && failure.status === 404 && retained?.task && retained.task.saveState !== "saved") {
-        loadedRoute.current = target; install(retained); setNavigationError("");
+      if (failure instanceof ApiRequestError && failure.status === 404) {
+        setMissingSession({ target, message: failure.message, signal: controller.signal });
       } else setNavigationError(failure.message);
     }).finally(() => {
       if (loadRequest.current === controller) loadRequest.current = null;
-      if (!controller.signal.aborted) setInitializing(false);
+      if (!controller.signal.aborted) setReadingSession(false);
     });
     return () => controller.abort();
   }, [options.active, options.visible, options.routeSessionId, options.routeToken, install, readSession]);
+  // Load history and capabilities in parallel. Only a missing first answer needs task recovery.
+  const configurationKnown = Boolean(taskCapability || configurationError);
+  useEffect(() => {
+    if (!missingSession || !configurationKnown || missingSession.signal.aborted) return;
+    const { target, message, signal } = missingSession;
+    void (async () => {
+      await taskClient.current?.refresh();
+      if (signal.aborted) return;
+      const retained = states.current.get(target);
+      if (retained?.pendingTask || retained?.task && retained.task.saveState !== "deleted") {
+        if (selectedId.current !== target) { loadedRoute.current = target; install(retained); }
+      } else setNavigationError(message);
+      setMissingSession(null);
+    })();
+  }, [missingSession, configurationKnown, install]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -413,9 +439,8 @@ export function useRag(options: Options) {
     loadedRoute.current = null; titleJobs.current.clear(); dismissedEdits.current.clear(); notify();
     return true;
   }
-  async function showSavedSession(owner: SessionState, resetView = false) {
+  async function showSavedSession(owner: SessionState, confirmedQuestion?: string) {
     const revision = ++owner.viewRevision, epoch = activationEpoch.current;
-    const draft = owner.question;
     owner.task = null; owner.generating = false; owner.stage = ""; owner.saveError = ""; owner.saving = true; owner.awaitingSession = true;
     owner.messages = owner.session?.messages || []; notify();
     const current = () => owned(owner) && epoch === activationEpoch.current && owner.viewRevision === revision;
@@ -430,7 +455,10 @@ export function useRag(options: Options) {
         owner.edits.delete(committed.editMessageId);
         if (owner.editingId === committed.editMessageId) owner.editingId = "";
       }
-      if (resetView) { answerViews.current.delete(owner.id); if (owner.question === draft) owner.question = ""; }
+      if (confirmedQuestion !== undefined) {
+        answerViews.current.delete(owner.id);
+        if (owner.question === confirmedQuestion) owner.question = "";
+      }
       setSessions(list => [result.session, ...list.filter(item => item.id !== owner.id)]);
     } catch (failure) {
       if (!current()) return;
@@ -448,7 +476,21 @@ export function useRag(options: Options) {
           deletedSessions.current.add(owner.id);
           for (const task of taskSnapshots.current.values()) if (task.sessionId === owner.id) taskSnapshots.current.delete(task.id);
           answerViews.current.delete(owner.id); states.current.delete(owner.id); setSessions(list => list.filter(item => item.id !== owner.id));
-          if (selectedId.current === owner.id) { install(sessionState("")); loadedRoute.current = ""; live.current.onRoute(""); setNavigationError("该会话已被删除，已停止恢复。"); }
+          const selected = selectedId.current === owner.id;
+          if (selected || owner.question.trim()) {
+            // Keep only unsent text, never the deleted identity or its conversation history.
+            const fresh = sessionState(selected ? "" : clientUuid());
+            fresh.question = owner.question;
+            fresh.answerMode = owner.answerMode;
+            if (selected) {
+              install(fresh); loadedRoute.current = ""; live.current.onRoute("");
+            } else {
+              states.current.set(fresh.id, fresh); notify();
+            }
+            live.current.onFeedback({ tone: "info", message: fresh.question.trim()
+              ? "原会话已删除。未发送的问题已保留，发送后会开始新问答。"
+              : "原会话已删除。" });
+          }
         } else { owner.messages = []; owner.awaitingSession = false; owner.error = "该会话尚无已保存回答，可查看对应问题下保留的回答。"; }
       } else owner.error = failure instanceof Error ? failure.message : "读取会话失败，请重试";
     } finally { if (current()) { owner.saving = false; notify(); } }
@@ -628,15 +670,16 @@ export function useRag(options: Options) {
     if (modelBlocked || !live.current.active || !live.current.visible || !configured || !taskClientReady || state.generating || initializing || state.saving || state.pendingSave || state.awaitingSession || state.editingId) return;
     if (state.task && state.task.id !== newestRagTask(taskSnapshots.current.values(), state.id)?.id || [...taskSnapshots.current.values()].some(task => task.applicable !== false && task.sessionId === state.id && ragTaskActive(task) && task.id !== state.task?.id)) return;
     if (regenerate && (answerProjection(state).historical || state.question.trim())) return;
+    const draft = state.question;
     if (!taskCapability?.supported && !await completeForWrite(state)) return;
-    if (!submissionAllowed.current) return;
-    const text = regenerate ? state.messages.at(-2)?.content || "" : state.question.trim();
+    if (!submissionAllowed.current || !owned(state) || selectedId.current !== state.id || !live.current.visible || state.question !== draft) return;
+    const text = regenerate ? state.messages.at(-2)?.content || "" : draft.trim();
     if (!text || text.length > 2000) return;
     if (!regenerate && !(await commitAnswerSelection(state))) return;
     if (!submissionAllowed.current) return;
     if (!owned(state) || selectedId.current !== state.id || !live.current.active || !live.current.visible ||
       taskCapability?.supported && (!client || client !== taskClient.current || state.pendingTask || taskScope.current !== taskCapability.instanceId)) return;
-    if (!regenerate && state.question.trim() !== text) return;
+    if (state.question !== draft) return;
     const history = regenerate ? state.messages.slice(0, -2) : state.messages;
     if ((state.session?.messageCount || history.length) >= 198 && !regenerate) { setError("当前会话已达到消息上限，请新建会话。"); return; }
     if (!state.id) {
@@ -652,7 +695,7 @@ export function useRag(options: Options) {
         ...(regenerate && (!retryingTask || state.task?.replaceLast) ? { replaceLast: true } : {}) };
       state.question = ""; state.error = "";
       try { setAnswerStartToken(value => value + 1); await client.submit(input); }
-      catch (failure) { if (owned(state)) { state.question = text; state.error = failure instanceof Error ? failure.message : "无法保存提交身份，尚未发起问答"; notify(); } }
+      catch (failure) { if (owned(state)) { state.question ||= draft || text; state.error = failure instanceof Error ? failure.message : "无法保存提交身份，尚未发起问答"; notify(); } }
       return;
     }
     const controller = new AbortController();
@@ -716,7 +759,7 @@ export function useRag(options: Options) {
     const retryingNavigation = Boolean(target && target !== loadedRoute.current);
     if ((!target || target === owner.id) && owner.editingId && owner.edits.has(owner.editingId)) return reloadQuestionEdit();
     if (!retryingNavigation && !owner.pendingSave && owner.task && taskClient.current && !owner.generating && !owner.saving) {
-      const selected = owner.task, revision = owner.viewRevision;
+      const selected = owner.task, revision = owner.viewRevision, confirmedQuestion = owner.question;
       const discard = selected.state === "succeeded" && selected.saveState !== "saved";
       if ((discard || owner.question.trim()) && !await live.current.onConfirm({ title: "重新读取当前会话？", message: "将放弃当前选中的未保存回答和草稿，其他问答结果不受影响。", confirmLabel: "重新读取", tone: "danger" })) return;
       if (!owned(owner) || owner.task?.id !== selected.id || owner.viewRevision !== revision) return;
@@ -724,7 +767,7 @@ export function useRag(options: Options) {
         if (discard) {
           owner.saving = true; notify(); await taskClient.current.remove(selected.id); taskSnapshots.current.delete(selected.id);
         }
-        await showSavedSession(owner, true);
+        await showSavedSession(owner, confirmedQuestion);
       } catch (failure) { if (owned(owner) && owner.task?.id === selected.id) { owner.saving = false; owner.saveError = failure instanceof Error ? failure.message : "放弃结果未完成，请重试"; notify(); } }
       return;
     }
@@ -732,7 +775,7 @@ export function useRag(options: Options) {
     if (!id || (!retryingNavigation && (owner.generating || owner.saving)) || !(await beforeLeave())) return;
     if (!retryingNavigation && (owner.unsaved || owner.question.trim()) && !await live.current.onConfirm({ title: "重新读取当前会话？", message: "将放弃该会话未保存的回答和草稿，重新读取已保存内容。", confirmLabel: "重新读取", tone: "danger" })) return;
     loadRequest.current?.abort(); const controller = new AbortController(); loadRequest.current = controller;
-    setInitializing(true); setNavigationError("");
+    setReadingSession(true); setNavigationError("");
     try {
       const result = await readSaved(id, controller.signal);
       if (!validSession(result.session) || result.session.id !== id) throw new Error("会话响应不完整，请重试");
@@ -742,7 +785,7 @@ export function useRag(options: Options) {
     } }
     finally {
       if (loadRequest.current === controller) loadRequest.current = null;
-      if (!controller.signal.aborted) setInitializing(false);
+      if (!controller.signal.aborted) setReadingSession(false);
     }
   }
   const sessionActivity: Record<string, "generating" | "saving" | "unsaved" | "unread"> = {};

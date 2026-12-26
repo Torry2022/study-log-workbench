@@ -18,6 +18,124 @@ async function setup(t) {
   t.after(() => controller.dispose());
   return { ...f, a, b, running, controller, busy };
 }
+test('input waits for both the transition and the saved conversation, including an overlapping new question', async t => {
+  const f = await setup(t), c = f.controller, get = f.transport.get;
+  await c.openSession(f.b.id);
+  const transitions = [];
+  c.view.onBeforeSessionChange = () => new Promise(resolve => transitions.push(resolve));
+  let finishRead;
+  f.transport.get = async path => {
+    if (path.includes(f.a.id)) await new Promise(resolve => { finishRead = resolve; });
+    return get(path);
+  };
+  const opening = c.openSession(f.a.id);
+  assert.equal(c.sessionLoading, true);
+  assert.equal(c.switchingSession, true);
+  transitions.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(c.switchingSession, true);
+  const fresh = c.newSession();
+  assert.equal(c.switchingSession, true);
+  finishRead();
+  await opening;
+  assert.equal(c.switchingSession, true, 'a late read cannot unlock a newer transition');
+  transitions.shift()();
+  await fresh;
+  assert.equal(c.sessionId, '');
+  assert.equal(c.switchingSession, false);
+  assert.equal(c.sessionLoading, false);
+  c.question = '新问题';
+  await c.loadSessions();
+  assert.equal(c.question, '新问题');
+});
+
+test('legacy history protects the original input until the read and transition both finish', async t => {
+  const f = await fixture(), target = session(), c = new f.QaSessionController(f.transport, qaView());
+  f.sessions.set(target.id, target);
+  c.activate();
+  t.after(() => c.dispose());
+  c.question = '切换前输入';
+  let release;
+  c.view.onBeforeSessionChange = () => new Promise(resolve => { release = resolve; });
+  const opening = c.openSession(target.id, true);
+  assert.equal(c.switchingSession, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(c.switchingSession, true);
+  await c.send();
+  assert.equal(c.question, '切换前输入');
+  assert.equal(f.requests.some(request => request.method === 'POST'), false);
+  release();
+  await opening;
+  assert.equal(c.switchingSession, false);
+  assert.equal(c.sessionId, target.id);
+  assert.equal(c.question, '');
+});
+
+test('a late answer selection cannot send or clear a changed question', async t => {
+  const f = await setup(t), c = f.controller;
+  await c.openSession(f.b.id);
+  let resume;
+  c.commitAnswerSelection = () => new Promise(resolve => { resume = resolve; });
+  c.question = '原问题';
+  const sending = c.send();
+  c.question = '新的追问';
+  resume(true);
+  await sending;
+  assert.equal(c.question, '新的追问');
+  assert.equal(c.sending, false);
+  assert.equal(f.requests.some(request => request.method === 'POST'), false);
+});
+
+test('failed navigation unlocks input and a same-session refresh never takes it away', async t => {
+  const f = await setup(t), c = f.controller, get = f.transport.get;
+  await c.openSession(f.b.id);
+  const refresh = c.readTaskSession(f.b.id, c.sessionRequestRevision);
+  assert.equal(c.sessionLoading, true);
+  assert.equal(c.switchingSession, false);
+  c.question = '刷新期间输入';
+  await refresh;
+  assert.equal(c.question, '刷新期间输入');
+  f.transport.get = async path => { if (path.includes(f.a.id)) throw Error('synthetic read failure'); return get(path); };
+  await c.openSession(f.a.id);
+  assert.equal(c.failedSessionId, f.a.id);
+  assert.equal(c.switchingSession, false);
+  assert.equal(c.sessionLoading, false);
+});
+
+test('a remote deletion keeps the unsent follow-up without recreating the deleted conversation', async t => {
+  const f = await setup(t), c = f.controller;
+  const nav = new f.QaNavigationController(f.transport, { active: () => true });
+  c.view.onSessionsChange = list => nav.acceptQaNavigation(list);
+  c.view.onTasksChange = list => nav.acceptQaTaskNavigation(list);
+  await nav.loadQaNavigation();
+  assert.ok(nav.qaSessions.some(item => item.id === f.b.id));
+  await c.openSession(f.b.id);
+  const draft = '  没有发送的追问\n第二行  ';
+  c.question = draft;
+  f.sessions.delete(f.b.id);
+  await c.readTaskSession(f.b.id, c.sessionRequestRevision);
+  assert.equal(c.sessionId, '');
+  assert.equal(c.question, draft);
+  assert.equal(c.sessionLoading, false);
+  assert.match(c.noticeMessage, /未发送/);
+  assert.ok(!c.sessions.some(item => item.id === f.b.id));
+  assert.ok(!nav.qaSessions.some(item => item.id === f.b.id), 'the sidebar must drop the deleted session');
+  assert.ok(nav.qaSessions.some(item => item.id === f.a.id));
+  assert.equal(f.requests.filter(request => request.method !== 'GET').length, 0);
+});
+
+test('retrying an old answer cannot replace a new unsent follow-up', async t => {
+  const f = await setup(t), c = f.controller;
+  f.running.state = 'failed'; f.running.revision++;
+  await f.client.refresh(); await c.openSession(f.a.id);
+  assert.equal(c.taskCanRetry, true);
+  c.question = '保留未发出的追问';
+  await c.retryAnswer(f.running.id);
+  await c.retryTask();
+  assert.equal(c.question, '保留未发出的追问');
+  assert.equal(f.requests.some(request => request.method === 'POST'), false);
+});
+
 test('approved switch from generating A to idle B discards input only after a successful read', async t => {
   const f = await setup(t), c = f.controller;
   await c.openSession(f.a.id); assert.equal(c.sending, true); assert.equal(f.busy.at(-1), false);

@@ -8,8 +8,9 @@ const source = (await readFile(new URL('../entry/src/main/ets/features/qa/QaPage
 const start = source.indexOf(".id('qa_send')"), end = source.indexOf('.onClick(', start);
 assert.ok(start >= 0 && end > start);
 const button = source.slice(start, end);
-const expression = (name, next) => {
-  const match = button.match(new RegExp('\\.' + name + '\\(([\\s\\S]*?)\\)\\s*\\.' + next + '\\('));
+const input = source.slice(source.indexOf(".id('qa_question_input')"), start);
+const expression = (name, next, control = button) => {
+  const match = control.match(new RegExp('\\.' + name + '\\(([\\s\\S]*?)\\)\\s*\\.' + next + '\\('));
   assert.ok(match, name); return match[1];
 };
 const helpers = ['composerText', 'stopButton', 'savingAnswer'].map(name =>
@@ -18,6 +19,8 @@ const module = { exports: {} };
 const code = ts.transpileModule(`export class ButtonState {
   ${helpers}
   ${source.match(/  private canAsk\(\): boolean \{[\s\S]*?\n  \}/)[0]}
+  inputEnabled() { return ${expression('enabled', 'onFocus', input)}; }
+  change = ${expression('onChange', 'onKeyPreIme', input)};
   enabled() { return ${expression('enabled', 'accessibilityText')}; }
   opacity() { return ${expression('opacity', 'enabled')}; }
   label() { return ${expression('accessibilityText', 'bindTips')}; }
@@ -33,6 +36,18 @@ function state(values = {}) {
       canSendModel: () => true, questionEdit: () => undefined, canQueueQuestion: () => false, queueBusy: false, queue: { items: [] }, ...values } });
   return host;
 }
+
+test('the native composer rejects late keyboard input during a session change only', () => {
+  const host = state({ switchingSession: true, sessionLoading: true, question: '保留当前问题' });
+  assert.equal(host.inputEnabled(), false);
+  host.change('迟到的输入', { value: '拼音' });
+  assert.equal(host.data.question, '保留当前问题');
+  assert.ok(!host.composingQuestion);
+  host.data.switchingSession = false;
+  assert.equal(host.inputEnabled(), true);
+  host.data.sending = true;
+  assert.equal(host.inputEnabled(), false);
+});
 
 test('native send stop and save states use the same action palette and disabled feedback', () => {
   for (const [values, enabled, label, color, opacity] of [

@@ -41,6 +41,7 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
     useState(value) { const index = cursor++; if (!(index in slots)) slots[index] = value;
       return [slots[index], next => { slots[index] = typeof next === 'function' ? next(slots[index]) : next; }]; },
     useCallback: (fn, deps) => memo(() => fn, deps, false),
+    useLayoutEffect: (fn, deps) => memo(fn, deps, true),
     useEffect: (fn, deps) => memo(fn, deps, true)
   };
   class ApiRequestError extends Error { constructor(message, status) { super(message); this.status = status; } }
@@ -366,14 +367,18 @@ test('capabilities and task client arriving before canonical recovery submit onc
   const canonical = f.holdRead(); f.render(); await canonical.started; await f.settle();
   assert.equal(f.ui.configured, true); assert.equal(f.ui.initializing, true); assert.equal(f.clients.length, 1);
   assert.equal(f.ui.submissionBlocked, true);
-  f.ui.setQuestion('正文恢复前不可提交'); f.render(); await f.ui.submit();
+  const staleInput = f.ui.setQuestion;
+  staleInput('正文恢复前不可提交'); f.render(); await f.ui.submit();
   assert.equal(f.requests.length, 0); assert.equal(f.allocatedIds.length, 0); assert.equal(f.routes.length, 0);
-  assert.equal(f.ui.question, '正文恢复前不可提交');
+  assert.equal(f.ui.question, '', 'input is locked until its conversation is known');
   canonical.release(); await f.settle();
   assert.equal(f.ui.initializing, false); assert.equal(f.ui.session.id, f.saved.id);
   assert.equal(f.ui.submissionBlocked, false);
   f.ui.setQuestion('合成先恢复客户端的下一问'); f.render();
+  staleInput('旧输入框的迟到事件'); f.render();
+  assert.equal(f.ui.question, '合成先恢复客户端的下一问');
   await f.ui.submit(); assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].question, '合成先恢复客户端的下一问');
 });
 
 test('closing the workspace retires the client and blocks stale submit handlers', async t => {

@@ -87,9 +87,9 @@ export function Workspace() {
     }
   }, [active, hosted, onboardingPending, logs.loading, logs.navigationLoading, logs.monthsLoading, logs.day, logs.error, logs.months.length]);
   const { confirmation, confirm, resolveConfirmation } = useConfirmation();
-  const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onRoute: logs.replaceRagSession });
-  const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
   const [feedback, setFeedback] = useFeedback();
+  const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onFeedback: setFeedback, onRoute: logs.replaceRagSession });
+  const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
   useEffect(() => {
     if (!active || !hosted) return;
     function dismissInvite() {
@@ -387,7 +387,7 @@ export function Workspace() {
         onSendQuestionEdit={() => void rag.sendQuestionEdit()}
         feedback={<>
           <InlineStatus show={Boolean(rag.taskConnectionError)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.taskConnectionError}</span><button type="button" onClick={rag.retryTaskConnection}>重试连接</button></div></InlineStatus>
-          <InlineStatus show={Boolean(rag.error && !rag.questionEdit?.orphaned)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.error}</span><button type="button" disabled={rag.saving || rag.generating || !active} onClick={() => void rag.reloadSession()}>重试</button>{!rag.questionEdit && <button type="button" onClick={rag.clearError}>关闭</button>}</div></InlineStatus>
+          <InlineStatus show={Boolean(rag.error && !rag.questionEdit?.orphaned)}><div className="rag-message-state error rag-navigation-error" role="alert"><CircleAlert size={15} aria-hidden="true" /><span>{rag.error}</span><button type="button" disabled={!active || rag.initializing || (rag.saving || rag.generating) && rag.activeSessionId === logs.selection.sessionId} onClick={() => void rag.reloadSession()}>重试</button>{!rag.questionEdit && <button type="button" onClick={rag.clearError}>关闭</button>}</div></InlineStatus>
           <InlineStatus show={Boolean(((!rag.serverTask || rag.savingSelection) && (rag.saveError || rag.saving)))}><div className={`rag-message-state ${rag.saveError ? "error" : "note"} rag-navigation-error`} role={rag.saveError ? "alert" : "status"}>{rag.saveError && <CircleAlert size={15} aria-hidden="true" />}<span>{rag.saveError || "正在保存问答历史…"}</span>{rag.saveError && <>{rag.canRetrySave && <button type="button" disabled={rag.saving || !active} onClick={rag.retrySave}>重试保存</button>}<button type="button" disabled={rag.saving || !active} onClick={() => void rag.reloadSession()}>{rag.savingSelection ? "重新读取会话" : rag.serverTask ? "放弃未保存回答并重新读取" : "放弃本地回答并重新读取"}</button></>}</div></InlineStatus>
         </>}
         availability={rag.canAsk ? undefined : {

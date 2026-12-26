@@ -93,6 +93,7 @@ export class QaSessionController {
   errorMessage: string = '';
   failedSessionId: string = '';
   sessionLoading: boolean = false;
+  switchingSession: boolean = false;
   noticeMessage: string = '';
   failedAttempt: QaAttempt | undefined = undefined;
   editingFailedId: string = '';
@@ -286,8 +287,8 @@ export class QaSessionController {
         saveError: task?.state === 'succeeded' && ['error', 'conflict'].includes(task.saveState) ? task.saveError || '回答已保留，尚未写入会话' : '',
         canSave: task?.state === 'succeeded' && task.saveState === 'error',
         canDiscard: task?.state === 'succeeded' && ['error', 'conflict'].includes(task.saveState),
-        canRetry: this.canSendModel() && !!task && task.id === latestTask(tasks, this.sessionId)?.id && ['failed', 'cancelled', 'interrupted'].includes(task.state) && !this.sessionLoading && !this.taskSaving && !this.sending && !this.blockTaskSubmission(false),
-        canRegenerate: this.canSendModel() && index === saved.length - 2 && answer.id === selected.id && !this.question.trim() && !this.sending && !this.taskSaving && !this.taskBlocked && !this.taskSaveError };
+        canRetry: this.canSendModel() && !!task && task.id === latestTask(tasks, this.sessionId)?.id && ['failed', 'cancelled', 'interrupted'].includes(task.state) && !this.question.trim() && !this.sessionLoading && !this.taskSaving && !this.sending && !this.blockTaskSubmission(false),
+        canRegenerate: this.canSendModel() && index === saved.length - 2 && answer.id === selected.id && !this.question.trim() && !this.sessionLoading && !this.sending && !this.taskSaving && !this.taskBlocked && !this.taskSaveError };
       const origin = tasks.find((task: QaTask) => `${task.id}:user` === question.id && !task.replaceLast);
       const renderedQuestion: QaAnswerMessage = { id: question.id, role: question.role, content: question.content,
         questionCreatedAt: origin?.createdAt };
@@ -364,7 +365,7 @@ export class QaSessionController {
     this.sessionRequestRevision += 1;
     this.sendRevision += 1;
     this.pendingSessionKey = '';
-    this.sessionLoading = false;
+    this.finishSessionChange();
     if (this.taskClient) { this.taskClient.stop(); this.sending = false; this.view.onBusyChange(false); return; }
     if (this.sending) {
       this.transport.cancelStream();
@@ -384,9 +385,9 @@ export class QaSessionController {
     try {
       const response = await this.transport.get<RagSessionsResponse>('/rag/sessions');
       if (revision !== this.historyLoadRevision) return;
-      this.remoteSessions = response.sessions;
-      this.sessions = response.sessions;
-      this.view.onSessionsChange(response.sessions);
+      this.remoteSessions = response.sessions.filter((session: RagSessionSummary) => !this.deletedSessions.has(session.id));
+      this.sessions = this.remoteSessions;
+      this.view.onSessionsChange(this.remoteSessions);
       if (this.taskClient) this.publishTaskSessions();
       this.view.onSessionsError('');
     } catch (error) {
@@ -395,12 +396,24 @@ export class QaSessionController {
     }
   }
 
-  async newSession(): Promise<void> {
+  // A background refresh reads the same conversation and can leave its composer editable.
+  private beginSessionChange(): number {
+    this.noticeMessage = '';
+    this.switchingSession = true;
+    this.sessionLoading = true;
+    return ++this.sessionRequestRevision;
+  }
+
+  private finishSessionChange(): void {
+    this.switchingSession = false;
+    this.sessionLoading = false;
+  }
+
+  async newSession(retainedQuestion: string = ''): Promise<void> {
     if (this.sending && !this.taskClient) return;
     this.failedSessionId = '';
     this.historyLoading = false; this.historyError = '';
-    this.sessionLoading = false;
-    const revision = ++this.sessionRequestRevision;
+    const revision = this.beginSessionChange();
     this.view.onActiveSessionChange('');
     if (this.messages.length > 0) await this.view.onBeforeSessionChange();
     if (revision !== this.sessionRequestRevision) return;
@@ -413,7 +426,8 @@ export class QaSessionController {
     this.messages = [];
     this.failedAttempt = undefined;
     this.reportPending();
-    this.question = '';
+    this.question = retainedQuestion;
+    this.view.onQuestionChange?.(this.question);
     this.statusText = '';
     this.errorMessage = '';
     this.sourceCitations = [];
@@ -424,6 +438,7 @@ export class QaSessionController {
       this.canonicalReadFailed = false;
       this.view.onBusyChange(false);
     }
+    this.finishSessionChange();
     this.view.resetComposerScroll();
     this.view.onActiveSessionChange('');
     this.view.afterFrame(() => {
@@ -485,8 +500,7 @@ export class QaSessionController {
     if (this.sending) return;
     this.failedSessionId = '';
     this.errorMessage = '';
-    this.sessionLoading = true;
-    const revision = ++this.sessionRequestRevision;
+    const revision = this.beginSessionChange();
     this.view.onActiveSessionChange(id);
     try {
       const response = await this.readSavedSession(id, false, true);
@@ -522,7 +536,7 @@ export class QaSessionController {
       this.view.onActiveSessionChange(this.sessionId);
       this.view.onSessionReady();
     } finally {
-      if (revision === this.sessionRequestRevision) this.sessionLoading = false;
+      if (revision === this.sessionRequestRevision) this.finishSessionChange();
     }
   }
 
@@ -545,7 +559,7 @@ export class QaSessionController {
   }
 
   async send(): Promise<void> {
-    if (!this.canSendModel()) return;
+    if (this.sessionLoading || !this.canSendModel()) return;
     if (this.taskClient) { await this.sendTask(); return; }
     if (!await this.completeForWrite() || !this.canSendModel()) return;
     const clean = this.question.trim();
@@ -867,18 +881,27 @@ export class QaSessionController {
         const remaining = this.taskClient?.tasks.some((task: QaTask) => task.applicable !== false && task.sessionId === id) || this.taskClient?.pending.some((input: QaTaskSubmission) => input.sessionId === id);
         if (Array.from(this.questionEdits.keys()).some((key: string) => key.startsWith(`${id}:`))) {
           this.deletedSessions.add(id); this.remoteSessions = this.remoteSessions.filter((session: RagSessionSummary) => session.id !== id);
+          this.view.onSessionsChange(this.remoteSessions);
           this.canonical.delete(id); this.messages = []; this.sending = false; this.pendingSessionKey = '';
           this.failedSessionId = ''; this.errorMessage = ''; this.noticeMessage = '会话已删除，编辑草稿仍保留，可复制或取消';
           this.publishTaskSessions(); this.reportPending(); return;
         }
         if (this.canonical.has(id) || this.remoteSessions.some((session: RagSessionSummary) => session.id === id)) {
           this.deletedSessions.add(id); this.remoteSessions = this.remoteSessions.filter((session: RagSessionSummary) => session.id !== id);
-          this.canonical.delete(id); await this.newSession(); this.noticeMessage = '该会话已被删除，已停止恢复'; this.publishTaskSessions();
+          this.view.onSessionsChange(this.remoteSessions);
+          this.canonical.delete(id);
+          // Detach deleted history before another transition can take the blank composer.
+          this.messages = [];
+          const draft = this.question;
+          await this.newSession(draft);
+          if (this.pageDisposed || this.sessionRequestRevision !== revision + 1) return;
+          this.noticeMessage = draft.trim() ? '原会话已删除。未发送的问题已保留，发送后会开始新问答。' : '该会话已被删除，已停止恢复';
+          this.publishTaskSessions();
         } else { this.canonicalReadFailed = false; if (!remaining && !this.sending) this.errorMessage = '该会话尚无已保存回答，可查看对应问题下保留的回答'; }
       } else { this.canonicalReadFailed = true; this.failedSessionId = id; this.pendingSessionKey = ''; this.errorMessage = error instanceof Error ? error.message : '会话读取失败，请重试'; this.view.onSessionReady(); }
     } finally {
       if (!this.pageDisposed && revision === this.sessionRequestRevision) {
-        this.sessionLoading = false; this.taskBlocked = this.blockTaskSubmission();
+        this.finishSessionChange(); this.taskBlocked = this.blockTaskSubmission();
         if (reconcileCommit && this.sessionId === id) { this.taskFingerprint = ''; this.applyTasks(); }
         if (!this.messages.length) { this.pendingSessionKey = ''; this.view.afterFrame(() => { if (revision === this.sessionRequestRevision) this.view.onSessionReady(); }); }
       }
@@ -887,10 +910,10 @@ export class QaSessionController {
 
   private async openTaskSession(id: string, discardInput: boolean = false): Promise<void> {
     const discardedDraft = discardInput ? this.question : undefined;
-    const revision = ++this.sessionRequestRevision;
+    const revision = this.beginSessionChange();
     await this.view.onBeforeSessionChange();
     if (this.pageDisposed || revision !== this.sessionRequestRevision) return;
-    this.sessionId = id; this.sessionVersion = this.canonical.get(id)?.version || ''; this.sessionLoading = true;
+    this.sessionId = id; this.sessionVersion = this.canonical.get(id)?.version || '';
     this.errorMessage = ''; this.failedSessionId = ''; this.taskFingerprint = ''; this.sessionDocumentKey = `task-session:${id}:${revision}`; this.pendingSessionKey = this.sessionDocumentKey;
     this.view.onActiveSessionChange(id); this.view.resetComposerScroll(); this.applyTasks();
     await this.readTaskSession(id, revision, true, discardedDraft);
@@ -935,13 +958,14 @@ export class QaSessionController {
   }
 
   private async sendTask(replaceLast: boolean = false, retryTaskId: string = ''): Promise<void> {
-    const client = this.taskClient, question = this.question.trim();
+    const client = this.taskClient, draft = this.question, question = draft.trim();
     if (!this.canSendModel()) { this.errorMessage = this.platformIssue(); return; }
     if (!client || this.questionEdit() || !question || question.length > 2000 || this.sending || this.sessionLoading || this.taskSaving || (retryTaskId ? this.blockTaskSubmission(false) : this.taskBlocked) || this.taskSaveError) return;
     if (!client.ready) { this.errorMessage = '任务协议尚未就绪，请重试检查'; return; }
     const originSessionId = this.sessionId;
     this.sending = true;
-    if ((!retryTaskId && !await this.commitAnswerSelection()) || !this.canSendModel()) {
+    if ((!retryTaskId && !await this.commitAnswerSelection()) || !this.canSendModel() ||
+      this.sessionLoading || this.sessionId !== originSessionId || this.question !== draft) {
       if (this.sessionId === originSessionId) this.sending = false;
       else { this.taskFingerprint = ''; this.applyTasks(); }
       return;
@@ -951,18 +975,19 @@ export class QaSessionController {
     const input: QaTaskSubmission = { submissionId: util.generateRandomUUID(), sessionId, baseVersion: this.canonical.get(sessionId)?.version || this.sessionVersion || null, question, mode: this.answerMode, replaceLast };
     if (retryTaskId) input.retryTaskId = retryTaskId;
     if (this.platformAccounts) input.modelId = this.platformModelId;
+    this.noticeMessage = '';
     this.question = ''; this.errorMessage = ''; this.sending = true; this.view.beforeSend(); this.view.showComposer();
     this.view.onBusyChange(false); this.view.onPendingChange(false);
     try { await client.submit(input); }
     catch (error) {
       if (this.pageDisposed || this.sessionId !== sessionId) return;
-      this.errorMessage = error instanceof Error ? error.message : '问答提交失败'; this.question ||= question; this.sending = false; this.view.onQuestionChange?.(this.question);
+      this.errorMessage = error instanceof Error ? error.message : '问答提交失败'; this.question ||= draft; this.sending = false; this.view.onQuestionChange?.(this.question);
     }
     this.taskFingerprint = ''; this.applyTasks();
   }
 
   async retryTask(): Promise<void> {
-    if (!this.canSendModel() || !this.selectedTask || !this.taskCanRetry || this.blockTaskSubmission(false)) return;
+    if (!this.canSendModel() || this.question.trim() || this.sessionLoading || !this.selectedTask || !this.taskCanRetry || this.blockTaskSubmission(false)) return;
     const original = this.selectedTask;
     this.question = original.question; await this.sendTask(original.replaceLast, original.id);
   }

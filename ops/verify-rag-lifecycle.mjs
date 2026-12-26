@@ -72,21 +72,47 @@ try {
       await page.route('**/api/rag/sessions/*/title', async route => { const response = await page.request.get(route.request().url().replace(/\/title$/, '')); await route.fulfill({ response }); });
       await page.goto(base); await login();
       const a = await seed('A'), b = await seed('B');
-      await page.getByRole('button', { name: '问答', exact: true }).filter({ visible: true }).click();
-      await open(b); await expect(main).toContainText('既有答B');
+      await page.waitForLoadState('networkidle');
+      await page.keyboard.press('Control+Alt+q');
+      await expect(input).toBeFocused();
+      await page.keyboard.insertText('生命周期合成快捷键草稿');
+      await expect(page.locator('.rag-session-main').filter({ hasText: a.title })).toBeVisible();
+      await expect(input).toHaveValue('生命周期合成快捷键草稿');
+      await expect(main.locator('.rag-message')).toHaveCount(0);
+      results.push({ engine, shortcutKeepsFirstInput: true });
+      for (const width of [390, 1440]) {
+        await page.waitForLoadState('networkidle');
+        await page.setViewportSize({ width, height: 844 });
+        const path = new RegExp(`/api/rag/sessions/${b.id}(?:[?]|$)`);
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const reading = page.waitForRequest(path);
+        await page.route(path, async route => { await gate; await route.continue(); }, { times: 1 });
+        try {
+          await page.goto(`${base}?view=qa&session=${b.id}`);
+          await reading;
+          await expect(input).toBeDisabled();
+          await expect(main.getByRole('button', { name: '发送问题', exact: true })).toBeDisabled();
+        } finally { release(); }
+        await input.fill('生命周期合成保留B草稿');
+        await expect(main).toContainText('既有答B');
+        await expect(input).toHaveValue('生命周期合成保留B草稿');
+        results.push({ engine, width, inputWaitsForTarget: true });
+      }
       let fail = true;
       const reads = [];
-      await page.route(/\/api\/rag\/sessions\/[a-f0-9-]+$/, async route => {
+      await page.route(url => /\/api\/rag\/sessions\/[a-f0-9-]+$/.test(url.pathname), async route => {
         if (route.request().method() === 'GET') {
-          reads.push(route.request().url().split('/').at(-1));
-          if (route.request().url().endsWith(a.id) && fail) { await route.fulfill({ status: 503, json: { error: '合成目标会话加载失败' } }); return; }
+          const id = new URL(route.request().url()).pathname.split('/').at(-1);
+          reads.push(id);
+          if (id === a.id && fail) { await route.fulfill({ status: 503, json: { error: '合成目标会话加载失败' } }); return; }
         }
         await route.continue();
       });
-      await input.fill('生命周期合成保留B草稿');
       await open(a); await expect(main.getByRole('alert')).toContainText('合成目标会话加载失败');
+      await expect(input).toBeEnabled(); await expect(input).toHaveValue('生命周期合成保留B草稿');
       fail = false; reads.length = 0;
-      await main.getByRole('button', { name: '重新读取', exact: true }).click();
+      await main.getByRole('alert').getByRole('button', { name: '重试', exact: true }).click();
       const confirmation = page.getByRole('alertdialog');
       await expect(confirmation).toHaveCount(0);
       await expect(main).toContainText('既有答A'); assert.deepEqual(reads, [a.id]);
@@ -97,7 +123,7 @@ try {
         mode = 'hold'; const runningPrevious = await send('重试期间后台B');
         fail = true; await open(a); await expect(main.getByRole('alert')).toContainText('合成目标会话加载失败');
         fail = false;
-        await main.getByRole('button', { name: '重新读取', exact: true }).click();
+        await main.getByRole('alert').getByRole('button', { name: '重试', exact: true }).click();
         await expect(main).toContainText('既有答A');
         await expect(page.getByRole('status', { name: '正在生成', exact: true })).toHaveCount(1);
         pending.get(runningPrevious.question).finish();
@@ -111,7 +137,7 @@ try {
         await expect(main.getByRole('button', { name: '重新生成', exact: true }).last()).toBeEnabled();
         await expect(page).toHaveURL(new RegExp(`session=${a.id}`));
         await expect(main.getByRole('alert')).toContainText('合成目标会话加载失败');
-        fail = false; await main.getByRole('button', { name: '重新读取', exact: true }).click();
+        fail = false; await main.getByRole('alert').getByRole('button', { name: '重试', exact: true }).click();
         await expect(main).toContainText('既有答A');
         results.push({ engine, completionPreservesRequestedRoute: true });
         await fresh(); mode = 'hold'; const first = await send('后台A');

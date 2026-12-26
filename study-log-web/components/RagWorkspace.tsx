@@ -134,6 +134,7 @@ export function RagWorkspace({
   const presented = useSmoothRagAnswer(output, generating, sessionNavigationToken, answerStartToken, enabled);
   const presenting = generating || presented.pending;
   const canAsk = !availability;
+  const composerDisabled = generating || initializing;
   const hasMessages = messages.length > 0;
 
   useEffect(() => {
@@ -144,11 +145,10 @@ export function RagWorkspace({
 
 
   useEffect(() => {
-    if (enabled && focusRequestToken > lastFocusToken.current) {
-      lastFocusToken.current = focusRequestToken;
-      textareaRef.current?.focus();
-    }
-  }, [enabled, focusRequestToken]);
+    if (!enabled || !canAsk || composerDisabled || focusRequestToken <= lastFocusToken.current) return;
+    lastFocusToken.current = focusRequestToken;
+    textareaRef.current?.focus();
+  }, [enabled, canAsk, composerDisabled, focusRequestToken]);
 
   useEffect(() => {
     if (!canAsk || question.trim() || generating) setComposerHidden(false);
@@ -462,7 +462,7 @@ export function RagWorkspace({
                 "帮我回顾最近记录的主要内容。",
                 "哪些记录讨论了同一个主题？",
                 "我记录过哪些尚未解决的问题？"
-              ].map(example => <button className="button secondary rag-example-question" type="button" key={example} disabled={generating}
+              ].map(example => <button className="button secondary rag-example-question" type="button" key={example} disabled={composerDisabled}
                 onClick={() => { onQuestionChange(example); textareaRef.current?.focus(); }}>{example}</button>)}
             </div>}
           />
@@ -579,7 +579,7 @@ export function RagWorkspace({
           placeholder={viewingPreviousAnswer ? "继续提问将依据当前所选回答" : "询问学习日志中的内容"}
           aria-label="输入知识库问题"
           rows={1}
-          disabled={generating}
+          disabled={composerDisabled}
           onFocus={() => setComposerHidden(false)}
         />
         <div className={modelPicker ? "rag-hosted-controls" : "rag-local-controls"}>
@@ -589,7 +589,7 @@ export function RagWorkspace({
               type="button"
               className={answerMode === "logs_only" ? "active" : ""}
               onClick={() => onAnswerModeChange("logs_only")}
-              disabled={generating}
+              disabled={composerDisabled}
             >
               仅依据日志
             </button>
@@ -597,7 +597,7 @@ export function RagWorkspace({
               type="button"
               className={answerMode === "logs_and_general" ? "active" : ""}
               onClick={() => onAnswerModeChange("logs_and_general")}
-              disabled={generating}
+              disabled={composerDisabled}
             >
               日志 + 通用知识
             </button>

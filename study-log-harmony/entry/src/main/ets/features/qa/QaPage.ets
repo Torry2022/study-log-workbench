@@ -166,6 +166,7 @@ export struct QaPage {
 
   private blurQuestion(): void {
     this.questionFocused = false;
+    this.composingQuestion = false;
   }
 
   aboutToDisappear(): void { this.releaseHoverPointer(); this.data.dispose(); this.blurQuestion(); }
@@ -215,7 +216,7 @@ export struct QaPage {
   }
 
   private useExampleQuestion(question: string): void {
-    if (!this.data.canSendModel() || this.data.sending || this.data.question.trim() || this.composingQuestion) return;
+    if (!this.data.canSendModel() || this.data.switchingSession || this.data.sending || this.data.question.trim() || this.composingQuestion) return;
     this.data.question = question;
     this.onDraftChange(true);
     this.setComposerHidden(false);
@@ -225,9 +226,9 @@ export struct QaPage {
 
   private editFailedQuestion(id: string): void {
     const attempt = this.data.failedAttempt;
-    if (!this.data.canSendModel() || !attempt || attempt.answerId !== id || this.data.sending) return;
+    if (!this.data.canSendModel() || !attempt || attempt.answerId !== id || this.data.switchingSession || this.data.sending) return;
     const restore = (): void => {
-      if (!this.data.canSendModel() || this.data.failedAttempt !== attempt || this.data.sending) return;
+      if (!this.data.canSendModel() || this.data.failedAttempt !== attempt || this.data.switchingSession || this.data.sending) return;
       this.data.question = attempt.request.question;
       this.data.editingFailedId = id;
       this.data.answerMode = attempt.request.mode || 'logs_only';
@@ -588,7 +589,7 @@ export struct QaPage {
                       .border({ width: 1, color: $r('app.color.hairline') })
                       .borderRadius(8)
                       .id(`qa_example_${index}`)
-                      .enabled(!this.data.sending && !this.data.question.trim())
+                      .enabled(!this.data.switchingSession && !this.data.sending && !this.data.question.trim())
                       .onClick(() => this.useExampleQuestion(question))
                   })
                 }.width('100%').constraintSize({ maxWidth: 480 })
@@ -619,7 +620,7 @@ export struct QaPage {
                 },
                 onQaAttemptAction: (id: string, action: string) => {
                   const attempt = this.data.failedAttempt;
-                  if (!attempt || attempt.answerId !== id || this.data.sending) return;
+                  if (!attempt || attempt.answerId !== id || this.data.switchingSession || this.data.sending) return;
                   if (action === 'retry') this.data.runAttempt(attempt);
                   else if (action === 'edit') this.editFailedQuestion(id);
                 },
@@ -703,7 +704,7 @@ export struct QaPage {
                       .key('qa_question_input').id('qa_question_input')
                       .monopolizeEvents(true)
                       .backgroundColor(Color.Transparent).border({ width: 0 }).borderRadius(0)
-                      .enabled(!this.data.sending && !this.data.questionEdit())
+                      .enabled(!this.data.switchingSession && !this.data.sending && !this.data.questionEdit())
                       .onFocus(() => this.focusQuestion())
                       .onBlur(() => this.blurQuestion())
                       .onTextSelectionChange((start: number, end: number) => {
@@ -711,13 +712,14 @@ export struct QaPage {
                         this.questionSelectionEnd = end;
                       })
                       .onChange((value: string, preview?: PreviewText) => {
+                        if (this.data.switchingSession) return;
                         this.composingQuestion = !!preview?.value;
                         this.data.question = value;
                         this.onDraftChange(!!value.trim());
                         if (value.trim()) this.setComposerHidden(false);
                       })
                       .onKeyPreIme((event: KeyEvent) => {
-                        if (this.composingQuestion) return false;
+                        if (this.data.switchingSession || this.composingQuestion) return false;
                         if (workspaceKey(event, KeyCode.KEYCODE_ENTER, false, true)) {
                           const start = this.questionSelectionStart;
                           this.data.question = this.data.question.slice(0, start) + '\n' + this.data.question.slice(this.questionSelectionEnd);
@@ -743,7 +745,7 @@ export struct QaPage {
                           .fontColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.ink') : $r('app.color.muted'))
                           .backgroundColor(this.data.answerMode === 'logs_and_general' ? $r('app.color.canvas') : Color.Transparent)
                           .onClick(() => this.data.answerMode = 'logs_and_general')
-                      }.height(42).padding(3).backgroundColor($r('app.color.surface_soft'))
+                      }.enabled(!this.data.switchingSession).height(42).padding(3).backgroundColor($r('app.color.surface_soft'))
                       .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(6).clip(true)
                       Blank()
                       Button({ type: ButtonType.Normal }) {
@@ -754,10 +756,10 @@ export struct QaPage {
                       .id('qa_send')
                       .backgroundColor(this.data.sending ? $r('app.color.surface_dark') : $r('app.color.primary'))
                       .fontColor(Color.White)
-                      .opacity(this.data.sending && (this.data.receivedDone || !!this.data.pendingWrite) ||
+                      .opacity(this.data.switchingSession || this.data.sending && (this.data.receivedDone || !!this.data.pendingWrite) ||
                         !this.data.sending && (this.data.sessionLoading || this.data.question.trim().length === 0) ? 0.58 : 1)
-                      .enabled(this.data.sending ? !this.data.receivedDone && !this.data.pendingWrite :
-                        this.canAsk() && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0)
+                      .enabled(!this.data.switchingSession && (this.data.sending ? !this.data.receivedDone && !this.data.pendingWrite :
+                        this.canAsk() && !this.data.questionEdit() && !this.data.sessionLoading && !this.data.taskSaving && !this.data.taskBlocked && !this.data.taskSaveError && this.data.question.trim().length > 0))
                       .accessibilityText(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
                         '正在保存回答' : '停止生成') : '发送问题')
                       .bindTips(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?

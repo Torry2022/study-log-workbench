@@ -3,34 +3,58 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { DiagnosticRecord, diagnostics } from '../diagnostics/Diagnostics';
 import { saveExport } from '../files/DocumentExport';
+import { apiClient } from '../network/ApiClient';
 
 class DiagnosticBundle { records: DiagnosticRecord[] = []; }
 
 @Component
 export struct DiagnosticsPanel {
-  @Prop embedded: boolean = false;
   @State private hours: number = 24;
   @State private recordCount: number = 0;
   @State private busy: boolean = false;
   @State private confirmClear: boolean = false;
   @State private hoveredRange: number = -1;
   @State private issue: string = '';
-  aboutToAppear(): void { this.refresh(); }
+  private revision: number = 0;
+  aboutToAppear(): void { this.runAction('read'); }
+  aboutToDisappear(): void { this.revision++; }
+
+  private async runAction(action: 'read' | 'export' | 'clear'): Promise<void> {
+    if (this.busy) return;
+    const revision = this.revision;
+    const binding = apiClient.getConnectionBinding();
+    const current = (): boolean => this.revision === revision && apiClient.getConnectionBinding() === binding;
+    this.busy = true;
+    if (action === 'read') this.recordCount = 0;
+    this.issue = '';
+    try {
+      const active = await apiClient.confirmSession().catch(() => false);
+      if (!current()) return;
+      if (!active) {
+        this.issue = '无法确认登录状态，请检查网络后重试';
+        return;
+      }
+      if (action === 'clear') this.clear();
+      else if (action === 'export') await this.exportFile(current);
+      else this.refresh();
+    } finally {
+      if (this.revision === revision) this.busy = false;
+    }
+  }
+
   private refresh(): void {
     try {
       this.recordCount = (JSON.parse(diagnostics.export(this.hours)) as DiagnosticBundle).records.length;
       this.issue = diagnostics.limited ? '存储空间受限，当前可导出已保留的记录' : '';
     } catch (_) { this.recordCount = 0; this.issue = '记录读取失败，请重新打开窗口'; }
   }
-  private async exportFile(): Promise<void> {
-    this.busy = true;
+  private async exportFile(current: () => boolean): Promise<void> {
     try {
       const data = new util.TextEncoder().encodeInto(diagnostics.export(this.hours)).buffer as ArrayBuffer;
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      if (await saveExport(context, 'study-log-diagnostics.json', data, () => true))
+      if (await saveExport(context, 'study-log-diagnostics.json', data, current))
         appFeedback.show('诊断文件已导出', 'success');
     } catch (_) { this.issue = '导出失败，请重试'; }
-    finally { this.busy = false; }
   }
   private clear(): void {
     this.confirmClear = false;
@@ -56,17 +80,17 @@ export struct DiagnosticsPanel {
                 .borderRadius(8).clip(true)
                 .attributeModifier(new InteractiveSurface(this.hours === hours ? $r('app.color.canvas') : Color.Transparent, this.hoveredRange === hours))
                 .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredRange = hover ? hours : -1))
-                .enabled(!this.busy && !this.confirmClear).onClick(() => { this.hours = hours; this.refresh(); })
+                .enabled(!this.busy && !this.confirmClear).onClick(() => { this.hours = hours; this.runAction('read'); })
             })
           }.width('100%').padding(4).backgroundColor($r('app.color.surface_soft')).borderRadius(10)
-          Text(this.recordCount ? '所选范围内有 ' + this.recordCount + ' 条记录' : '所选范围内暂无记录')
+          Text(this.busy && !this.recordCount ? '正在读取记录' : this.recordCount ? '所选范围内有 ' + this.recordCount + ' 条记录' : '所选范围内暂无记录')
             .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.ink')).width('100%').margin({ top: 18 })
           if (!this.confirmClear) {
             Text('文件包含操作时间、应用版本、请求状态和运行事件。日志正文、搜索词、账号和凭据不会写入。文件保存到本机。')
               .fontSize(13).lineHeight(20).fontColor($r('app.color.muted')).width('100%').margin({ top: 10 })
           }
           InlineStatus({ text: this.issue, compact: true, error: true })
-        }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 18, bottom: 18, left: this.embedded ? 16 : 20, right: this.embedded ? 16 : 20 }).constraintSize({ maxWidth: 600 })
+        }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 18, bottom: 18, left: 16, right: 16 }).constraintSize({ maxWidth: 600 })
       }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
       if (this.confirmClear) {
         Text('将清空本机保留的全部诊断记录，包括所选范围以外的记录。学习日志不受影响。')
@@ -77,10 +101,11 @@ export struct DiagnosticsPanel {
           available: !this.busy && this.recordCount > 0, onAction: () => { this.confirmClear = !this.confirmClear; } })
         Blank()
         if (this.confirmClear) {
-          ToolbarAction({ label: '确认清空', showIcon: false, danger: true, controlHeight: 44, onAction: () => this.clear() })
+          ToolbarAction({ label: '确认清空', showIcon: false, danger: true, controlHeight: 44,
+            available: !this.busy, busy: this.busy, onAction: () => this.runAction('clear') })
         } else {
           ToolbarAction({ label: '导出日志', useSymbol: true, symbol: $r('sys.symbol.square_and_arrow_down'), primary: true, controlHeight: 44,
-            available: !this.busy && this.recordCount > 0, busy: this.busy, onAction: () => this.exportFile() })
+            available: !this.busy && this.recordCount > 0, busy: this.busy && this.recordCount > 0, onAction: () => this.runAction('export') })
         }
       }.width('100%').padding({ left: 20, right: 20, top: 12, bottom: 12 }).flexShrink(0)
         .border({ width: { top: 1 }, color: $r('app.color.hairline') })

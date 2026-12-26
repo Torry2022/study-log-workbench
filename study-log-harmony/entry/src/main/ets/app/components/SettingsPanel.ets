@@ -51,7 +51,7 @@ export struct SettingsPanel {
   @State private aiEditor: AiSettingsEditor = new AiSettingsEditor(apiClient, instanceStore);
   @State private aiDetailsOpen: boolean = false;
   @StorageLink('themePreference') private themePreference: string = 'system';
-  @Prop connected: boolean = true;
+  @Prop connected: boolean = false;
   @Prop disconnecting: boolean = false;
   @Prop changingConnection: boolean = false;
   @ObjectLink connection: ConnectionController;
@@ -107,6 +107,7 @@ export struct SettingsPanel {
 
   private currentSection(): string {
     if (this.changingConnection) return 'records';
+    if (!this.connected && this.section === 'diagnostics') return 'about';
     if (!this.connected && (this.section === 'records' || this.section === 'ai')) return 'reading';
     return this.section === 'menu' && this.wide() ? (this.connected ? 'records' : 'reading') : this.section;
   }
@@ -126,7 +127,7 @@ export struct SettingsPanel {
   }
 
   private selectSection(section: string): void {
-    if (section !== 'diagnostics' && !this.sections().includes(section)) return;
+    if (section === 'diagnostics' ? !this.connected : !this.sections().includes(section)) return;
     if (this.changingConnection) return;
     if (this.aiEditor.editing && section !== 'ai') {
       this.requestClose(() => { this.aiEditor.dispose(); this.selectSection(section); });
@@ -424,8 +425,10 @@ export struct SettingsPanel {
           Text('应用版本').fontSize(14).fontColor($r('app.color.ink')).layoutWeight(1)
           Text(this.version).fontSize(13).fontColor($r('app.color.muted'))
         }.width('100%').height(52).padding({ left: 16, right: 16 })
-        Divider().color($r('app.color.hairline'))
-        this.actionRow('诊断日志', 'settings_open_diagnostics', () => this.selectSection('diagnostics'))
+        if (this.connected) {
+          Divider().color($r('app.color.hairline'))
+          this.actionRow('诊断日志', 'settings_open_diagnostics', () => this.selectSection('diagnostics'))
+        }
       }.width('100%').backgroundColor($r('app.color.surface_soft')).borderRadius(12).clip(true)
         .border({ width: 1, color: $r('app.color.hairline') })
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -483,7 +486,7 @@ export struct SettingsPanel {
                       .fontColor($r('app.color.ink')).layoutWeight(1)
                   }.width('100%').padding({ left: 20, right: 32, top: 16 })
                 }
-                DiagnosticsPanel({ embedded: true }).layoutWeight(1)
+                DiagnosticsPanel().layoutWeight(1)
               }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))
                 .transition(this.wide() ? TransitionEffect.IDENTITY : secondaryPageTransition())
             } else if (this.changingConnection && !this.wide()) {

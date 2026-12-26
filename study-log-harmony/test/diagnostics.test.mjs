@@ -73,3 +73,58 @@ test('failed native clear preserves the recorded events and the active flow',()=
   assert.notEqual(store.currentFlow(),flow);
   assert.deepEqual(load().records,[]);
 });
+
+test('diagnostic actions require a current session until the picker returns', async () => {
+  const read = file => readFile(new URL('../entry/src/main/ets/common/' + file + '.ets', import.meta.url), 'utf8');
+  const [panel, document, api] = await Promise.all(['ui/DiagnosticsPanel', 'files/DocumentExport', 'network/ApiClient'].map(read));
+  const methods = panel.slice(panel.indexOf('  private revision:'), panel.indexOf('  build()'));
+  const confirm = api.slice(api.indexOf('  async confirmSession('), api.indexOf('  setUnauthorizedHandler('));
+  const code = ts.transpileModule(document.slice(document.indexOf('export async function saveExport')) +
+    '\nexport class Client {\n' + confirm + '\n}\nexport class Panel {\n' + methods + '\n}', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  });
+  const module = { exports: {} }, writes = [];
+  let select, started, expired = 0;
+  const context = { module, exports: module.exports,
+    diagnostics: { export: () => '{"records":[{}]}', clear: () => writes.push('clear') },
+    util: { TextEncoder: class { encodeInto() { return new Uint8Array(1); } } },
+    picker: { DocumentSaveOptions: class {}, DocumentViewPicker: class {
+      save() { return new Promise(resolve => { select = resolve; started(); }); }
+    } },
+    fileIo: { OpenMode: {}, openSync: uri => ({ fd: uri }), writeSync: fd => writes.push(fd), closeSync() {} },
+    appFeedback: { show: () => writes.push('success') }
+  };
+  runInNewContext(code.outputText, context);
+  const client = context.apiClient = new module.exports.Client();
+  client.getConnectionBinding = () => client.token;
+  client.onUnauthorized = () => expired++;
+  const page = new module.exports.Panel();
+  page.getUIContext = () => ({ getHostContext: () => ({}) });
+  await page.runAction('clear');
+  client.token = 'synthetic';
+  client.request = async () => ({ authenticated: false });
+  await page.runAction('export');
+  assert.equal(expired, 1);
+  client.request = async () => ({ authenticated: 'false' });
+  await page.runAction('clear');
+  client.request = async () => { throw Error('offline'); };
+  await page.runAction('clear');
+  assert.equal(expired, 1);
+  assert.deepEqual(writes, []);
+  client.request = async () => ({ authenticated: true });
+  await page.runAction('read');
+  assert.equal(page.recordCount, 1);
+  for (const reason of ['close', 'switch', 'current']) {
+    const pickerPanel = new module.exports.Panel();
+    pickerPanel.getUIContext = page.getUIContext;
+    const opened = new Promise(resolve => { started = resolve; });
+    const pending = pickerPanel.runAction('export');
+    await opened;
+    if (reason === 'close') pickerPanel.aboutToDisappear();
+    if (reason === 'switch') client.token = 'another';
+    select([reason]);
+    await pending;
+  }
+  await page.runAction('clear');
+  assert.deepEqual(writes, ['current', 'success', 'clear', 'success']);
+});

@@ -99,8 +99,9 @@ export function createBrowserDiagnosticStore(key) {
     },
     flush,
     limited: () => limited,
-    clear() {
+    clear(signal) {
       return locked(() => {
+        signal?.throwIfAborted();
         localStorage.removeItem(key);
         localStorage.setItem(resetKey, crypto.randomUUID());
         clearTimeout(timer); timer = undefined;

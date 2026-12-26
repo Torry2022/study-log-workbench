@@ -37,7 +37,16 @@ try {
       for (const mobile of [false, true]) for (const colorScheme of ['light', 'dark']) {
         const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, colorScheme });
         await page.goto(url);
-        await page.getByLabel('访问密码').fill('synthetic-password');
+        const password = page.getByLabel('访问密码');
+        await expect(password).toBeVisible();
+        await expect(page.getByText('诊断日志', { exact: true })).toHaveCount(0);
+        await page.route('**/api/auth/login', route => route.fulfill({ status: 401, json: { error: 'PRIVATE_DETAIL' } }), { times: 1 });
+        await password.fill('wrong-password');
+        await page.getByRole('button', { name: '登录', exact: true }).click();
+        await expect(page.locator('form').getByRole('alert')).toHaveText('密码错误，请重新输入');
+        await expect(page.getByText(/诊断日志|导出日志|清空记录|PRIVATE_DETAIL/)).toHaveCount(0);
+        await password.fill('synthetic-password');
+        await expect(page.locator('form').getByRole('alert')).toBeHidden();
         await page.getByRole('button', { name: '登录', exact: true }).click();
         await expect(page.locator('.workspace')).toBeVisible();
         if (name === 'chromium' && !mobile && colorScheme === 'light') {
@@ -108,6 +117,19 @@ try {
         dialog = await open(); await expect(dialog).toContainText('无法读取设置');
         fail = false; await dialog.getByRole('button', { name: '重试' }).click(); await expect(dialog).toContainText('synthetic-model');
         await dialog.getByRole('button', { name: '关闭设置' }).click(); await expect(dialog).toBeHidden();
+        if (!mobile) {
+          await page.getByRole('button', { name: '打开设置' }).click();
+          await dialog.getByRole('button', { name: '关于', exact: true }).click();
+          await dialog.getByRole('button', { name: '诊断日志' }).click();
+          await expect(dialog.getByRole('button', { name: '导出日志' })).toBeEnabled();
+          let downloaded = false;
+          page.on('download', () => { downloaded = true; });
+          await page.context().clearCookies();
+          await dialog.getByRole('button', { name: '导出日志' }).click();
+          await expect(password).toBeVisible();
+          await expect(dialog).toBeHidden();
+          expect(downloaded).toBe(false);
+        }
         await page.close();
       }
     } finally { await browser.close(); }

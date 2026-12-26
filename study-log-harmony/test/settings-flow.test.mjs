@@ -47,6 +47,24 @@ test('actual settings use the content-width 840 boundary, four connected section
   page.selectSection('records'); assert.equal(page.currentSection(), 'reading');
 });
 
+test('diagnostics are available under About only while connected', () => {
+  for (const width of [390, 1040]) {
+    const { page } = fixture(width, false);
+    page.selectSection('about');
+    page.selectSection('diagnostics');
+    assert.equal(page.section, 'about');
+    page.connected = true;
+    page.selectSection('diagnostics');
+    assert.equal(page.currentSection(), 'diagnostics');
+    page.requestBack();
+    assert.equal(page.currentSection(), 'about');
+    page.selectSection('diagnostics');
+    page.connected = false;
+    assert.equal(page.currentSection(), 'about');
+  }
+  assert.match(source, /if \(this\.connected\) \{\s*Divider\(\)[^\n]*\s*this\.actionRow\('诊断日志'/);
+});
+
 test('section and width navigation preserve AI state and request ownership instead of reloading on every layout', () => {
   const { page, reads } = fixture();
   page.selectSection('ai'); assert.equal(page.currentSection(), 'ai'); assert.deepEqual(reads, ['scroll-top', 'load']);

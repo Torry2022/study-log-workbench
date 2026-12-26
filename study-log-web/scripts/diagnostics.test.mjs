@@ -42,6 +42,41 @@ test('export ranges are exactly 1h, 24h, 3d and all; unsupported values use 24h'
     assert.equal(core.exportBundle(rows,'browser',hours,now).records.length,count);
 });
 
+test('Windows records before login but verifies the current session for every read and clear', async () => {
+  const { registerDiagnosticHandlers } = await import('../../ops/electron/diagnostics.mjs');
+  const handlers = new Map(), calls = [];
+  let trusted = true, session = { authenticated: false }, leave = false;
+  const event = { senderFrame: { url: 'https://workspace.example/study-log/' }, sender: { session: {
+    fetch: async (url, init) => {
+      assert.equal(url, 'https://workspace.example/study-log/api/auth/me');
+      assert.equal(init.credentials, 'include');
+      assert.equal(init.cache, 'no-store');
+      assert.equal(init.redirect, 'error');
+      if (leave) trusted = false;
+      return Response.json(session);
+    }
+  } } };
+  registerDiagnosticHandlers({ handle: (key, handler) => handlers.set(key, handler) }, {
+    record: value => calls.push(value), read: hours => calls.push(hours), clear: () => calls.push('clear')
+  }, () => trusted);
+  const invoke = (action, value) => handlers.get('diagnostics:' + action)(event, value);
+  await invoke('record', 'auth.rejected');
+  await assert.rejects(invoke('read', 24), /Unauthorized/);
+  await assert.rejects(invoke('clear'), /Unauthorized/);
+  session = { authenticated: 'false' };
+  await assert.rejects(invoke('read', 24), /Unauthorized/);
+  session = { authenticated: true };
+  await invoke('read', 24);
+  await invoke('clear');
+  session = { authenticated: false };
+  await assert.rejects(invoke('clear'), /Unauthorized/);
+  session = { authenticated: true };
+  leave = true;
+  await assert.rejects(invoke('read', 24), /Unauthorized/);
+  await assert.rejects(invoke('record', 'app.start'), /Unauthorized/);
+  assert.deepEqual(calls, ['auth.rejected', 24, 'clear']);
+});
+
 test('Windows file store survives restart, sanitizes old files, respects clear and bounds', async () => {
   const { createDiagnosticStore }=await import('../../ops/electron/diagnostics.mjs');
   const root=await mkdtemp(path.join(os.tmpdir(),'study-diagnostics-'));
@@ -83,6 +118,11 @@ test('browser tabs merge batches and clearing invalidates even unflushed events 
   a.record(row(1)); b.record(row(2));
   await Promise.all([a.flush(), b.flush()]);
   assert.deepEqual((await a.flush()).map(r => r.count), [1,2]);
+  const access = new AbortController();
+  const queuedClear = a.clear(access.signal);
+  access.abort();
+  await assert.rejects(queuedClear, { name: 'AbortError' });
+  assert.deepEqual((await b.flush()).map(r => r.count), [1,2]);
   b.record(row(3));
   await a.clear();
   assert.deepEqual(await b.flush(), []);

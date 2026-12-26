@@ -39,6 +39,8 @@ export class ApiStreamCancelledError extends Error {
   constructor() { super('请求已取消'); this.name = 'ApiStreamCancelledError'; }
 }
 
+interface SessionStatus { authenticated: boolean; }
+
 export class ApiClient {
   private async diagnosticFetch(session: rcp.Session, path: string, request: rcp.Request): Promise<rcp.Response> {
     const requestId = diagnostics.newRequest(), flowId = diagnostics.currentFlow();
@@ -74,6 +76,16 @@ export class ApiClient {
   getToken(): string { return this.token; }
   getSessionRevision(): number { return this.sessionRevision; }
   getConnectionBinding(): string { return `${activeInstance.revision}:${this.sessionRevision}`; }
+
+  async confirmSession(): Promise<boolean> {
+    if (!this.token) return false;
+    const binding = this.getConnectionBinding();
+    // Checking access must not add events to the records being counted, exported or cleared.
+    const status = await this.request<SessionStatus>('/auth/me', 'GET', undefined, undefined, '', undefined, false);
+    if (binding !== this.getConnectionBinding()) return false;
+    if (status?.authenticated === false) this.onUnauthorized();
+    return status?.authenticated === true;
+  }
 
   setUnauthorizedHandler(handler: () => void): () => void {
     this.onUnauthorized = handler;
@@ -277,7 +289,7 @@ export class ApiClient {
   }
 
   private async request<T>(path: string, method: rcp.HttpMethod, body?: object,
-    cancellation?: ReadCancellation, expectedInstanceId: string = '', operation?: AiOperationHeaders): Promise<T> {
+    cancellation?: ReadCancellation, expectedInstanceId: string = '', operation?: AiOperationHeaders, recordRequest: boolean = true): Promise<T> {
     cancellation?.check();
     const instanceRevision = activeInstance.revision;
     const sessionRevision = this.sessionRevision;
@@ -301,7 +313,8 @@ export class ApiClient {
         catch (_) { /* The read may have just completed. */ }
       });
       if (method === 'GET') deadline = setTimeout(() => { timedOut = true; try { session.cancel(request); } catch (_) {} }, 10000);
-      const response = await this.diagnosticFetch(session, path, request).catch((error: BusinessError) => {
+      const pending = recordRequest ? this.diagnosticFetch(session, path, request) : session.fetch(request);
+      const response = await pending.catch((error: BusinessError) => {
         cancellation?.check();
         throw new ApiError('无法连接服务器，请检查网络后重试', 0, String(timedOut ? 1007900028 : error.code || 'NETWORK_ERROR'));
       });

@@ -1,6 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+export function registerDiagnosticHandlers(ipcMain, diagnostics, trusted) {
+  for (const action of ['record', 'read', 'clear']) ipcMain.handle('diagnostics:' + action, async (event, value) => {
+    if (!trusted(event)) throw Error('Unauthorized');
+    if (action === 'record') return diagnostics.record(value);
+
+    // The login page and the signed-in workspace share a renderer and origin.
+    const url = new URL('/study-log/api/auth/me', event.senderFrame.url);
+    const response = await event.sender.session.fetch(url.href, {
+      credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok || (await response.json())?.authenticated !== true || !trusted(event)) throw Error('Unauthorized');
+    return action === 'read' ? diagnostics.read(value) : diagnostics.clear();
+  });
+}
+
 export function createDiagnosticStore(directory, core, version) {
   const file = path.join(directory, 'technical-v1.json');
   let rows = [], loaded = false, queue = Promise.resolve(), pending = 0, timer;

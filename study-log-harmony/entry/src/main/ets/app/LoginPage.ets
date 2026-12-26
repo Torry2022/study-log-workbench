@@ -92,7 +92,8 @@ export struct LoginPage {
       if (error instanceof ApiError && error.statusCode === 401 && activeInstance.namespace) {
         this.errorMessage = '登录已过期，请重新输入密码';
       } else {
-        this.errorMessage = loginErrorMessage(error, '无法恢复连接，请检查服务器地址和网络后重试');
+        const fallback = '无法恢复连接，请检查服务器地址和网络后重试';
+        this.errorMessage = error instanceof ApiError ? fallback : loginErrorMessage(error, fallback);
       }
     } finally {
       if (generation === this.generation) {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { createDiagnosticStore } from './diagnostics.mjs';
+import { createDiagnosticStore, registerDiagnosticHandlers } from './diagnostics.mjs';
 import { createEditorDraftStore } from './local-drafts.mjs';
 import { normalizeOrigin, checkCapabilities, connectServer, inspectServer } from './server-connection.mjs';
 import { checkForUpdate, parseVersion } from './updates.mjs';
@@ -145,10 +145,7 @@ function trusted(event) {
       && workspaceUrl() && new URL(event.senderFrame.url).origin === new URL(workspaceUrl()).origin;
   } catch { return false; }
 }
-for (const action of ['record','read','clear']) ipcMain.handle('diagnostics:' + action, (event, value) => {
-  if (!trusted(event)) throw Error('Unauthorized');
-  return action === 'record' ? diagnostics.record(value) : action === 'read' ? diagnostics.read(value) : diagnostics.clear();
-});
+registerDiagnosticHandlers(ipcMain, diagnostics, trusted);
 const editorDrafts = createEditorDraftStore(path.join(app.getPath('userData'), 'editor-drafts'), { atomicPrivateFile, privateDirectory, assertNoLinks });
 function draftOwner(event) {
   if (!trusted(event)) throw Error('无效窗口');

@@ -1,8 +1,7 @@
 "use client";
 import { withBasePath } from "@/lib/base-path";
 import { diagnosticFetch, recordLogin } from "@/lib/diagnostics";
-import { Button, LoginIdentity, PasswordInput } from "@study-log/ui";
-import { DiagnosticsDialog } from "./DiagnosticsPanel";
+import { Button, InlineStatus, LoginIdentity, PasswordInput } from "@study-log/ui";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CircleAlert } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
@@ -24,7 +23,6 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
   const [invitation, setInvitation] = useState<"checking" | "ready" | "expired" | "error">(token === null ? "ready" : "checking");
@@ -60,22 +58,26 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
         return;
       }
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result?.ok) {
+      if (!response.ok || result?.ok !== true) {
         if (response.status === 429) return setStatus("操作过于频繁，请稍后重试");
-        return setStatus(typeof result?.error === "string" && result.error ? result.error : interrupted);
+        if (token && response.status === 409) return setStatus("这个账号已被使用，请换一个账号");
+        if (token && response.status === 400) return setStatus("创建账号失败，请检查填写内容后重试");
+        if (!token && response.status === 401) return setStatus(accounts ? "请检查账号和密码" : "密码错误，请重新输入");
+        if (!token && accounts && response.status === 400) return setStatus("请检查账号和密码");
+        return setStatus(interrupted);
       }
       if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
       setPassword("");
       await recordLogin();
       onAuthenticated();
-    } catch { setStatus(token ? interrupted : "连接失败，请重试"); }
+    } catch { setStatus(token ? interrupted : "无法连接工作台，请检查网络后重试"); }
     finally { setBusy(false); }
   }
   const form = (
     <form onSubmit={handleLogin}>
       {accounts && <div className="login-field">
         <label htmlFor="username">账号</label>
-        <input id="username" autoFocus={!token} readOnly={busy} required maxLength={token ? 64 : undefined} autoComplete="username" value={username} onChange={event => { setUsername(event.target.value); setStatus(""); }} />
+        <input id="username" aria-describedby={status ? "login-error" : undefined} autoFocus={!token} readOnly={busy} required maxLength={token ? 64 : undefined} autoComplete="username" value={username} onChange={event => { setUsername(event.target.value); setStatus(""); }} />
       </div>}
       <div className="login-field">
         <label htmlFor="password">{token ? "设置密码（至少 12 个字符）" : accounts ? "密码" : "访问密码"}</label>
@@ -90,17 +92,18 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
           minLength={token ? 12 : undefined}
           autoComplete={token ? "new-password" : "current-password"}
           aria-invalid={!accounts && Boolean(status)}
+          aria-describedby={status ? "login-error" : undefined}
           autoFocus={!accounts}
         />
       </div>
 
       <div className="login-message-slot" aria-live="polite">
-        {status && (
+        <InlineStatus show={Boolean(status)}>
           <p id="login-error" className="login-error" role="alert">
             <CircleAlert size={15} aria-hidden="true" />
             <span>{status}</span>
           </p>
-        )}
+        </InlineStatus>
       </div>
 
       {token !== null && <div className="invitation-service"><p>记录保存在服务端，按账号分别管理</p><button className="login-link" type="button" onClick={() => setServiceOpen(true)}>资料与 AI 服务说明</button></div>}
@@ -150,10 +153,8 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
             </header>
 
             {form}
-            <button type="button" className="login-link" onClick={() => setDiagnosticsOpen(true)}>诊断日志</button>
           </div>
           {!accounts && <footer className="login-footer">学习日志工作台自部署版</footer>}
         </section>
-        {diagnosticsOpen && <DiagnosticsDialog onClose={() => setDiagnosticsOpen(false)} />}
       </main>);
 }

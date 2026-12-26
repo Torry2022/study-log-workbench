@@ -9,6 +9,6 @@ export function exportBundle(rows: DiagnosticEvent[], platform: string, hours?: 
 export function createBrowserDiagnosticStore(key: string): {
   record(row: DiagnosticEvent): void;
   flush(): Promise<DiagnosticEvent[]>;
-  clear(): Promise<void>;
+  clear(signal?: AbortSignal): Promise<void>;
   limited(): boolean;
 };

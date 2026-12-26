@@ -96,10 +96,11 @@ test('a changed source binding invalidates the candidate; repeat submission and 
 for (const accounts of [false,true]) test(`candidate probe isolates ${accounts ? 'hosted account' : 'owner'} credentials, URLs and cancellation`, async () => {
   activeInstance.activate('https://a.example', first, capabilities(first));
   const binding = activeInstance.revision, requests = [];
-  let returnedWorkspace=second;
+  let returnedWorkspace=second, failure=0;
   const rcp = { Request: class { constructor(url, method, headers, body) { Object.assign(this, { url, method, headers, body }); } },
     createSession: () => ({ cancel() {}, close() {}, fetch: async request => {
       requests.push(request);
+      if (request.method === 'POST' && failure) return { statusCode: failure, toString: () => '{"error":"PRIVATE_DETAIL"}' };
       const value=request.url.endsWith('/auth/me') ? {authenticated:false,accounts} : request.method === 'POST' ?
         { ok:true, token:candidate.token, expiresAt:'2099-01-01T00:00:00Z', workspace:returnedWorkspace } : capabilities(second);
       return {statusCode:200,toString:()=>JSON.stringify(value)};
@@ -121,6 +122,12 @@ for (const accounts of [false,true]) test(`candidate probe isolates ${accounts ?
   const cancellation=new ReadCancellation();cancellation.cancel();
   await assert.rejects(new ConnectionProbe().check(supplied,cancellation),/取消/);
   assert.equal(requests.length,3);
+  for (const [status, expected] of [[401, accounts ? /账号和密码/ : /密码错误/], [429, /频繁/], [503, /稍后重试/]]) {
+    failure = status;
+    await assert.rejects(new ConnectionProbe().check(supplied, new ReadCancellation()), error =>
+      error.statusCode === status && expected.test(error.message) && !error.message.includes('PRIVATE_DETAIL'));
+  }
+  failure = 0;
   if (accounts) {
     await assert.rejects(new ConnectionProbe().check(input,new ReadCancellation()),/请输入账号/);
     returnedWorkspace=first;

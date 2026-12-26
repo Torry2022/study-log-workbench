@@ -1,5 +1,6 @@
 "use client";
 import { cleanEvent, createBrowserDiagnosticStore, exportBundle, safeId, operation, type DiagnosticEvent } from "../public/ui/diagnostics.mjs";
+import { withBasePath } from "./base-path.ts";
 import packageInfo from "../package.json" with { type: "json" };
 const version = packageInfo.version;
 type DesktopDiagnostics = { record(value: DiagnosticEvent): Promise<void>; read(hours: number): Promise<string>; clear(): Promise<void> };
@@ -41,16 +42,30 @@ export function recordDiagnostic(event: string, fields: Omit<DiagnosticEvent,'ev
   if (native) { void native.record(row).catch(() => { storageFailed = true; }); return; }
   browser.record(row);
 }
-export async function diagnosticExport(hours = 24) {
+export async function hasDiagnosticSession(signal: AbortSignal): Promise<boolean> {
+  // Electron performs the check in the main process. A browser check must not add events to the export.
+  if (desktop()) return true;
+  const response = await fetch(withBasePath('/api/auth/me'), {
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)])
+  });
+  if (response.status === 401) return false;
+  const session = response.ok ? await response.json() : null;
+  if (typeof session?.authenticated !== 'boolean') throw Error('无法确认登录状态');
+  return session.authenticated;
+}
+export async function diagnosticExport(hours: number, signal: AbortSignal) {
+  signal.throwIfAborted();
   load();
   const native = desktop();
-  if (native) return native.read(hours);
-  return JSON.stringify(exportBundle(await browser.flush(), 'browser', hours), null, 2);
+  const text = native ? await native.read(hours) : JSON.stringify(exportBundle(await browser.flush(), 'browser', hours), null, 2);
+  signal.throwIfAborted();
+  return text;
 }
-export async function clearDiagnostics() {
+export async function clearDiagnostics(signal: AbortSignal) {
+  signal.throwIfAborted();
   const native = desktop();
   if (native) await native.clear();
-  else await browser.clear();
+  else await browser.clear(signal);
   flow = ''; storageFailed = false;
   try { localStorage.removeItem(FLOW); } catch { storageFailed = true; }
 }

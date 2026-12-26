@@ -6,7 +6,6 @@ import { ReadCancellation } from './ReadCancellation';
 export interface ConnectionInput { origin: string; password: string; localHttp: boolean; username?: string; }
 export interface ConnectionCandidate { origin: string; localHttp: boolean; token: string; capabilities: InstanceCapabilities; username?: string; }
 interface LoginResult { ok: boolean; token: string; expiresAt: string; workspace?: string; }
-interface FailureResult { error?: string; }
 interface LoginState { authenticated: boolean; accounts?: boolean; }
 interface Credentials { password: string; username?: string; }
 
@@ -52,13 +51,15 @@ export class ConnectionProbe {
     try {
       const response = await session.fetch(request).catch(() => { throw new Error('无法连接服务器，请检查地址、网络和 HTTPS 证书'); });
       cancellation.check();
-      const raw = response.toString() || '';
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        let failure: FailureResult = {};
-        try { failure = JSON.parse(raw) as FailureResult; } catch (_) {}
-        throw new ApiError(failure && typeof failure.error === 'string' ? failure.error : `连接失败（${response.statusCode}）`, response.statusCode);
+      const status = response.statusCode;
+      if (status < 200 || status >= 300) {
+        let message = '无法连接工作台，请检查服务器地址后重试';
+        if (status === 429) message = '操作过于频繁，请稍后重试';
+        else if (status >= 500) message = '登录服务暂时不可用，请稍后重试';
+        else if (path === '/auth/app-login' && status === 401) message = username ? '请检查账号和密码' : '密码错误，请重新输入';
+        throw new ApiError(message, status);
       }
-      try { return JSON.parse(raw) as T; }
+      try { return JSON.parse(response.toString() || '') as T; }
       catch (_) { throw new Error('服务器响应格式异常'); }
     } finally { cancellation.release(); session.close(); }
   }

@@ -166,7 +166,7 @@ test('answer-version end requests wait for rendering and are consumed only by th
   reader.frameBridge.onRendered(reader.renderSequence);
   reader.scrollToEndRequestRevision = 1; reader.content = 'longer version'; reader.render();
   const versionSequence = reader.renderSequence;
-  assert.match(scripts.at(-1).script, /renderMarkdown[\s\S]*\.then\(\(\) => \{ if \("document" === 'qa' && window.readerActionRevision !== \d+\) return; window.scrollTo\(0, document.body.scrollHeight\)/);
+  assert.match(scripts.at(-1).script, /renderMarkdown[\s\S]*\.then\(\(\) => \{ if \(window.readerActionRevision !== \d+\) return; window.scrollTo\(0, document.body.scrollHeight\)/);
   reader.content = 'newer version'; reader.scrollToEndRequestRevision = 2; reader.render();
   reader.frameBridge.onRendered(versionSequence);
   assert.equal(reader.handledEndRevision, 0, 'obsolete frame cannot consume the current request');
@@ -189,4 +189,11 @@ test('search navigation preserves the selected scope and case through the reader
   reader.targetHeadingsOnly = true; reader.targetIgnoreCase = false;
   reader.targetRevision = 1; reader.render();
   assert.match(scripts.at(-1).script, /window\.scrollToText\("SampleID", false, true\)/);
+  reader.searchHitLine = 8; reader.searchSectionIndex = 2; reader.searchSourceOnly = true;
+  reader.searchDateLine = '## 2026-01-01'; reader.searchSectionTitle = '第三节';
+  reader.searchChanged = true; reader.searchExcerpt = 'SampleID';
+  reader.targetRevision++; reader.render();
+  const script = scripts.at(-1).script;
+  assert.match(script, /if \(window.readerActionRevision !== \d+\) return; const found/);
+  assert.ok(script.includes('window.scrollToText("SampleID", false, true, { line: 8, section: 2, title: "第三节", sourceOnly: true, dateLine: "## 2026-01-01", changed: true, excerpt: "SampleID" })'));
 });

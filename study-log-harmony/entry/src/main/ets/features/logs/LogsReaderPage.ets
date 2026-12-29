@@ -29,7 +29,7 @@ import { ReadingLogHeader } from './components/ReadingLogHeader';
 import { CompactLogHeader } from './components/CompactLogHeader';
 import { BackupPanel } from './components/BackupPanel';
 import { LogImageUpload } from './LogImageUpload';
-import { LogSearchResult } from './LogSearchPanel';
+import { SearchLocation, searchLocation } from './SearchSection';
 import { LogDisplayModeControl } from './components/LogDisplayModeControl';
 import { KeyCode, pointer } from '@kit.InputKit';
 import { DesktopLogCommands } from '../../app/DesktopMenu';
@@ -132,6 +132,7 @@ export struct LogsReaderPage {
   @State private targetQuery: string = '';
   @State private targetHeadingsOnly: boolean = false;
   @State private targetIgnoreCase: boolean = true;
+  @State private searchLocation: SearchLocation = new SearchLocation();
   @State private targetRevision: number = 0;
   @State private activeOutlineId: string = '';
   @State private outlineRequestRevision: number = 0;
@@ -648,7 +649,13 @@ export struct LogsReaderPage {
   }
 
   private async openLogSource(target: LogSourceTarget): Promise<void> {
+    if (target.kind === 'search' && (this.sourceMode || this.splitMode)) {
+      const lifecycle = this.lifecycle;
+      await this.switchMode(false);
+      if (lifecycle !== this.lifecycle || this.sourceMode || this.splitMode) return;
+    }
     await this.loadTargetDate(target.date, () => {
+      this.searchLocation = searchLocation(this.session.day?.content || '', target.searchSection, this.session.isDirty());
       this.targetHeading = target.heading;
       this.targetHeadingIndex = target.headingIndex;
       this.targetHeadingId = target.headingId;
@@ -1558,6 +1565,7 @@ export struct LogsReaderPage {
     this.reportDraft();
     this.saveError = restore?.conflict ?
       '已恢复本机草稿，但服务器版本已变化。请核对后复制草稿并刷新，保存不会覆盖新版本。' : '';
+    this.searchLocation = new SearchLocation();
     this.targetHeading = heading;
     this.targetHeadingIndex = headingIndex;
     this.targetHeadingId = '';
@@ -2615,7 +2623,7 @@ export struct LogsReaderPage {
                 onRefresh: () => this.refreshCurrentDay(this.session.selectedDate), content: () => {
                 this.previewReader()
               } }).width('100%').height('100%')
-              if (!this.previewText.trim() && this.readerReady) {
+              if (!this.previewText.trim() && this.readerReady && this.searchLocation.hitLine !== -1) {
                 Column({ space: 8 }) {
                   SymbolGlyph($r('sys.symbol.doc_text')).fontSize(20).fontColor([$r('app.color.muted_soft')])
                   Text('暂无正文').fontSize(13).fontColor($r('app.color.muted'))
@@ -2735,6 +2743,10 @@ export struct LogsReaderPage {
       outlineRequestRevision: this.outlineRequestRevision,
       targetHeadingId: this.targetHeadingId,
       targetKind: this.targetKind, targetQuery: this.targetQuery, targetHeadingsOnly: this.targetHeadingsOnly,
+      searchSectionIndex: this.searchLocation.sectionIndex, searchSectionTitle: this.searchLocation.title,
+      searchHitLine: this.searchLocation.hitLine, searchSourceOnly: this.searchLocation.sourceOnly,
+      searchChanged: this.searchLocation.changed, searchExcerpt: this.searchLocation.excerpt,
+      searchDateLine: this.searchLocation.dateLine,
       targetIgnoreCase: this.targetIgnoreCase, targetRevision: this.targetRevision,
       onTargetResult: (kind: string, found: boolean) => this.showTargetResult(kind, found),
       trackActiveHeading: true,

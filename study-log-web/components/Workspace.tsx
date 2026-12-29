@@ -199,7 +199,7 @@ export function Workspace() {
   const searchLocated = useCallback((found: boolean) => {
     recordDiagnostic(found ? "navigation.found" : "navigation.missing", { operation: "search" });
     const message = found ? "已定位到搜索关键词" :
-      logs.day?.exists === false ? "未找到这篇日志，请重新搜索" : "已打开日志，浏览模式下未找到关键词";
+      logs.day?.exists === false ? "未找到这篇日志，请重新搜索" : "日志内容已变化，无法确定原位置，请重新搜索";
     setFeedback({ message, tone: found ? "success" : "warning" });
   }, [logs.day?.exists, setFeedback]);
   const selectDate = useCallback(async (date: string, heading = "") => {

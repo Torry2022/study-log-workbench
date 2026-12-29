@@ -21,8 +21,22 @@
   <script src="qa-presentation.js"></script>
   <script src="qa-history.js"></script>
   <script src="../editor/split-scroll.js"></script>
+  <script src="reader-search.js"></script>
 </head>
 <body>
+  <div id="reader-search" hidden>
+    <div role="group" aria-label="日志内匹配">
+      <span class="search-section"></span>
+      <span class="search-source-label" hidden>仅源码</span>
+      <button type="button" data-step="-1">上一处</button>
+      <span class="search-position" aria-live="polite"></span>
+      <button type="button" data-step="1">下一处</button>
+      <button type="button" aria-label="关闭搜索定位" data-close>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+      </button>
+    </div>
+    <code hidden></code>
+  </div>
   <main id="reader" class="markdown-body"></main>
   <script>
     const reader = document.getElementById('reader');
@@ -631,6 +645,7 @@
 
     window.scrollToTop = function() {
       window.readerSplitScrollIntent?.();
+      window.readerSearch?.clear();
       window.clearLocatedHeading();
       window.scrollTo({ top: 0, behavior: 'auto' });
       return true;
@@ -771,6 +786,7 @@
         : headings.find((element) => normalizedHeading(element.textContent) === normalized) ||
           headings.find((element) => headingWithoutNumber(element.textContent) === withoutNumber);
       if (!target) return false;
+      window.readerSearch?.clear();
       locatedSearchHit = null;
       locatedHeadingId = reader.classList.contains('log-document') ? target.id : '';
       const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -781,7 +797,9 @@
     function positionSearchHit() {
       const hit = locatedSearchHit;
       if (!hit?.isConnected) return;
-      scrollToElement(hit);
+      const bar = document.getElementById('reader-search');
+      const top = hit.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 12;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
       if (hit.closest('pre, table')) {
         hit.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
       }
@@ -795,12 +813,14 @@
       parent.normalize();
     }
 
-    window.scrollToText = function(query, ignoreCase, headingsOnly) {
+    window.scrollToText = function(query, ignoreCase, headingsOnly, target) {
       window.clearLocatedHeading();
+      window.readerSearch.clear();
       reader.querySelectorAll('mark.search-hit-highlight').forEach(removeSearchHighlight);
       const rawNeedle = String(query || '').trim();
       const needle = ignoreCase ? rawNeedle.toLocaleLowerCase() : rawNeedle;
       if (!needle) return false;
+      if (target) return window.readerSearch.open(renderedOutlineContent, rawNeedle, ignoreCase, headingsOnly, target);
 
       const walker = document.createTreeWalker(reader, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
@@ -831,6 +851,14 @@
       }
       return false;
     };
+
+    window.readerSearch = createReaderSearch(reader, document.getElementById('reader-search'), (element, heading) => {
+      locatedHeadingId = heading?.id || '';
+      locatedSearchHit = element;
+      positionSearchHit();
+      if (document.fonts?.status === 'loading') document.fonts.ready.then(positionSearchHit);
+      window.readerFrames?.activeHeading?.(window.currentHeadingId());
+    });
 
     let outlineFramePending = false;
     function refreshOutlineGeometry() {
@@ -873,6 +901,7 @@
     };
     window.renderMarkdown = async function(markdown, token, theme, contentMode, origin) {
       if (markdown !== renderedOutlineContent || contentMode !== renderedOutlineMode) {
+        window.readerSearch.clear();
         window.clearLocatedHeading();
       }
       renderedOutlineContent = markdown;
@@ -934,6 +963,7 @@
       });
       await authorizeImages();
       await renderDiagrams(resolvedTheme);
+      window.readerSearch.refresh(!!locatedSearchHit);
       return true;
     };
     const splitScroll = window.createSplitScroll({

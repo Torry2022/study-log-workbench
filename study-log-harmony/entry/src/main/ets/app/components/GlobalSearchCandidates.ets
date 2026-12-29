@@ -1,10 +1,10 @@
-import { InlineStatus, InteractiveSurface, WorkspaceBreakpoint, animateHover, workspaceSansFamily } from '@study-log/arkui';
+import { InlineStatus, InteractiveSurface, animateHover } from '@study-log/arkui';
+import { SearchResultContent, searchResultLabel } from './SearchResultContent';
 import { SearchHistoryList } from './SearchHistoryList';
 import { LogSearchResult as SearchResult } from '../../features/logs/LogSearchPanel';
 
 @Component
 export struct GlobalSearchCandidates {
-  @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
   @Prop searchHistory: string[] = [];
   @Prop searchResults: SearchResult[] = [];
   @Prop searchActiveIndex: number = -1;
@@ -12,7 +12,7 @@ export struct GlobalSearchCandidates {
   @Prop searchLoading: boolean = false;
   @Prop searchError: string = '';
   @Prop candidatesHeight: number = 66;
-  @State private hoveredSearchResult: string = '';
+  @State private hoveredSearchResult: number = -1;
   searchResultScroller: Scroller = new Scroller();
   onResultSelect: (result: SearchResult) => void = () => {};
   onHistorySelect: (query: string) => void = () => {};
@@ -43,31 +43,27 @@ export struct GlobalSearchCandidates {
           ForEach(this.searchResults, (result: SearchResult, index: number) => {
             ListItem() {
               Button({ type: ButtonType.Normal, stateEffect: false }) {
-                Column({ space: 4 }) {
-                  Text(result.date).width('100%').fontSize(14).lineHeight(22).fontWeight(600)
-                    .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
-                    .fontColor($r('app.color.ink')).textAlign(TextAlign.Start)
-                  Text(result.matches.length > 0 ? result.matches[0] : result.headings?.[0] || '')
-                    .width('100%').fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).maxLines(1)
-                    .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
-                    .textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Start)
-                }.width('100%').alignItems(HorizontalAlign.Start)
+                SearchResultContent({
+                  date: result.date, showDate: index === 0 || this.searchResults[index - 1]?.date !== result.date,
+                  heading: result.heading || '', sourceOnly: result.sourceOnly ?? false,
+                  excerpt: result.matches[0] || result.headings?.[0] || '', compact: true
+                })
               }
               .width('100%').height(64).padding({ left: 10, right: 10, top: 9, bottom: 9 })
               .attributeModifier(new InteractiveSurface(this.searchActiveIndex === index ?
                 $r('app.color.primary_tint_strong') : $r('app.color.primary_tint'),
-                this.hoveredSearchResult === result.date, this.searchActiveIndex === index))
+                this.hoveredSearchResult === index, this.searchActiveIndex === index))
               .border({ width: { left: 2, right: 1, top: 1, bottom: 1 }, color: {
                 left: $r('app.color.primary'),
                 right: this.searchActiveIndex === index ? $r('app.color.search_toggle_active_border') : Color.Transparent,
                 top: this.searchActiveIndex === index ? $r('app.color.search_toggle_active_border') : Color.Transparent,
                 bottom: this.searchActiveIndex === index ? $r('app.color.search_toggle_active_border') : Color.Transparent
               } }).borderRadius(8)
-              .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredSearchResult = hover ? result.date : ''))
+              .onHover((hover: boolean) => animateHover(this.getUIContext(), () => this.hoveredSearchResult = hover ? index : -1))
               .id(`global_search_result_${index}`).accessibilitySelected(this.searchActiveIndex === index)
-              .onClick(() => this.onResultSelect(result))
+              .accessibilityText(searchResultLabel(result)).onClick(() => this.onResultSelect(result))
             }
-          }, (result: SearchResult) => result.date)
+          }, (result: SearchResult, index: number) => `${result.date}:${result.sectionIndex ?? -2}:${index}`)
         }.width('100%').height(this.candidatesHeight - 18).scrollBar(BarState.Auto)
       }
     }.width('100%')

@@ -36,7 +36,20 @@ export interface DeleteDayRequest {
   baseVersion: string;
 }
 
+export interface LogSearchResult {
+  date: string;
+  headings?: string[];
+  matches: string[];
+  heading?: string;
+  sectionIndex?: number;
+  hitLine?: number;
+  hitCount?: number;
+  sourceOnly?: boolean;
+  dayFingerprint?: string;
+}
+
 export interface LogSourceTarget {
+  searchSection?: LogSearchResult;
   query?: string;
   headingsOnly?: boolean;
   ignoreCase?: boolean;

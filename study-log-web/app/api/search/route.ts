@@ -1,7 +1,7 @@
 import { searchPreviews } from "@/lib/search-preview";
 import { NextRequest } from "next/server";
 import { workspaceRoute } from "@/lib/auth";
-import { searchLogs } from "@/lib/log-search";
+import { searchLogs, searchLogSections } from "@/lib/log-search";
 
 export const runtime = "nodejs";
 
@@ -15,6 +15,10 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
   }
   try {
     const q = params.get("q") || "";
+    if (params.get("sections") === "1" && params.get("preview") === "1") {
+      const results = await searchLogSections(q, { ignoreCase: ignoreCase !== "false", headingsOnly: scope === "heading" });
+      return Response.json({ results }, { headers });
+    }
     const results = await searchLogs(q, { ignoreCase: ignoreCase !== "false", headingsOnly: scope === "heading" });
     return Response.json({ results: params.get("preview") === "1" ? searchPreviews(results, q, ignoreCase !== "false") : results }, { headers });
   } catch {

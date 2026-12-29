@@ -1,3 +1,4 @@
+import { sectionPreviews } from "./search-sections.ts";
 import { listSavedDayContents } from "./log-store.ts";
 import { findRootAtxHeadings } from "./day-content.ts";
 
@@ -29,6 +30,12 @@ export function searchDayContents(blocks: readonly SearchDay[], query: string, o
       headings: headings.map(heading => heading.text.replace(/^\d+\.\s+/, "").trim()), matches });
   }
   return results.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function searchLogSections(query: string, options: { ignoreCase?: boolean; headingsOnly?: boolean }) {
+  const needle = options.ignoreCase === false ? query.trim() : query.trim().toLowerCase();
+  if (!needle) return [];
+  return sectionPreviews(await listSavedDayContents(needle), query, options);
 }
 
 export async function searchLogs(query: string, options: LogSearchOptions = {}): Promise<SearchResult[]> {

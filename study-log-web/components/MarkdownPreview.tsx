@@ -23,6 +23,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { MermaidBlock } from "@/components/MermaidBlock";
 import { withBasePath } from "@/lib/base-path";
+import { createTextHighlightPlugin, sliceMarkdownText, type TextHighlight } from "@/lib/search-highlight";
 import { buildMarkdownOutline, type MarkdownHeading } from "@/lib/markdown-outline";
 import { useDialogExit } from "@study-log/ui";
 
@@ -32,11 +33,7 @@ interface MarkdownPreviewProps {
   headings?: MarkdownHeading[];
   containerRef?: Ref<HTMLElement>;
   themeMode?: "light" | "dark";
-  textHighlight?: {
-    scope?: "all" | "heading";
-    query: string;
-    ignoreCase: boolean;
-  };
+  textHighlight?: TextHighlight;
   onInternalLink?: (target: InternalLinkTarget) => void;
   citationSourceIds?: string[];
   onCitationLink?: (sourceId: string) => void;
@@ -168,56 +165,6 @@ const TOKEN_PATTERN = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/
 const WIKI_LINK_PATTERN = /\[\[([^\]\n]+)]]/g;
 const CITATION_PATTERN = /\[(S\d+)]/g;
 
-function createTextHighlightPlugin(query: string, ignoreCase: boolean, headingsOnly: boolean) {
-  const rawNeedle = query.trim();
-  const needle = ignoreCase ? rawNeedle.toLowerCase() : rawNeedle;
-
-  return () => (tree: any) => {
-    if (!needle) return;
-    let highlighted = false;
-
-    function visit(node: any) {
-      if (highlighted || !Array.isArray(node?.children)) return;
-
-      for (let index = 0; index < node.children.length; index += 1) {
-        const child = node.children[index];
-        if (child?.type === "text" && typeof child.value === "string") {
-          const haystack = ignoreCase ? child.value.toLowerCase() : child.value;
-          const matchIndex = haystack.indexOf(needle);
-          if (matchIndex < 0) continue;
-
-          const before = child.value.slice(0, matchIndex);
-          const match = child.value.slice(matchIndex, matchIndex + rawNeedle.length);
-          const after = child.value.slice(matchIndex + rawNeedle.length);
-          node.children.splice(
-            index,
-            1,
-            ...(before ? [{ type: "text", value: before }] : []),
-            {
-              type: "element",
-              tagName: "mark",
-              properties: { className: ["search-hit-highlight"] },
-              children: [{ type: "text", value: match }]
-            },
-            ...(after ? [{ type: "text", value: after }] : [])
-          );
-          highlighted = true;
-          return;
-        }
-        visit(child);
-        if (highlighted) return;
-      }
-    }
-
-    if (headingsOnly) {
-      for (const child of tree.children) {
-        if (child.tagName === "h3") visit(child);
-        if (highlighted) break;
-      }
-    } else visit(tree);
-  };
-}
-
 function encodeAssetPath(value: string): string {
   return value
     .split("/")
@@ -337,7 +284,8 @@ function parseWikiLink(rawValue: string): { label: string; target: InternalLinkT
   };
 }
 
-function splitWikiLinks(value: string): any[] | null {
+function splitWikiLinks(child: import("hast").Text): any[] | null {
+  const value = child.value;
   const nodes: any[] = [];
   let cursor = 0;
 
@@ -349,7 +297,7 @@ function splitWikiLinks(value: string): any[] | null {
     const parsed = parseWikiLink(match[1]);
     if (!parsed) continue;
 
-    if (start > cursor) nodes.push({ type: "text", value: value.slice(cursor, start) });
+    if (start > cursor) nodes.push(sliceMarkdownText(child, cursor, start));
     nodes.push({
       type: "link",
       url: wikiLinkUrl(parsed.target),
@@ -359,13 +307,13 @@ function splitWikiLinks(value: string): any[] | null {
           "data-internal-link": "true"
         }
       },
-      children: [{ type: "text", value: parsed.label }]
+      children: [sliceMarkdownText(child, start, end, parsed.label)]
     });
     cursor = end;
   }
 
   if (cursor === 0) return null;
-  if (cursor < value.length) nodes.push({ type: "text", value: value.slice(cursor) });
+  if (cursor < value.length) nodes.push(sliceMarkdownText(child, cursor));
   return nodes;
 }
 
@@ -379,7 +327,7 @@ function remarkInternalLinks() {
     const nextChildren: any[] = [];
     for (const child of node.children) {
       if (child?.type === "text" && !ancestors.some((ancestor) => blockedAncestorTypes.has(ancestor.type))) {
-        const split = splitWikiLinks(child.value || "");
+        const split = splitWikiLinks(child);
         if (split) {
           nextChildren.push(...split);
           continue;
@@ -524,12 +472,12 @@ function remarkCjkStrong(source: string) {
         let cursor = 0;
         for (const match of child.value.matchAll(pattern)) {
           const start = match.index || 0;
-          if (start > cursor) nodes.push({ type: "text", value: child.value.slice(cursor, start) });
-          nodes.push({ type: "strong", children: [{ type: "text", value: match[1] }] });
+          if (start > cursor) nodes.push(sliceMarkdownText(child, cursor, start));
+          nodes.push({ type: "strong", children: [sliceMarkdownText(child, start + 2, start + match[0].length - 2)] });
           cursor = start + match[0].length;
         }
         if (cursor > 0) {
-          if (cursor < child.value.length) nodes.push({ type: "text", value: child.value.slice(cursor) });
+          if (cursor < child.value.length) nodes.push(sliceMarkdownText(child, cursor));
           nextChildren.push(...nodes);
           continue;
         }
@@ -677,8 +625,8 @@ function MarkdownPreviewComponent({
     }
   }), [themeMode]);
   const textHighlightPlugin = useMemo(
-    () => createTextHighlightPlugin(textHighlight?.query || "", textHighlight?.ignoreCase ?? true, textHighlight?.scope === "heading"),
-    [textHighlight?.ignoreCase, textHighlight?.query, textHighlight?.scope]
+    () => createTextHighlightPlugin(textHighlight, renderedContent),
+    [textHighlight, renderedContent]
   );
   const dragStateRef = useRef<{
     pointerId: number;

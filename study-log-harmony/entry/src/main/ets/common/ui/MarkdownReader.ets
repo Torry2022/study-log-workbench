@@ -81,6 +81,13 @@ export struct MarkdownReader {
   @Prop targetQuery: string = '';
   @Prop targetHeadingsOnly: boolean = false;
   @Prop targetIgnoreCase: boolean = true;
+  @Prop searchSectionIndex: number = -2;
+  @Prop searchSectionTitle: string = '';
+  @Prop searchHitLine: number = 0;
+  @Prop searchSourceOnly: boolean = false;
+  @Prop searchDateLine: string = '';
+  @Prop searchChanged: boolean = false;
+  @Prop searchExcerpt: string = '';
   @Prop @Watch('targetRequestChanged') targetRevision: number = 0;
   @Prop @Watch('outlineRequestChanged') outlineRequestRevision: number = 0;
   @Prop @Watch('scrollToTopRequestChanged') scrollToTopRequestRevision: number = 0;
@@ -335,6 +342,8 @@ export struct MarkdownReader {
       JSON.stringify(apiClient.getToken()), activeInstance.origin, theme,
       usesWideTypography(this.workspaceBreakpoint) ? 'wide' : 'compact',
       this.targetHeading, this.targetHeadingIndex, this.targetHeadingId, this.targetKind,
+      this.searchSectionIndex, this.searchSectionTitle, this.searchHitLine, this.searchSourceOnly, this.searchDateLine,
+      this.searchChanged, this.searchExcerpt,
       this.targetQuery, this.targetHeadingsOnly, this.targetIgnoreCase, this.targetRevision, this.followEnd, this.resetScrollOnContentChange,
       this.documentKey, Math.max(0, this.restoreScrollOffset), this.scrollToEndRequestRevision, this.presentationFollowEnd
     ]);
@@ -375,8 +384,13 @@ export struct MarkdownReader {
     const revision = this.targetRevision;
     const kind = this.targetKind;
     if (shouldApplyTarget) this.handledTargetRevision = revision;
+    // Body lines start at 1. The date is outside the preview (-1), and older servers send no line (0).
+    const searchTarget = this.searchHitLine ?
+      `, { line: ${this.searchHitLine}, section: ${this.searchSectionIndex}, title: ${JSON.stringify(this.searchSectionTitle)}, ` +
+      `sourceOnly: ${this.searchSourceOnly}, dateLine: ${JSON.stringify(this.searchDateLine)}, ` +
+      `changed: ${this.searchChanged}, excerpt: ${JSON.stringify(this.searchExcerpt)} }` : '';
     const afterRender = shouldApplyTarget ?
-      (kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly})` :
+      (kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly}${searchTarget})` :
         (this.targetHeading || this.targetHeadingId ?
           `window.scrollToHeading(${heading}, ${this.targetHeadingIndex}, ${headingId})` : 'window.scrollToTop()')) :
       (this.contentMode === 'qa' && this.scrollToEndRequestRevision > 0 && this.scrollToEndRequestRevision !== this.handledEndRevision ? `window.resumeQaFollow(${this.smoothScrollToEnd})` :
@@ -401,13 +415,13 @@ export struct MarkdownReader {
       `window.renderMarkdown(${markdown}, ${token}, '${theme}', ${contentMode}, ${origin}, ` +
       `${JSON.stringify(this.documentKey)}, ${this.presentationFollowEnd})`;
     this.controller.runJavaScript(
-      (documentChanged ? 'window.clearLocatedHeading(); ' : '') +
+      (documentChanged ? 'window.clearLocatedHeading(); window.readerSearch?.clear(); ' : '') +
       `document.documentElement.style.setProperty('--content-top-inset', '${contentTopInset}px'); ` +
       `document.documentElement.style.setProperty('--reading-scale', '${this.readingScale}'); ` +
       `document.documentElement.dataset.typography = '${typography}'; ` +
       `window.readerActionRevision = ${renderSequence}; ` +
       (this.contentMode === 'qa' ? `window.setQaHistory(${JSON.stringify(this.qaHistory)}); ` : 'window.setQaHistory(""); ') +
-      `${renderContent}.then(() => { if (${contentMode} === 'qa' && window.readerActionRevision !== ${renderSequence}) return; ${afterRenderAction}; ${this.contentMode === 'qa' ? 'window.qaHistoryReady();' : ''} ` +
+      `${renderContent}.then(() => { if (window.readerActionRevision !== ${renderSequence}) return; ${afterRenderAction}; ${this.contentMode === 'qa' ? 'window.qaHistoryReady();' : ''} ` +
       `requestAnimationFrame(() => requestAnimationFrame(() => { window.readerFrames.rendered(${renderSequence}); })); })` +
       `.catch(() => window.readerFrames.failed(${renderSequence}))`,
       (error) => {

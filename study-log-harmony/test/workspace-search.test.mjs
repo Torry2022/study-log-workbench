@@ -31,11 +31,11 @@ function workspace() {
 test('search arrows wrap and Enter selects the actual candidate without issuing another request', () => {
   const { page, key, selected, pending, scrolled } = workspace();
   page.search.searchQuery = 'term'; page.search.searchSubmitted = true;
-  page.search.searchResults = [{ date: '2026-01-15' }, { date: '2026-02-05' }];
+  page.search.searchResults = [{ date: '2026-01-15', sectionIndex: 0 }, { date: '2026-01-15', sectionIndex: 1 }];
   assert.equal(key(2012), true); assert.equal(page.search.searchActiveIndex, 1);
   key(2013); assert.equal(page.search.searchActiveIndex, 0);
-  key(2054); assert.equal(selected[0].date, '2026-01-15');
-  assert.equal(pending.length, 0); assert.deepEqual(scrolled, [1, 0]);
+  key(2013); key(2054); assert.equal(selected[0].sectionIndex, 1);
+  assert.equal(pending.length, 0); assert.deepEqual(scrolled, [1, 0, 1]);
 });
 test('history input echo preserves an active request, while changed filters invalidate its response', async () => {
   const { page, pending } = workspace();

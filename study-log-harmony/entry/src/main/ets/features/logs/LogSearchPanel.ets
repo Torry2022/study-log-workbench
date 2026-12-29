@@ -2,13 +2,10 @@ import {
   BottomScrollArea, EmptyState, InlineStatus, SearchField, SearchPageHeader, workspaceKey
 } from '@study-log/arkui';
 import { KeyCode } from '@kit.InputKit';
+import { SearchResultContent, searchResultLabel } from '../../app/components/SearchResultContent';
 import { SearchHistoryList } from '../../app/components/SearchHistoryList';
-
-export interface LogSearchResult {
-  date: string;
-  headings?: string[];
-  matches: string[];
-}
+import { LogSearchResult } from './LogModels';
+export { LogSearchResult } from './LogModels';
 
 export interface LogSearchResponse { results: LogSearchResult[]; }
 
@@ -34,16 +31,19 @@ export struct LogSearchPanel {
   onHistoryClear: () => void = () => {};
   @State private focusRevision: number = 0;
   @State private activeIndex: number = -1;
+  private resultScroller: Scroller = new Scroller();
 
   private searchKey(event: KeyEvent): boolean {
     if (workspaceKey(event, KeyCode.KEYCODE_ESCAPE)) { this.onClose(); return true; }
     if (!this.results.length) return false;
     if (workspaceKey(event, KeyCode.KEYCODE_DPAD_DOWN)) {
       this.activeIndex = (this.activeIndex + 1) % this.results.length;
+      this.resultScroller.scrollToIndex(this.activeIndex, false, ScrollAlign.AUTO);
       return true;
     }
     if (workspaceKey(event, KeyCode.KEYCODE_DPAD_UP)) {
       this.activeIndex = this.activeIndex <= 0 ? this.results.length - 1 : this.activeIndex - 1;
+      this.resultScroller.scrollToIndex(this.activeIndex, false, ScrollAlign.AUTO);
       return true;
     }
     return false;
@@ -83,24 +83,23 @@ export struct LogSearchPanel {
         EmptyState({ symbol: $r('sys.symbol.magnifyingglass'),
           title: '未找到匹配内容', description: '换一个关键词再试试' })
       } else {
-        List({ space: 6 }) {
+        List({ space: 6, scroller: this.resultScroller }) {
           ForEach(this.results, (result: LogSearchResult, index: number) => {
             ListItem() {
               Button({ type: ButtonType.Normal }) {
-                Column({ space: 5 }) {
-                  Text(result.date).fontSize(14).fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.ink')).width('100%')
-                  Text(result.matches[0] || result.headings?.[0] || '')
-                    .fontSize(12).lineHeight(18).fontColor($r('app.color.muted')).maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                }.alignItems(HorizontalAlign.Start).width('100%')
+                SearchResultContent({
+                  date: result.date, showDate: index === 0 || this.results[index - 1]?.date !== result.date,
+                  heading: result.heading || '', sourceOnly: result.sourceOnly ?? false,
+                  excerpt: result.matches[0] || result.headings?.[0] || ''
+                })
               }.width('100%').padding({ left: 12, right: 12, top: 10, bottom: 10 })
                 .backgroundColor(this.activeIndex === index ?
-                  $r('app.color.surface_card') : $r('app.color.primary_tint'))
+                  $r('app.color.primary_tint_strong') : $r('app.color.primary_tint'))
                 .border({ width: { left: 2 }, color: $r('app.color.primary') })
-                .borderRadius(8).clip(true).onClick(() => this.onSelect(result))
+                .borderRadius(8).clip(true).accessibilitySelected(this.activeIndex === index)
+                .accessibilityText(searchResultLabel(result)).onClick(() => this.onSelect(result))
             }
-          }, (result: LogSearchResult) => result.date)
+          }, (result: LogSearchResult, index: number) => `${result.date}:${result.sectionIndex ?? -2}:${index}`)
         }.layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 4 })
         .contentEndOffset(20).attributeModifier(new BottomScrollArea())
           .scrollBar(BarState.Off).edgeEffect(EdgeEffect.None)

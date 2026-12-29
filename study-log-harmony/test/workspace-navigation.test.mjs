@@ -6,6 +6,7 @@ import ts from 'typescript';
 
 // Execute the component's actual event handlers; native dialogs and frame scheduling are controlled here.
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/LogsReaderPage.ets', import.meta.url), 'utf8');
+const sectionSource = await readFile(new URL('../entry/src/main/ets/features/logs/SearchSection.ets', import.meta.url), 'utf8');
 const stateSource = (await readFile(new URL('../entry/src/main/ets/app/WorkspaceModuleState.ets', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '').replace('@Observed', '');
 const rootSource = await readFile(new URL('../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const notesSource = await readFile(new URL('../entry/src/main/ets/features/notes/NotesPage.ets', import.meta.url), 'utf8');
@@ -31,7 +32,7 @@ const rootMethods = extract(rootSource, ['openCurrentSearch','selectSearchResult
 function workspace(tab) {
   const dialogs = [], frames = [], targets = [];
   const module = { exports: {} };
-  const code = ts.transpileModule(`${stateSource}
+  const code = ts.transpileModule(`${sectionSource}\n${stateSource}
 ${bridgeSource.replace(/^import .*;\r?\n/gm, '')}
 export class Root { ${rootMethods} }
 export class Workspace { ${methods} }`, {
@@ -547,4 +548,44 @@ test('candidate busy gate blocks connection submission without discarding drafts
  page.modules.notesBusy=false;
  assert.doesNotThrow(()=>root.connectionCanLeave());
  assert.deepEqual(calls,[]);
+});
+
+test('same-day search keeps the chosen section, even for duplicate headings and old server results', async () => {
+  const date = '2026-03-30';
+  const content = '## 2026-03-30\r\n\r\n### 1. 覆核\r\nx\r\n### 2. 覆核\r\n同词 x 🔎\r\n';
+  const result = { date, matches: ['同词 x 🔎'], heading: '覆核', hitLine: 6, sectionIndex: 1,
+    sourceOnly: false, dayFingerprint: '2c3c32ea' };
+  let dirty = false;
+  const session = { selectedDate: date, day: { date, content }, isDirty: () => dirty };
+  const search = { searchQuery: ' x ', searchHeadingsOnly: false, searchIgnoreCase: true, dismissSearchResults() {} };
+  const { root, page } = workspace(0);
+  root.search = search;
+  page.session = session;
+  function open(item) {
+    const before = page.targetRevision;
+    page.navigationCommands.searchResult(item);
+    assert.equal(page.targetQuery, 'x');
+    assert.equal(page.targetRevision, before + 1);
+    return page.searchLocation;
+  }
+  const first = open(result);
+  assert.equal(first.sectionIndex, 1);
+  assert.equal(first.title, '覆核');
+  assert.equal(first.hitLine, 4);
+  assert.equal(first.changed, false);
+  assert.equal(first.dateLine, '## 2026-03-30');
+  const again = open({ ...result, sectionIndex: 0, hitLine: 4, sourceOnly: true });
+  assert.equal(again.hitLine, 2);
+  assert.equal(again.sourceOnly, true);
+  assert.equal(open({ ...result, sectionIndex: -1, hitLine: 1 }).hitLine, -1);
+  dirty = true;
+  assert.equal(open(result).changed, true);
+  dirty = false;
+  session.day.content = content.replace('x', 'y');
+  assert.equal(open(result).changed, true);
+  assert.equal(open(result).excerpt, result.matches[0]);
+  const legacy = open({ date, matches: ['x'] });
+  assert.equal(legacy.sectionIndex, -2);
+  assert.equal(legacy.hitLine, 0);
+  assert.equal(legacy.excerpt, '');
 });

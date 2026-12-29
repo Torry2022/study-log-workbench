@@ -1,0 +1,107 @@
+.search-area .result-item.log-search-option {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 3px;
+  padding: 8px 10px;
+  border-left-color: transparent;
+  background: transparent;
+  line-height: 1.5;
+}
+
+.search-area .log-search-option:is(:hover, :focus-visible, .keyboard-active) {
+  border-left-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--canvas));
+}
+
+.search-area .log-search-option time {
+  color: var(--primary-active);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.search-area .result-item.log-search-option :is(span, strong) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.search-area .log-search-option b,
+.log-hit-nav b {
+  color: var(--primary-active);
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.reader-toolbar.reader-toolbar-log:has(.log-hit-controls) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-bottom: 4px;
+}
+
+.reader-toolbar.reader-toolbar-log > .page-filters:has(.log-hit-controls) {
+  display: block;
+  min-height: 0;
+  padding-top: 2px;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.log-hit-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.log-hit-nav > span {
+  flex: 1;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.log-hit-nav output {
+  color: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-hit-nav button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--body);
+}
+
+.log-hit-nav button:is(:hover, :focus-visible) {
+  background: var(--surface-soft);
+}
+
+.log-hit-source {
+  position: relative;
+  display: block;
+  max-height: min(8em, 20dvh);
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.reader-toolbar-log mark {
+  background: color-mix(in srgb, var(--warning) 34%, var(--surface-card));
+  color: var(--ink);
+}
+
+@media (max-width: 1023px) {
+  .log-hit-nav button { width: 40px; height: 40px; }
+}

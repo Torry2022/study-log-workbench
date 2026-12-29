@@ -1,6 +1,6 @@
 "use client";
 
-import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, trackSearchHit, useDelayedBusy } from "@study-log/ui";
+import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -22,7 +22,8 @@ import { insertAtRange, type InsertionRange } from "@/lib/editor-insertion";
 import { InternalLinkDialog } from "./InternalLinkDialog";
 import { findInternalLinkHeading } from "@/lib/internal-links";
 import { requestLogJson } from "@/lib/client-http";
-import type { SearchSelection } from "./SearchBox";
+import { useReadingSearch } from "./LogSearch";
+import type { SearchSelection } from "@/lib/search-reading";
 import type { FavoritesController } from "@/hooks/use-favorites";
 import type { MarkdownHeading } from "@/lib/markdown-outline";
 import { FavoriteGroupDialog } from "./FavoriteGroupDialog";
@@ -446,13 +447,15 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     }); };
     restore(); return () => cancelAnimationFrame(frame);
   }, [active, date, loading, editorReady, mode, returnPoint, linkPosition.restore]);
-  useEffect(() => {
-    if (!active || !search || !editorReady || loading || error || mode !== "preview") return;
-    return trackSearchHit(preview, hit => {
+  useEffect(() => { if (mode !== "preview" && search) onClearSearch(); }, [mode, search, onClearSearch]);
+  const readingSearch = useReadingSearch({
+    search: active && editorReady && !loading && !error && mode === "preview" && search?.date === date ? search : null,
+    body: content, saved: day?.content || "", preview, located: onSearchLocated, clear: onClearSearch,
+    position: hit => {
       const top = window.scrollY + hit.getBoundingClientRect().top - headingLandingLine() - 12;
       window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
-    }, onSearchLocated, onClearSearch);
-  }, [active, search, editorReady, loading, error, mode, navigationRevision, onSearchLocated, onClearSearch]);
+    }
+  });
   useEffect(() => {
     if (!active || !ready) return;
     let frame = 0;
@@ -495,9 +498,9 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   const reloadLoading = <div className="log-reload-loading"><WorkspaceState kind="loading" title="正在加载日志" /></div>;
 
   return <>
-    <PageToolbar ref={toolbar} pending={loading && Boolean(content.trim())} className={`reader-toolbar-log${reading ? " reading-active" : ""}`}>
-      <div className="reading-mode-toolbar"><div className="reading-mode-identity"><BookOpen size={17} /><h2>{date}</h2></div><div className="reading-mode-actions">{dayNavigator()}{outlineButton}<button className="reading-mode-icon" type="button" aria-label="退出阅读" title="退出阅读模式" onClick={() => changeReading(false)}><Minimize2 size={17} /></button></div></div>
-      <div className="reader-log-identity"><span className="eyebrow">{day?.fileName || reloadContext?.fileName || "学习日志"}</span><div className="reader-heading-row"><h2>{dateLabel}</h2></div></div>
+    <PageToolbar ref={toolbar} filters={readingSearch.controls} pending={loading && Boolean(content.trim())} className={`reader-toolbar-log${reading ? " reading-active" : ""}`}>
+      <div className="reading-mode-toolbar"><div className="reading-mode-identity"><BookOpen size={17} /><h2>{readingSearch.date ?? date}</h2></div><div className="reading-mode-actions">{dayNavigator()}{outlineButton}<button className="reading-mode-icon" type="button" aria-label="退出阅读" title="退出阅读模式" onClick={() => changeReading(false)}><Minimize2 size={17} /></button></div></div>
+      <div className="reader-log-identity"><span className="eyebrow">{day?.fileName || reloadContext?.fileName || "学习日志"}</span><div className="reader-heading-row"><h2>{readingSearch.date ?? dateLabel}</h2></div></div>
       <div className="reader-controls reader-log-controls">
         <div className="reader-navigator-desktop">{dayNavigator()}</div>
         <div className="reader-secondary-actions">
@@ -536,7 +539,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
           {saveButton()}
         </div>
       </div>
-      <div className="mobile-log-toolbar"><div className="mobile-log-identity"><strong>{dateLabel}</strong></div><div className="mobile-log-actions">{modeButtons(true)}{saveButton(true)}<button className="mobile-toolbar-icon" type="button" aria-label="更多日志操作" onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} /></button></div></div>
+      <div className="mobile-log-toolbar"><div className="mobile-log-identity"><strong>{readingSearch.date ?? dateLabel}</strong></div><div className="mobile-log-actions">{modeButtons(true)}{saveButton(true)}<button className="mobile-toolbar-icon" type="button" aria-label="更多日志操作" onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} /></button></div></div>
     </PageToolbar>
     <div className={`reader-content editing-workspace mode-${mode}`} data-workspace-transition-surface>
     {mode !== "preview" && reloadLoading}
@@ -553,7 +556,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
       {mode === "preview" && reloadLoading}
       {showInitialLoading ? <WorkspaceState kind="loading" title={date ? `正在加载 ${date}` : "正在加载日志"} className="preview-loading" /> : blockingError ? <WorkspaceState kind="error" title="日志加载失败" description={blockingError} className="preview-empty" actions={<button className="button secondary" type="button" onClick={onRetry}><RefreshCw size={15} />重新加载</button>} /> : <WorkspaceState kind="empty" icon={FileText} title={date ? "暂无正文" : hasLogs ? "未选择日志" : "暂无学习日志"} description={date ? "切换到“源码”，写下这一天的学习内容。" : hasLogs ? "选择一个日期，查看当天的学习内容。" : "点击“今天”，记下今天学到的内容。"} layout="module" className="log-empty-state" />}
     </div>{(showInitialLoading || blockingError || reloadContext?.outline.length) && mode === "preview" && <nav className="preview-outline" aria-label="当前日志大纲" aria-busy="true"><div className="preview-outline-inner"><div className="preview-outline-title">目录</div>{reloadContext?.outline.length ? <div className="preview-outline-list">{reloadContext.outline.map(item => <div className={`outline-row${item.id === reloadContext.activeHeadingId ? " active" : ""}`} key={item.id}><button className="outline-item" type="button" disabled>{item.text}</button>{item.level === 3 && <button className="outline-favorite" type="button" disabled aria-label={`收藏 ${item.text}`}><Star size={14} /></button>}</div>)}</div> : <WorkspaceState kind={blockingError ? "error" : "loading"} layout="compact" title={blockingError ? "等待日志重新加载" : "正在加载目录"} />}</div></nav>}</div> : <div className={`preview-workspace${headings.length && mode === "preview" ? " has-outline" : ""}`}>
-      <div className="preview-pane">{mode === "preview" && reloadLoading}<MarkdownPreview active={active} containerRef={preview} content={content} headings={headings} themeMode={theme} textHighlight={search || undefined} onInternalLink={openInternalLink} />
+      <div className="preview-pane">{mode === "preview" && reloadLoading}<MarkdownPreview active={active} containerRef={preview} content={content} headings={headings} themeMode={theme} textHighlight={readingSearch.textHighlight} onInternalLink={openInternalLink} />
         {!reading && <button className="reading-mode-entry preview-reading-mode-entry" type="button" aria-label="进入阅读模式" title="进入阅读模式" onClick={() => changeReading(true)}><Maximize2 size={18} /></button>}
       </div>{headings.length > 0 && mode === "preview" && renderOutline(false)}
     </div>}

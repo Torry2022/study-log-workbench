@@ -517,7 +517,8 @@ struct Index {
       if (this.workspaceNavigationView !== view) return;
       this.searchOpen = false;
       this.search.dismissSearchResults();
-      view.openLogSource({ date: result.date, heading: result.headings?.includes(heading) ? heading : '',
+      view.openLogSource({ date: result.date, searchSection: result,
+        heading: result.headings?.includes(heading) ? heading : '',
         headingIndex: -1, headingId: '', kind: 'search', query: query,
         headingsOnly: headingsOnly, ignoreCase: ignoreCase });
     };

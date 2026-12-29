@@ -4,13 +4,13 @@ import { newDiagnosticFlow, recordDiagnostic } from "@/lib/diagnostics";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
-import type { SearchResult } from "@/lib/log-search";
-import { SearchForm, SearchOptions, WorkspaceState } from "@study-log/ui";
+import { LogSearchOptions } from "./LogSearch";
+import type { SearchPreview as Preview, SearchSelection } from "@/lib/search-reading";
+import { SearchForm, WorkspaceState } from "@study-log/ui";
 import { useSearchHistory } from "@/hooks/use-search-history";
 import "@/app/search.css";
 
-type Preview = Pick<SearchResult, "date" | "matches">;
-export type SearchSelection = Preview & { query: string; ignoreCase: boolean; scope: "all" | "heading" };
+export type { SearchSelection };
 export interface SearchBoxProps {
   active: boolean;
   noLogs?: boolean;
@@ -80,7 +80,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     const current = sequence.current;
     setLoading(true); setError(""); setResults([]); setSubmitted(true); setOpen(true); setIndex(-1);
     try {
-      const params = new URLSearchParams({ q: normalized, preview: "1", ignoreCase: String(caseInsensitive), scope: titleOnly ? "heading" : "all" });
+      const params = new URLSearchParams({ q: normalized, preview: "1", sections: "1", ignoreCase: String(caseInsensitive), scope: titleOnly ? "heading" : "all" });
       const response = await requestJson<{ results: Preview[] }>(`/api/search?${params}`, { signal: controller.signal });
       if (!controller.signal.aborted && current === sequence.current && enabled.current) { recordDiagnostic("search.results", { count: response.results.length }); setResults(response.results); }
     } catch (failure) {
@@ -157,7 +157,7 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
           <button type="button" aria-label={`删除搜索记录：${term}`} title="删除记录" onClick={() => { remove(term); setIndex(-1); if (history.length === 1) close(); }}><X size={14} aria-hidden="true" /></button>
         </div>)}
       </div> : <>
-        <SearchOptions options={results.map(item => ({ label: item.date, detail: item.matches[0] }))}
+        <LogSearchOptions options={results}
           query={trimmed} ignoreCase={ignoreCase} activeIndex={index} disabled={selecting}
           onSelect={candidate => void selectResult(results[candidate])} />
         {error ? <WorkspaceState kind="error" title={error} layout="compact"

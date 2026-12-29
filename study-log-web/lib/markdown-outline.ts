@@ -8,7 +8,7 @@ export interface MarkdownHeading {
   line: number;
 }
 
-function stripMarkdownInline(value: string): string {
+export function stripMarkdownInline(value: string): string {
   return value
     .replace(/!\[([^\]]*)]\([^)]+\)/g, "$1")
     .replace(/\[([^\]]+)]\([^)]+\)/g, "$1")

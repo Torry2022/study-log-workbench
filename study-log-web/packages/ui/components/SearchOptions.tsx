@@ -6,20 +6,25 @@ const BATCH_SIZE = 40;
 
 // Keep the complete result set available for keyboard selection and filtering.
 // The button also works without IntersectionObserver or a pointing device.
-export function useResultBatch(count: number, filter: string, activeIndex = -1) {
-  const [batch, setBatch] = useState({ filter, size: BATCH_SIZE });
+export function useResultBatch(count: number, filter: string, activeIndex = -1,
+  resume?: { start: number; limit: number }) {
+  const [batch, setBatch] = useState(() => ({ filter, size: resume?.limit || BATCH_SIZE,
+    restoredEnd: resume ? resume.start > 0 : undefined }));
   const [target, setTarget] = useState<HTMLButtonElement | null>(null);
   const anchor = useRef<{ row: Element; top: number } | null>(null);
   // ArrowUp on the first item wraps to the oldest entry. Grow from that end
   // without mounting years of intervening results in a single keypress.
-  const reverse = activeIndex > count / 2;
+  // A click in the latter half of a long list may still be in a batch loaded from the top.
+  const restored = batch.filter === filter && batch.restoredEnd !== undefined &&
+    (batch.restoredEnd ? activeIndex >= count - batch.size : activeIndex < batch.size);
+  const reverse = restored ? batch.restoredEnd : activeIndex > count / 2;
   const required = reverse ? count - activeIndex : activeIndex + 1;
   const limit = Math.min(count, Math.max(required, batch.filter === filter ? batch.size : BATCH_SIZE));
   const more = useCallback(() => {
     const row = reverse && target?.nextElementSibling;
     if (row) anchor.current = { row, top: row.getBoundingClientRect().top };
-    setBatch({ filter, size: limit + BATCH_SIZE });
-  }, [filter, limit, reverse, target]);
+    setBatch({ filter, size: limit + BATCH_SIZE, restoredEnd: restored ? reverse : undefined });
+  }, [filter, limit, restored, reverse, target]);
 
   useLayoutEffect(() => {
     const saved = anchor.current;

@@ -335,16 +335,17 @@ export struct MarkdownReader {
   }
 
   private desiredRenderKey(): string {
+    // targetRevision identifies the command. Its kind and query may be cleared before the frame arrives.
     const theme = this.themePreference === 'dark' || this.themePreference === 'light' ?
       this.themePreference : this.systemTheme;
     return JSON.stringify([
       this.content, this.qaHistory, this.contentMode, Math.max(0, this.contentTopInset),
       JSON.stringify(apiClient.getToken()), activeInstance.origin, theme,
       usesWideTypography(this.workspaceBreakpoint) ? 'wide' : 'compact',
-      this.targetHeading, this.targetHeadingIndex, this.targetHeadingId, this.targetKind,
+      this.targetHeading, this.targetHeadingIndex, this.targetHeadingId,
       this.searchSectionIndex, this.searchSectionTitle, this.searchHitLine, this.searchSourceOnly, this.searchDateLine,
       this.searchChanged, this.searchExcerpt,
-      this.targetQuery, this.targetHeadingsOnly, this.targetIgnoreCase, this.targetRevision, this.followEnd, this.resetScrollOnContentChange,
+      this.targetHeadingsOnly, this.targetIgnoreCase, this.targetRevision, this.followEnd, this.resetScrollOnContentChange,
       this.documentKey, Math.max(0, this.restoreScrollOffset), this.scrollToEndRequestRevision, this.presentationFollowEnd
     ]);
   }

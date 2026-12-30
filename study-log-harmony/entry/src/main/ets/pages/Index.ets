@@ -142,6 +142,8 @@ struct Index {
   });
 
   private canCaptureWorkspaceTransition(kind: string): boolean {
+    // Closing the keyboard resizes the compact document frame and would stretch its snapshot.
+    if (kind === 'document' && this.softwareKeyboardVisible && !this.isWide()) return false;
     return this.connected && ((kind === 'document' && this.selectedModule === 0 &&
       !!this.workspaceNavigationView?.hasLog()) || this.isWide() &&
       (kind === 'module' || kind === 'detail:3' && this.selectedModule === 3 ||

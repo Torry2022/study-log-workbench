@@ -46,6 +46,7 @@ export struct WorkspaceSurface {
   @Prop keyboardVisible: boolean = false;
   @Prop themePreference: string = 'system';
   @Prop logLoadingHint: LoadingHintPlacement = new LoadingHintPlacement();
+  @State private slowLogLoad: boolean = false;
   onWorkspaceKey: (event: KeyEvent) => boolean = () => false;
   @Link desktopThemeOpen: boolean;
   @Link topMoreOpen: boolean;
@@ -262,7 +263,7 @@ export struct WorkspaceSurface {
   @Builder
   private desktopTopBar() {
     DesktopWorkspaceTopBar({ selectedModule: this.selectedModule, topMoreOpen: $topMoreOpen,
-      logSubtitle: this.logSubtitle,
+      logSubtitle: this.slowLogLoad ? '正在加载…' : this.logSubtitle,
       onSelect: (index: number) => this.onSelect(index),
       themePreference: this.themePreference, desktopKeyboardFocus: this.desktopKeyboardFocus,
       moduleRequestedTab: this.modules.moduleRequestedTab,
@@ -280,12 +281,18 @@ export struct WorkspaceSurface {
   @Builder
   private compactTopBar() {
     CompactWorkspaceTopBar({ modules: this.modules, selectedModule: this.selectedModule,
+      slowLogLoad: this.slowLogLoad,
       desktopWindowChrome: this.desktopWindowChrome, themePreference: this.themePreference,
       compactSettingsOpen: $compactSettingsOpen,
       onOpenNavigation: () => this.navigationCommands.navigation(true), onOpenSearch: () => this.navigationCommands.openSearch(),
       onSetTheme: (value: string) => this.navigationCommands.theme(value),
       onOpenSettings: (section: string) => this.navigationCommands.settings(section),
       onOpenHelp: () => this.navigationCommands.help(true) })
+  }
+
+  private preparingPage(): boolean {
+    return (this.workspaceTransition.waitingKind === 'mode' || this.workspaceTransition.waitingKind === 'module') &&
+      !this.preparationHint().loading && this.preparationHint().width > 0;
   }
 
   private preparationHint(): LoadingHintPlacement {
@@ -334,7 +341,8 @@ export struct WorkspaceSurface {
           onClose: () => this.desktopThemeOpen = false })
       }
       if (!this.sidebar.navigationOpen && !this.searchOpen && !this.modules.taxonomyOpen) {
-        DelayedLoadingHint({ loading: this.selectedModule === 0 && this.logLoadingHint.loading,
+        DelayedLoadingHint({ loading: this.selectedModule === 0 && (this.logLoadingHint.loading || this.preparingPage()),
+          onSlowChange: (slow: boolean) => this.slowLogLoad = slow,
           text: '正在加载日志…' })
           .width(this.logLoadingHint.width).height(this.logLoadingHint.height)
           .position({ x: this.logLoadingHint.x - this.reading.workspaceOriginX,
@@ -366,9 +374,7 @@ export struct WorkspaceSurface {
               y: this.modules.statsLoadingHint.y - this.reading.workspaceOriginY })
             .zIndex(20).hitTestBehavior(HitTestMode.None)
         }
-        DelayedLoadingHint({ loading: (this.workspaceTransition.waitingKind === 'mode' ||
-          this.workspaceTransition.waitingKind === 'module') &&
-          !this.preparationHint().loading && this.preparationHint().width > 0,
+        DelayedLoadingHint({ loading: this.selectedModule !== 0 && this.preparingPage(),
           text: '正在准备页面…' })
           .width(this.preparationHint().width).height(this.preparationHint().height)
           .position({ x: this.preparationHint().x - this.reading.workspaceOriginX,

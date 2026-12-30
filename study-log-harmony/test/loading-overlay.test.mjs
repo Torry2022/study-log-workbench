@@ -23,6 +23,16 @@ test('workspace content and preparation hints yield to navigation, search and ta
   assert.ok(source.includes('this.searchOverlay()'));
 });
 
+test('refreshing existing content keeps reader controls visible even on slow requests', async () => {
+  const hint = await readFile(new URL('../workbench_ui/src/main/ets/common/ui/DelayedLoadingHint.ets', import.meta.url), 'utf8');
+  assert.match(hint, /IndeterminateLoadingLine\(\)\.accessibilityText\(this\.text\)/);
+  assert.match(hint, /\.hitTestBehavior\(HitTestMode\.None\)/);
+  assert.match(hint, /if \(this\.slow && !this\.onSlowChange\)/);
+  assert.ok(source.includes('onSlowChange: (slow: boolean) => this.slowLogLoad = slow'));
+  assert.ok(source.includes('this.selectedModule !== 0 && this.preparingPage()'));
+  assert.ok(source.includes("logSubtitle: this.slowLogLoad ? '正在加载…' : this.logSubtitle"));
+});
+
 test('content hint anchors and sidebar-owned loading remain mounted independently of the cover', async () => {
   const reader = await readFile(new URL('../entry/src/main/ets/features/logs/LogsReaderPage.ets', import.meta.url), 'utf8');
   const navigation = await readFile(new URL('../entry/src/main/ets/features/logs/components/LogNavigation.ets', import.meta.url), 'utf8');

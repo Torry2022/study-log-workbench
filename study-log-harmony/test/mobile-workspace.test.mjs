@@ -226,6 +226,9 @@ test('compact saved documents share capture readiness without enabling unrelated
   const h = Object.assign(new Host(), { connected: true, selectedModule: 0,
     isWide: () => false, workspaceNavigationView: { hasLog: () => true } });
   assert.equal(h.canCaptureWorkspaceTransition('document'), true);
+  h.softwareKeyboardVisible = true;
+  assert.equal(h.canCaptureWorkspaceTransition('document'), false);
+  h.softwareKeyboardVisible = false;
   for (const kind of ['module', 'mode', 'detail:3']) assert.equal(h.canCaptureWorkspaceTransition(kind), false);
   h.workspaceNavigationView.hasLog = () => false;
   assert.equal(h.canCaptureWorkspaceTransition('document'), false);

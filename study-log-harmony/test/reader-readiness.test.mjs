@@ -90,6 +90,23 @@ test('reader inset changes preserve content and reject stale or disposed layout 
   assert.deepEqual(offsets, [[100, true]]);
 });
 
+test('consuming a search result before the next frame releases the previous document', () => {
+  const { reader, events } = fixture();
+  Object.assign(reader, { contentMode: 'log', documentKey: 'day-b', targetKind: 'search',
+    targetQuery: 'SampleID', targetRevision: 1 });
+  reader.render();
+  // The search result callback consumes the command before the two animation frames complete.
+  reader.targetKind = ''; reader.targetQuery = '';
+  reader.frameBridge.onRendered(reader.renderSequence);
+  assert.deepEqual(events, ['ready', ['first', 'day-b']]);
+
+  reader.targetKind = 'search'; reader.targetQuery = 'new'; reader.targetRevision++;
+  reader.render();
+  reader.targetRevision++;
+  reader.frameBridge.onRendered(reader.renderSequence);
+  assert.equal(events.length, 2, 'a superseded target must not release the cover');
+});
+
 test('same log target changes reuse completed DOM but new documents rebuild it', () => {
   const { reader, scripts } = fixture();
   reader.contentMode = 'log'; reader.render();

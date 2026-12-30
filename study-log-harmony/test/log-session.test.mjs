@@ -9,6 +9,7 @@ const bodySource = await readFile(new URL('../entry/src/main/ets/features/logs/L
 // Execute migrated session and real page handlers, including their async guards.
 const sessionSource = await readFile(new URL('../entry/src/main/ets/features/logs/LogSession.ets', import.meta.url), 'utf8');
 const pageSource = await readFile(new URL('../entry/src/main/ets/features/logs/LogsReaderPage.ets', import.meta.url), 'utf8');
+const sectionSource = await readFile(new URL('../entry/src/main/ets/features/logs/SearchSection.ets', import.meta.url), 'utf8');
 const controllerSource = await readFile(new URL('../entry/src/main/ets/features/logs/LogDocumentController.ets', import.meta.url), 'utf8');
 const handlers = ['bindDocuments', 'save', 'acceptSavedDay', 'applyRestoredDay', 'installDay', 'loadDay', 'discardDraft'].map(name => {
   const start = pageSource.search(new RegExp(`^  private (?:async )?${name}\\(`, 'm'));
@@ -24,6 +25,7 @@ function subject() {
     constructor(message, statusCode) { super(message); this.statusCode = statusCode; }
   }
   const source = bodySource.replace(/^import .*;\r?\n/gm, '') + sessionSource.replace(/^import .*;\r?\n/gm, '').replace('@Observed', '') + controllerSource.replace(/^import .*;\r?\n/gm, '').replace('@Observed', '') +
+    sectionSource.replace(/^import .*;\r?\n/gm, '') +
     `\nexport class Page { ${handlers} }`;
   runInNewContext(ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }

@@ -349,6 +349,12 @@ export struct QaPage {
     return this.data.sending && this.pointerHoverSupported && !this.bottomControlHovered && !this.bottomControlFocused;
   }
 
+  private pauseAnswerFollow(): void {
+    // The reader stays mounted while a cited source is open, including during streaming.
+    this.followAnswer = false;
+    this.returningToBottom = false;
+  }
+
   private scrollToBottomVisible(): boolean {
     return this.hasConversation() && !this.data.sessionLoading && this.readerScrollRemaining > 32;
   }
@@ -656,8 +662,10 @@ export struct QaPage {
                   this.topDividerOffset = yOffset;
                   this.onScrollStateChange(yOffset > 0 && this.readerScrollOffset >= yOffset - 0.5);
                 },
-                onCitationLink: (date: string, heading: string, headingIndex: number) =>
-                  this.onCitation(date, heading, headingIndex),
+                onCitationLink: (date: string, heading: string, headingIndex: number) => {
+                  this.pauseAnswerFollow();
+                  this.onCitation(date, heading, headingIndex);
+                },
               })
                 .width('100%')
                 .height('100%')

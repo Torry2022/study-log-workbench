@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import type { ReaderVisit, SearchListVisit } from "@/lib/reading-visit";
 import { trackSearchHit, useResultBatch } from "@study-log/ui";
 import { locateSearchHits, type ReadingHit, type SearchPreview, type SearchSelection } from "@/lib/search-reading";
 import "@/app/log-search.css";
@@ -13,7 +14,9 @@ function highlight(text: string, query: string, ignoreCase: boolean) {
   return <>{text.slice(0, start)}<mark>{text.slice(start, end)}</mark>{text.slice(end)}</>;
 }
 
-export function LogSearchOptions({ options, activeIndex, query, ignoreCase, disabled, onSelect }: {
+export function LogSearchOptions({ options, activeIndex, query, ignoreCase, disabled, onSelect, batch, resume }: {
+  batch: { current: SearchListVisit["batch"] };
+  resume?: SearchListVisit["batch"];
   options: readonly SearchPreview[];
   activeIndex: number;
   query: string;
@@ -21,7 +24,8 @@ export function LogSearchOptions({ options, activeIndex, query, ignoreCase, disa
   disabled: boolean;
   onSelect: (index: number) => void;
 }) {
-  const { start, limit, moreButton } = useResultBatch(options.length, query, activeIndex);
+  const { start, limit, moreButton } = useResultBatch(options.length, query, activeIndex, resume);
+  batch.current = { start, limit };
   return <>
     {start > 0 && moreButton}
     {options.slice(start, start + limit).map(({ date, matches, heading, sourceOnly }, offset) => {
@@ -52,6 +56,7 @@ function SourceLine({ hit, search }: { hit: ReadingHit; search: SearchSelection 
 }
 
 interface ReadingSearchProps {
+  restored?: ReaderVisit;
   search: SearchSelection | null;
   saved: string;
   body: string;
@@ -61,11 +66,18 @@ interface ReadingSearchProps {
   clear: () => void;
 }
 
-export function useReadingSearch({ search, saved, body, preview, position, located, clear }: ReadingSearchProps) {
+export function useReadingSearch({ restored, search, saved, body, preview, position, located, clear }: ReadingSearchProps) {
   const result = useMemo(() => search && locateSearchHits(saved, body, search), [search, saved, body]);
   const [cursor, setCursor] = useState<{ result: typeof result; index: number }>();
   const [source, setSource] = useState<ReadingHit>();
-  const index = cursor && cursor.result === result ? cursor.index : result?.initial ?? 0;
+  const resume = restored?.search === search ? restored.hit : undefined;
+  const restoredIndex = useMemo(() => {
+    if (!result || !resume) return result?.initial ?? 0;
+    const matches = result.hits.filter(candidate => candidate.raw === resume.raw && candidate.heading === resume.heading);
+    const exact = matches.length === 1 ? matches[0] : matches.find(candidate => candidate.line === resume.line);
+    return exact ? result.hits.indexOf(exact) : -1;
+  }, [result, resume]);
+  const index = cursor && cursor.result === result ? cursor.index : restoredIndex;
   const hit = result?.hits[index];
   const count = result?.hits.length ?? 0;
   const firstJump = !cursor || cursor.result !== result;
@@ -82,6 +94,11 @@ export function useReadingSearch({ search, saved, body, preview, position, locat
     if (!hit) {
       actions.current.located(false);
       actions.current.clear();
+      return;
+    }
+    // Recreate highlights and the source preview without moving the reading position.
+    if (firstJump && resume) {
+      setSource(restored?.source ? hit : undefined);
       return;
     }
     if (isDate) {
@@ -101,7 +118,7 @@ export function useReadingSearch({ search, saved, body, preview, position, locat
     }, () => {
       if (visible && count === 1) actions.current.clear();
     });
-  }, [preview, search, hit, count, isDate, firstJump]);
+  }, [preview, search, hit, count, isDate, firstJump, resume, restored?.source]);
 
   const textHighlight = useMemo(() => search && hit && !isDate ? {
     scope: search.scope, query: search.query, ignoreCase: search.ignoreCase, line: hit.line
@@ -121,5 +138,5 @@ export function useReadingSearch({ search, saved, body, preview, position, locat
     {source === hit && <SourceLine hit={hit} search={search} />}
   </div> : null;
   const date = isDate && search ? highlight(search.date, search.query, search.ignoreCase) : undefined;
-  return { controls, textHighlight, date };
+  return { controls, textHighlight, date, hit, source: Boolean(hit && source === hit) };
 }

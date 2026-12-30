@@ -16,6 +16,7 @@ import { DateJump } from "./DateJump";
 import { SidebarFilterPopover } from "./SidebarFilterPopover";
 import { SidebarFilterHeading } from "./SidebarFilterHeading";
 import { isValidLogDate, isFutureLogDate, todayInShanghai } from "@/lib/study-date";
+import type { SearchListVisit } from "@/lib/reading-visit";
 import { SearchBox, type SearchSelection } from "./SearchBox";
 import "@/app/workspace.css";
 import "@/app/writing-inspector.css";
@@ -57,7 +58,8 @@ export interface WorkspaceChromeProps {
   onOpenGuide?: () => void;
   onServiceInformation?: () => void;
   onRetry: () => void;
-  onSearchSelect: (result: SearchSelection) => Promise<boolean>;
+  searchList?: SearchListVisit;
+  onSearchSelect: (result: SearchSelection, results: SearchListVisit) => Promise<boolean>;
   onSearchChange: () => void;
   children: ReactNode;
 }
@@ -66,7 +68,7 @@ const SIDEBAR_VIEWS: WorkspaceView[] = ["log", "notes", "favorites", "stats", "q
 const sidebarCookie = (view: WorkspaceView) => `study-log-sidebar-${view}`;
 /** Presentation and navigation only; authentication and document state belong to Workspace. */
 export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigation, moduleSidebar, ragNavigation, inspector, openAiRequest = 0, inspectorTab, onInspectorTab, months, days, selectedMonth, selectedDate, dayQuery: query, onDayQueryChange: setQuery, selectedLogLabel, loading, error,
-  monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onOpenGuide, onServiceInformation, onRetry, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
+  monthsLoading, monthsError, creationBlocked, theme, themePreference = "system", readingMode = false, dayOperationBusy = false, onMonth, onDate, onNewDate, onNewQuestion, onTheme, onLogout, onOpenGuide, onServiceInformation, onRetry, searchList, onSearchSelect, onSearchChange, children }: WorkspaceChromeProps) {
   const compact = useCompactLayout();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFromFeature, setSettingsFromFeature] = useState(false);
@@ -138,6 +140,12 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
   const datesEnd = useRef<HTMLSpanElement>(null);
   const keyboardOpen = useMobileViewport(compact);
   useEffect(() => setPanel(null), [compact]);
+  const returningToList = useRef(false);
+  useEffect(() => {
+    returningToList.current = Boolean(searchList);
+    if (searchList && compact) setPanel("search");
+    else if (!searchList) setPanel(current => current === "search" ? null : current);
+  }, [searchList, compact]);
   const drawerOpen = compact && panel !== null;
   const effectiveCollapsed = !compact && collapsed;
   const writingExpanded = compact ? panel === "writing" : !inspectorCollapsed;
@@ -247,7 +255,10 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
     const dialog = panel === "navigation" ? sidebar.current : panel === "search" ? globalSearch.current : writingPanel.current;
     if (!dialog) return;
     const release = activateDrawer(dialog, () => setPanel(null));
-    if (panel === "search") dialog.querySelector("input")?.focus({ preventScroll: true });
+    if (panel === "search") {
+      if (!returningToList.current) dialog.querySelector("input")?.focus({ preventScroll: true });
+      returningToList.current = false;
+    }
     return release;
   }, [drawerOpen, panel]);
 
@@ -312,7 +323,7 @@ export function WorkspaceChrome({ active, exporting, view, onView, moduleNavigat
       }} search={
         <div ref={globalSearch} className={`workspace-global-search${panel === "search" ? " mobile-search-active" : ""}`} inert={compact && panel !== "search"} role={compact && panel === "search" ? "dialog" : undefined} aria-modal={compact && panel === "search" ? true : undefined} aria-label={compact && panel === "search" ? "搜索全部日志" : undefined}>
           <div className="mobile-search-header"><button type="button" aria-label="关闭搜索" onClick={() => setPanel(null)}><ChevronLeft size={20} /></button><strong>搜索全部日志</strong></div>
-          <SearchBox noLogs={!loading && !error && !months.length} active={active && (!compact || panel === "search")} onQueryChange={onSearchChange} onSelect={async result => { const accepted = await onSearchSelect(result); if (accepted && compact) setPanel(null); return accepted; }} />
+          <SearchBox compact={compact} restore={searchList} noLogs={!loading && !error && !months.length} active={active && (!compact || panel === "search")} onQueryChange={onSearchChange} onSelect={async (result, results) => { const accepted = await onSearchSelect(result, results); if (accepted && compact) setPanel(null); return accepted; }} />
         </div>
       }>
         <button className={`button secondary app-nav-link${view === "notes" ? " active" : ""}`} type="button" aria-current={view === "notes" ? "page" : undefined} onClick={() => void switchView("notes")}><Lightbulb size={16} />随记</button>

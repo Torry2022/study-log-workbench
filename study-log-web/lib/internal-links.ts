@@ -13,14 +13,23 @@ export function normalizeInternalLinkAlias(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-export function findInternalLinkHeading(headings: readonly MarkdownHeading[], target: string): MarkdownHeading | undefined {
+export function internalLinkHeadings(headings: readonly MarkdownHeading[], target: string): MarkdownHeading[] {
   const requested = target.trim();
-  if (!requested) return undefined;
-  const exact = headings.find(heading => heading.id === requested)
-    || headings.find(heading => heading.text === requested);
-  if (exact) return exact;
+  if (!requested) return [];
+  const sections = headings.filter(heading => heading.level === 3);
+  const titles = sections.filter(heading => heading.text === requested);
+  // An unnumbered title can also be the slug of its first occurrence.
+  if (titles.length > 1) return titles;
+  const id = sections.find(heading => heading.id === requested);
+  if (id) return [id];
+  if (titles.length) return titles;
   const normalized = (value: string) => value.replace(/^\s*\d+\.\s+/, "").replace(/\s+/g, " ").trim();
-  return headings.find(heading => normalized(heading.text) === normalized(requested));
+  return sections.filter(heading => normalized(heading.text) === normalized(requested));
+}
+
+export function findInternalLinkHeading(headings: readonly MarkdownHeading[], target: string): MarkdownHeading | undefined {
+  const matches = internalLinkHeadings(headings, target);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function buildInternalLinkMarkup(candidate: InternalLinkCandidate, alias = ""): string {

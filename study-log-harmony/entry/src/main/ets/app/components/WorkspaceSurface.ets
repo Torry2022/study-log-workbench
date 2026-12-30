@@ -113,7 +113,8 @@ export struct WorkspaceSurface {
   @Builder
   private searchOverlay() {
       if (this.searchOpen && !this.wide) {
-        LogSearchPanel({ query: this.search.searchQuery, headingsOnly: this.search.searchHeadingsOnly,
+        LogSearchPanel({ selected: this.search.searchActiveIndex, resultOffset: this.search.resultOffset,
+            query: this.search.searchQuery, headingsOnly: this.search.searchHeadingsOnly,
             ignoreCase: this.search.searchIgnoreCase, loading: this.search.searchLoading,
             submitted: this.search.searchSubmitted, error: this.search.searchError, results: this.search.searchResults,
             searchHistory: this.search.searchHistory, showHistory: this.showSearchHistory(),
@@ -125,7 +126,10 @@ export struct WorkspaceSurface {
           onSearch: () => this.searchLogs(),
           onHeadings: () => this.search.changeSearchOptions(!this.search.searchHeadingsOnly, this.search.searchIgnoreCase),
           onCase: () => this.search.changeSearchOptions(this.search.searchHeadingsOnly, !this.search.searchIgnoreCase),
-          onSelect: (result: LogSearchResult) => this.navigationCommands.searchResult(result) })
+          onSelect: (result: LogSearchResult, offset: number) => {
+            this.search.resultOffset = offset;
+            this.navigationCommands.searchResult(result);
+          } })
           .width('100%').height('100%')
       }
   }

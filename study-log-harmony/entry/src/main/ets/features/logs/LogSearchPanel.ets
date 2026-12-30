@@ -1,5 +1,5 @@
 import {
-  BottomScrollArea, EmptyState, InlineStatus, SearchField, SearchPageHeader, workspaceKey
+  BottomScrollArea, FrameAction, EmptyState, InlineStatus, SearchField, SearchPageHeader, workspaceKey
 } from '@study-log/arkui';
 import { KeyCode } from '@kit.InputKit';
 import { SearchResultContent, searchResultLabel } from '../../app/components/SearchResultContent';
@@ -25,7 +25,9 @@ export struct LogSearchPanel {
   onSearch: () => void = () => {};
   onHeadings: () => void = () => {};
   onCase: () => void = () => {};
-  onSelect: (result: LogSearchResult) => void = () => {};
+  @Prop selected: number = -1;
+  @Prop resultOffset: number = 0;
+  onSelect: (result: LogSearchResult, offset: number) => void = () => {};
   onHistorySelect: (query: string) => void = () => {};
   onHistoryRemove: (query: string) => void = () => {};
   onHistoryClear: () => void = () => {};
@@ -63,10 +65,20 @@ export struct LogSearchPanel {
           onCaseToggle: () => { this.activeIndex = -1; this.onCase(); },
           loading: this.loading, onChange: (query: string) => { this.activeIndex = -1; this.onQuery(query); },
           onSubmit: () => {
-            if (this.activeIndex >= 0 && this.activeIndex < this.results.length) this.onSelect(this.results[this.activeIndex]);
+            if (this.activeIndex >= 0 && this.activeIndex < this.results.length) this.onSelect(this.results[this.activeIndex], this.resultScroller.currentOffset().yOffset);
             else { this.activeIndex = -1; this.onSearch(); }
           }, onClear: () => { this.activeIndex = -1; this.onQuery(''); },
-          onSearchKey: (event: KeyEvent) => this.searchKey(event) }).onAppear(() => this.focusRevision++)
+          onSearchKey: (event: KeyEvent) => this.searchKey(event) }).onAppear(() => {
+            if (this.selected < 0) this.focusRevision++;
+            else {
+              this.activeIndex = this.selected;
+              this.getUIContext().postFrameCallback(new FrameAction(() => {
+                if (this.selected < 0) return;
+                this.resultScroller.scrollTo({ xOffset: 0, yOffset: this.resultOffset, animation: false });
+                this.resultScroller.scrollToIndex(this.selected, false, ScrollAlign.AUTO);
+              }));
+            }
+          })
       }.width('100%').padding({ left: 14, right: 14, top: 12, bottom: 8 })
       if (this.showHistory) {
         Column() { SearchHistoryList({ searchHistory: this.searchHistory, listHeight: 400,
@@ -97,7 +109,7 @@ export struct LogSearchPanel {
                   $r('app.color.primary_tint_strong') : $r('app.color.primary_tint'))
                 .border({ width: { left: 2 }, color: $r('app.color.primary') })
                 .borderRadius(8).clip(true).accessibilitySelected(this.activeIndex === index)
-                .accessibilityText(searchResultLabel(result)).onClick(() => this.onSelect(result))
+                .accessibilityText(searchResultLabel(result)).onClick(() => this.onSelect(result, this.resultScroller.currentOffset().yOffset))
             }
           }, (result: LogSearchResult, index: number) => `${result.date}:${result.sectionIndex ?? -2}:${index}`)
         }.layoutWeight(1).width('100%').padding({ left: 14, right: 14, top: 4 })

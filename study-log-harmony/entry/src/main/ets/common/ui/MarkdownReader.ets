@@ -14,6 +14,8 @@ class ReaderFrameBridge {
   onViewportReady: (sequence: number) => void = () => {};
   onFailed: (sequence: number) => void = () => {};
   onActiveHeading: (headingId: string) => void = () => {};
+  onReadingPosition: (sequence: number, position: string) => void = () => {};
+  readingPosition(sequence: number, position: string): void { this.onReadingPosition(sequence, position); }
   onSearchInset: (heightPx: number) => void = () => {};
   searchInset(heightPx: number): void { this.onSearchInset(heightPx); }
   onSplitScroll: (key: string, progress: number) => void = () => {};
@@ -80,6 +82,9 @@ export struct MarkdownReader {
   @Prop targetHeadingIndex: number = -1;
   @Prop targetHeadingId: string = '';
   @Prop targetKind: string = '';
+  @Prop documentVersion: string = '';
+  @Prop returnPosition: string = '';
+  onReadingPosition: (position: string) => void = () => {};
   @Prop targetQuery: string = '';
   @Prop targetHeadingsOnly: boolean = false;
   @Prop targetIgnoreCase: boolean = true;
@@ -220,6 +225,9 @@ export struct MarkdownReader {
     this.frameBridge.onSplitScroll = (key: string, progress: number) => {
       if (this.active && this.webContentReady && this.completedContentKey === this.desiredContentKey() &&
         this.splitScrollEnabled && key === this.splitScrollKey && Number.isFinite(progress)) this.onSplitScroll(key, progress);
+    };
+    this.frameBridge.onReadingPosition = (sequence: number, position: string) => {
+      if (this.contentMode === 'log' && this.acceptsRender(sequence)) this.onReadingPosition(position);
     };
     this.frameBridge.onSearchInset = (heightPx: number) => {
       if (!this.active || this.contentMode !== 'log' || !Number.isFinite(heightPx) || heightPx < 0) return;
@@ -398,9 +406,10 @@ export struct MarkdownReader {
       `sourceOnly: ${this.searchSourceOnly}, dateLine: ${JSON.stringify(this.searchDateLine)}, ` +
       `changed: ${this.searchChanged}, excerpt: ${JSON.stringify(this.searchExcerpt)} }` : '';
     const afterRender = shouldApplyTarget ?
-      (kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly}${searchTarget})` :
+      (kind === 'return' ? `window.restoreReadingPosition(${JSON.stringify(this.returnPosition)})` :
+        kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly}${searchTarget})` :
         (this.targetHeading || this.targetHeadingId ?
-          `window.scrollToHeading(${heading}, ${this.targetHeadingIndex}, ${headingId})` : 'window.scrollToTop()')) :
+          `window.${kind === 'internal' ? 'scrollToInternalHeading' : 'scrollToHeading'}(${heading}, ${this.targetHeadingIndex}, ${headingId})` : 'window.scrollToTop()')) :
       (this.contentMode === 'qa' && this.scrollToEndRequestRevision > 0 && this.scrollToEndRequestRevision !== this.handledEndRevision ? `window.resumeQaFollow(${this.smoothScrollToEnd})` :
       this.followEnd || this.scrollToEndRequestRevision > 0 && this.scrollToEndRequestRevision !== this.handledEndRevision ? 'window.scrollTo(0, document.body.scrollHeight)' :
         (documentChanged ? this.contentMode === 'qa' ? 'window.resumeQaFollow(false)' : `window.scrollTo(0, ${restoreScrollOffset})` :
@@ -428,6 +437,7 @@ export struct MarkdownReader {
       `document.documentElement.style.setProperty('--reading-scale', '${this.readingScale}'); ` +
       `document.documentElement.dataset.typography = '${typography}'; ` +
       `window.readerActionRevision = ${renderSequence}; ` +
+      `window.readerDocumentKey = ${JSON.stringify(this.documentKey)}; window.readerVersion = ${JSON.stringify(this.documentVersion)}; ` +
       (this.contentMode === 'qa' ? `window.setQaHistory(${JSON.stringify(this.qaHistory)}); ` : 'window.setQaHistory(""); ') +
       `${renderContent}.then(() => { if (window.readerActionRevision !== ${renderSequence}) return; ${afterRenderAction}; ${this.contentMode === 'qa' ? 'window.qaHistoryReady();' : ''} ` +
       `requestAnimationFrame(() => requestAnimationFrame(() => { window.readerFrames.rendered(${renderSequence}); })); })` +
@@ -651,7 +661,7 @@ export struct MarkdownReader {
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         .onDrop(this.onImageDrop)
         .javaScriptAccess(true)
-        .javaScriptProxy({ object: this.frameBridge, name: 'readerFrames', methodList: ['rendered', 'viewportReady', 'previewImage', 'failed', 'activeHeading', 'searchInset', 'splitScroll', 'bottomInsetReady', 'qaQuestionEdit', 'qaLayoutChange', 'qaGeometryChange', 'qaFollowStopped'], controller: this.controller })
+        .javaScriptProxy({ object: this.frameBridge, name: 'readerFrames', methodList: ['rendered', 'viewportReady', 'previewImage', 'failed', 'activeHeading', 'searchInset', 'readingPosition', 'splitScroll', 'bottomInsetReady', 'qaQuestionEdit', 'qaLayoutChange', 'qaGeometryChange', 'qaFollowStopped'], controller: this.controller })
         .onAreaChange((_oldArea, area) => {
           if (this.stableViewport) return;
           this.viewportWidthPx = this.getUIContext().vp2px(Number(area.width));

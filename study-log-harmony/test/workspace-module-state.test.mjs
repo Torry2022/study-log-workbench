@@ -35,7 +35,7 @@ function subject(api = {}, history = {}) {
     AppStorage: { setOrCreate() {} },
     appFeedback: { show() {} }, preferences: { getPreferences: async (_context, options) => ({ get: async () => history[options.name] || [] }) } });
   const root = new module.exports.Root();
-  Object.assign(root, { connected: true, selectedModule: 3, moduleSwitchRevision: 0, sidebar: {sidebarMotionRevision:0}, reading: {}, readingTransition: {clear() {}}, workspaceTransition: {clear() {}},
+  Object.assign(root, { trail: { clear() {} }, connected: true, selectedModule: 3, moduleSwitchRevision: 0, sidebar: {sidebarMotionRevision:0}, reading: {}, readingTransition: {clear() {}}, workspaceTransition: {clear() {}},
     logSession: new module.exports.LogSession(), modules: new module.exports.WorkspaceModuleState(),
     favoritesData: new module.exports.FavoritesController(transport),
     preferencesReady: Promise.resolve(), recoveryOffers: [], rememberSearch: false, searchOpen: false,

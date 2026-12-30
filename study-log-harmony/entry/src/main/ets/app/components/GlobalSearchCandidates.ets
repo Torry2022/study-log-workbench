@@ -1,4 +1,4 @@
-import { InlineStatus, InteractiveSurface, animateHover } from '@study-log/arkui';
+import { FrameAction, InlineStatus, InteractiveSurface, animateHover } from '@study-log/arkui';
 import { SearchResultContent, searchResultLabel } from './SearchResultContent';
 import { SearchHistoryList } from './SearchHistoryList';
 import { LogSearchResult as SearchResult } from '../../features/logs/LogSearchPanel';
@@ -7,6 +7,7 @@ import { LogSearchResult as SearchResult } from '../../features/logs/LogSearchPa
 export struct GlobalSearchCandidates {
   @Prop searchHistory: string[] = [];
   @Prop searchResults: SearchResult[] = [];
+  @Prop resultOffset: number = 0;
   @Prop searchActiveIndex: number = -1;
   @Prop showHistory: boolean = false;
   @Prop searchLoading: boolean = false;
@@ -65,6 +66,14 @@ export struct GlobalSearchCandidates {
             }
           }, (result: SearchResult, index: number) => `${result.date}:${result.sectionIndex ?? -2}:${index}`)
         }.width('100%').height(this.candidatesHeight - 18).scrollBar(BarState.Auto)
+          .onAppear(() => {
+            if (this.searchActiveIndex < 0) return;
+            this.getUIContext().postFrameCallback(new FrameAction(() => {
+              if (this.searchActiveIndex < 0) return;
+              this.searchResultScroller.scrollTo({ xOffset: 0, yOffset: this.resultOffset, animation: false });
+              this.searchResultScroller.scrollToIndex(this.searchActiveIndex, false, ScrollAlign.AUTO);
+            }));
+          })
       }
     }.width('100%')
   }

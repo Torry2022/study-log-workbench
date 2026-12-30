@@ -16,6 +16,7 @@ export interface LogDocumentView {
   beforeRead: () => void;
   beforeChange: () => Promise<void>;
   readingStarted: () => void;
+  confirmTarget?: (day: DayEntry) => Promise<boolean> | undefined;
   installed: (day: DayEntry, date: string, heading: string, headingIndex: number) => void;
   failed: (date: string, heading: string, headingIndex: number, error: Error) => void;
   readFinished: (date: string, revision: number, lifecycle: number) => void;
@@ -59,6 +60,9 @@ export class LogDocumentController {
       if (!response.day || response.day.date !== date || typeof response.day.content !== 'string') {
         throw new Error('日志响应格式异常');
       }
+      const decision = view.confirmTarget?.(response.day);
+      if (decision && !await decision) return;
+      if (this.view !== view || lifecycle !== view.lifecycle() || revision !== this.dayLoadRevision) return;
       if (this.session.text !== before || this.session.editorPending) {
         throw new Error('读取期间内容有改动，当前草稿已保留');
       }

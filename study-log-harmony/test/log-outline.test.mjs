@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/LogsReaderPage.ets', import.meta.url), 'utf8');
+const linkSource = await readFile(new URL('../entry/src/main/ets/features/logs/LogLinkTarget.ets', import.meta.url), 'utf8');
 const methods = ['locateOutlineHeading','outlineHeadings','showDesktopOutline','updateActiveOutline','openOutline','closeOutline',
  'handleOutlinePanStart','handleOutlinePanEnd'].map(name => {
   const start = source.indexOf(`  private ${name}(`);
@@ -12,7 +13,7 @@ const methods = ['locateOutlineHeading','outlineHeadings','showDesktopOutline','
 }).join('\n');
 function subject() {
  const module = {exports:{}}, scheduled=[], scrolled=[], reveals=[], finishes=[];
- runInNewContext(ts.transpileModule(`export class Page { ${methods} }`, {
+ runInNewContext(ts.transpileModule(`${linkSource}\nexport class Page { ${methods} }`, {
   compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
  }).outputText,{module,exports:module.exports,WorkspaceBreakpoint:{EXTRA_LARGE:'xl'},ScrollAlign:{AUTO:0},setTimeout:fn=>scheduled.push(fn),
   revealPanel:(_context,valid,action)=>reveals.push(()=>{if(valid())action();}),

@@ -1,11 +1,12 @@
 "use client";
 
 import { newDiagnosticFlow, recordDiagnostic } from "@/lib/diagnostics";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { History, Search, X } from "lucide-react";
 import { requestJson } from "@/lib/client-http";
 import { LogSearchOptions } from "./LogSearch";
 import type { SearchPreview as Preview, SearchSelection } from "@/lib/search-reading";
+import type { SearchListVisit } from "@/lib/reading-visit";
 import { SearchForm, WorkspaceState } from "@study-log/ui";
 import { useSearchHistory } from "@/hooks/use-search-history";
 import "@/app/search.css";
@@ -14,11 +15,13 @@ export type { SearchSelection };
 export interface SearchBoxProps {
   active: boolean;
   noLogs?: boolean;
-  onSelect: (result: SearchSelection) => Promise<boolean>;
+  restore?: SearchListVisit;
+  compact?: boolean;
+  onSelect: (result: SearchSelection, results: SearchListVisit) => Promise<boolean>;
   onQueryChange?: () => void;
 }
 
-export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: SearchBoxProps) {
+export function SearchBox({ noLogs = false, active, restore, compact, onSelect, onQueryChange }: SearchBoxProps) {
   const [query, setQuery] = useState("");
   const [ignoreCase, setIgnoreCase] = useState(true);
   const [headingsOnly, setHeadingsOnly] = useState(false);
@@ -31,6 +34,8 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
   const [error, setError] = useState("");
   const area = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const restored = useRef<SearchListVisit | undefined>(undefined);
+  const batch = useRef({ start: 0, limit: 0 });
   const request = useRef<AbortController | null>(null);
   const sequence = useRef(0);
   const enabled = useRef(active);
@@ -66,6 +71,26 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [visible]);
+  useLayoutEffect(() => {
+    if (!restore) {
+      if (restored.current) close();
+      restored.current = undefined;
+      return;
+    }
+    if (!active || restored.current === restore) return;
+    cancelRequest();
+    restored.current = restore;
+    selectingRef.current = false;
+    setSelecting(false); setLoading(false); setError("");
+    setQuery(restore.query); setIgnoreCase(restore.ignoreCase); setHeadingsOnly(restore.headingsOnly);
+    setResults(restore.results); setIndex(restore.index); setSubmitted(true); setOpen(true);
+    if (!compact) input.current?.focus({ preventScroll: true });
+  }, [restore, active, compact]);
+  useLayoutEffect(() => {
+    if (!visible || !restore || restore.results !== results || index !== restore.index) return;
+    const list = area.current?.querySelector<HTMLElement>(".search-popover");
+    if (list) list.scrollTop = restore.scroll;
+  }, [visible, restore, results, index]);
   useEffect(() => {
     if (visible && index >= 0) area.current?.querySelector<HTMLElement>(`[data-search-candidate-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
   }, [visible, index]);
@@ -105,7 +130,10 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
     selectingRef.current = true; setSelecting(true); setError("");
     try {
       recordDiagnostic("navigation.start", { operation: "search" });
-      const accepted = await onSelect({ ...result, query: trimmed, ignoreCase, scope: headingsOnly ? "heading" : "all" });
+      const accepted = await onSelect({ ...result, query: trimmed, ignoreCase, scope: headingsOnly ? "heading" : "all" }, {
+        query, ignoreCase, headingsOnly, results, index: results.indexOf(result), batch: batch.current,
+        scroll: area.current?.querySelector(".search-popover")?.scrollTop || 0
+      });
       if (accepted && enabled.current && current === sequence.current) { setResults([]); setSubmitted(false); close(); }
     } catch (failure) {
       if (enabled.current && current === sequence.current) { setError(failure instanceof Error ? failure.message : "打开结果失败，请重试"); setOpen(true); }
@@ -157,7 +185,8 @@ export function SearchBox({ noLogs = false, active, onSelect, onQueryChange }: S
           <button type="button" aria-label={`删除搜索记录：${term}`} title="删除记录" onClick={() => { remove(term); setIndex(-1); if (history.length === 1) close(); }}><X size={14} aria-hidden="true" /></button>
         </div>)}
       </div> : <>
-        <LogSearchOptions options={results}
+        <LogSearchOptions options={results} batch={batch}
+          resume={restore?.results === results && restore.index === index ? restore.batch : undefined}
           query={trimmed} ignoreCase={ignoreCase} activeIndex={index} disabled={selecting}
           onSelect={candidate => void selectResult(results[candidate])} />
         {error ? <WorkspaceState kind="error" title={error} layout="compact"

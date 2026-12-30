@@ -24,7 +24,7 @@ function reader(mode = 'preview', dateWidth = 144, statsReturnAvailable = false)
   const module = { exports: {} };
   runInNewContext(code, { module, exports: module.exports, toolbarActionWidth: actionWidth });
   return Object.assign(new module.exports.Reader(), { headerWidth: 0, headerDateWidth: dateWidth,
-    sourceMode: mode === 'source', splitMode: mode === 'split', statsReturnAvailable, toolbarMotionWidth: -1,
+    sourceMode: mode === 'source', splitMode: mode === 'split', returnLabel: statsReturnAvailable ? '返回统计' : '', toolbarMotionWidth: -1,
     toolbarHeaderActions: [], toolbarLabelGroups: [], toolbarActionWidths: [], toolbarModesExpanded: false, isWide: () => true });
 }
 
@@ -33,7 +33,7 @@ function renderedWidth(h) {
   const gap = h.headerWidth < 440 ? 4 : 8, padding = h.headerWidth < 440 ? 8 : 16;
   const shown = group => h.showToolbarLabels(group);
   const navigation = shown('navigation') ? 2 * (actionWidth('上一篇') - 4) + 8 : 72;
-  const statsReturn = h.statsReturnAvailable ? (shown('navigation') ? actionWidth('返回统计') : 32) + 8 : 0;
+  const statsReturn = h.returnLabel ? (shown('navigation') ? actionWidth(h.returnLabel) : 32) + 8 : 0;
   const heading = h.headerDateWidth + 8 + gap + navigation + statsReturn + 8;
   const modes = h.expandedModeSelector() ? 3 * (shown('mode') ? actionWidth('浏览') : 34) + 6 : 40;
   const actions = h.toolbarHeaderActions.reduce((sum, action) => sum + (shown(action) ? actionWidth(actionLabels[action]) : 40), 0);

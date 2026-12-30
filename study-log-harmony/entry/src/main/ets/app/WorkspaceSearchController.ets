@@ -26,6 +26,29 @@ export class WorkspaceSearchController {
   searchHistory: string[] = [];
   searchActiveIndex: number = -1;
   searchRequestRevision: number = 0;
+  resultOffset: number = 0;
+
+  snapshot(result: LogSearchResult): () => void {
+    const query = this.searchQuery;
+    const headingsOnly = this.searchHeadingsOnly;
+    const ignoreCase = this.searchIgnoreCase;
+    const results = this.searchResults.slice();
+    // ArkUI can copy @Prop results when they cross a component boundary.
+    const selected = results.findIndex((item: LogSearchResult) => item.date === result.date &&
+      item.sectionIndex === result.sectionIndex && item.hitLine === result.hitLine);
+    const offset = this.resultOffset;
+    return (): void => {
+      this.dismissSearchResults();
+      this.searchQuery = query;
+      this.searchHeadingsOnly = headingsOnly;
+      this.searchIgnoreCase = ignoreCase;
+      this.searchResults = results;
+      this.searchSubmitted = true;
+      this.searchActiveIndex = selected;
+      this.resultOffset = offset;
+    };
+  }
+
   private historyRevision: number = 0;
   private historyStore: SearchHistoryStore = new SearchHistoryStore();
   private searches: LogSearchRepository;
@@ -90,6 +113,7 @@ export class WorkspaceSearchController {
   }
 
   dismissSearchResults(): void {
+    this.resultOffset = 0;
     this.searchRequestRevision++;
     this.searchLoading = false;
     this.searchActiveIndex = -1;

@@ -73,6 +73,54 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await search(8, 2, 'SSE 比较'), false);
       await expect(hit).toHaveCount(0);
       await expect(bar).toBeHidden();
+      // Reading may continue well past the active match before following a link.
+      await page.evaluate(async () => {
+        window.readerVersion = 'v1';
+        window.readerDocumentKey = '2026-01-01';
+        window.readerFrames.readingPosition = (_, json) => { window.savedPosition = json; };
+        window.article = '### 1. Intro\n\nSSE\n\nsse\n\n' + 'text\n\n'.repeat(24) +
+          '[[2026-01-02#A B|follow]]\n\n' + 'text\n\n'.repeat(20) +
+          '### 2. Other\n\n### 3. Other\n\n> ### Nested\n';
+        await window.renderMarkdown(window.article, '', 'light', 'log', '');
+      });
+      assert.equal(await search(3, 0, 'Intro'), true);
+      await step('下一处');
+      const link = page.locator('a[data-internal-link]');
+      await link.evaluate(el => {
+        el.addEventListener('click', event => event.preventDefault(), { once: true });
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+      const before = (await link.boundingBox()).y;
+      await link.click();
+      assert.equal(await page.evaluate(async () => {
+        await window.renderMarkdown('### New', '', 'light', 'log', '');
+        await window.renderMarkdown(window.article, '', 'light', 'log', '');
+        return window.restoreReadingPosition(window.savedPosition);
+      }), true);
+      await expect(bar.locator('.search-position')).toHaveText('2 / 2');
+      await expect(link).toBeInViewport();
+      await expect(hit).not.toBeInViewport();
+      assert.ok(Math.abs((await link.boundingBox()).y - before) <= 2);
+      assert.equal(await page.evaluate(() => window.scrollToInternalHeading('Other', -1, '')), false);
+      assert.equal(await page.evaluate(() => window.scrollToInternalHeading('Nested', -1, '')), false);
+      await page.evaluate(() => {
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: 20 }));
+        window.scrollTo(0, 0);
+        window.dispatchEvent(new Event('resize'));
+      });
+      await expect(link).not.toBeInViewport();
+      assert.equal(await page.evaluate(async () => {
+        window.readerVersion = 'v2';
+        await window.renderMarkdown('more\n\n' + window.article, '', 'light', 'log', '');
+        return window.restoreReadingPosition(window.savedPosition);
+      }), true);
+      await expect(link).toBeInViewport();
+      assert.equal(await page.evaluate(async () => {
+        window.readerVersion = 'v3';
+        await window.renderMarkdown(window.article + window.article, '', 'light', 'log', '');
+        return window.restoreReadingPosition(window.savedPosition);
+      }), false);
+      await expect(bar).toBeHidden();
     } finally {
       await browser.close();
     }

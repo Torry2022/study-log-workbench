@@ -68,7 +68,11 @@ try {
 
   // Re-resolve against saved content, retaining a missing favorite instead of dropping it.
   await save(dates[1], "### 标题已经改名\n\n收藏应标记失效。"); await page.reload(); await center(); await expect(cards.filter({ hasText: "收藏验收Beta" })).toContainText("未找到");
-  await cards.filter({ hasText: "收藏验收Beta" }).locator(".favorite-item-main").click(); await expect(page).toHaveURL(/date=2026-07-12/); await expect(page.getByText("原收藏小节未找到，已打开所属日期。", { exact: true })).toBeVisible(); await center();
+  await cards.filter({ hasText: "收藏验收Beta" }).locator(".favorite-item-main").click(); await page.getByRole("button", { name: "查看当天", exact: true }).click();
+  await expect(page).toHaveURL(/date=2026-07-12/);
+  await page.getByRole("button", { name: "返回收藏", exact: true }).filter({ visible: true }).click();
+  await expect(page.locator(".workspace-transition-snapshot")).toHaveCount(0);
+  await expect(cards.filter({ hasText: "收藏验收Beta" })).toContainText("未找到");
   await page.getByRole("button", { name: "取消收藏 收藏验收Beta", exact: true }).click(); await page.getByRole("dialog", { name: /^确认取消收藏/ }).getByRole("button", { name: "保留", exact: true }).click(); await expect(cards).toHaveCount(3);
   await page.getByRole("button", { name: "取消收藏 收藏验收Beta", exact: true }).click(); await page.getByRole("dialog", { name: /^确认取消收藏/ }).getByRole("button", { name: "确认", exact: true }).click(); await expect(cards).toHaveCount(2);
   await fs.mkdir(path.resolve("artifacts/favorites"), { recursive: true }); await page.screenshot({ path: path.resolve("artifacts/favorites/desktop.png") });

@@ -611,18 +611,20 @@
       if (focusEditor) requestAnimationFrame(() => { if (reader.contains(focusEditor) && !focusEditor.readOnly) focusEditor.focus({ preventScroll: true }); });
     }
 
+    let returnAnchor = null;
     let locatedHeadingId = '';
     let locatedSearchHit = null;
     let renderedOutlineContent = null;
     let renderedOutlineMode = '';
 
     window.clearLocatedHeading = function() {
+      returnAnchor = null;
       locatedHeadingId = '';
       locatedSearchHit = null;
     };
 
     function releaseLocatedHeading() {
-      if (!locatedHeadingId && !locatedSearchHit) return;
+      if (!locatedHeadingId && !locatedSearchHit && !returnAnchor) return;
       window.clearLocatedHeading();
       // At a scroll boundary there may be no scroll callback to refresh the outline.
       if (window.readerFrames) window.readerFrames.activeHeading(window.currentHeadingId());
@@ -788,6 +790,7 @@
       if (!target) return false;
       window.readerSearch?.clear();
       locatedSearchHit = null;
+      returnAnchor = null;
       locatedHeadingId = reader.classList.contains('log-document') ? target.id : '';
       const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       scrollToElement(target, reader.classList.contains('log-document') && !reducedMotion ? 'smooth' : 'auto');
@@ -812,6 +815,61 @@
       mark.replaceWith(document.createTextNode(mark.textContent || ''));
       parent.normalize();
     }
+
+    // A search hit can be several screens away from the sentence the reader followed.
+    function readingLinks() {
+      return Array.from(reader.querySelectorAll('a[data-internal-link="true"]'));
+    }
+
+    function linkContext(link) {
+      const block = link.closest('p,li,blockquote,td') || link;
+      return [link.getAttribute('href'), link.textContent, block.textContent.slice(0, 512)];
+    }
+
+    function captureReadingPosition(event) {
+      if (!reader.classList.contains('log-document')) return;
+      const link = event.target.closest('a[data-internal-link="true"]');
+      if (!link) return;
+      const position = {
+        date: window.readerDocumentKey, version: window.readerVersion, index: readingLinks().indexOf(link),
+        context: linkContext(link), top: link.getBoundingClientRect().top, search: window.readerSearch.snapshot()
+      };
+      window.readerFrames?.readingPosition?.(window.readerActionRevision, JSON.stringify(position));
+    }
+
+    function positionReadingLink() {
+      if (!returnAnchor) return;
+      const link = readingLinks()[returnAnchor.index];
+      if (!link) return;
+      const limit = document.getElementById('reader-search').offsetHeight;
+      const y = Math.max(limit, Math.min(returnAnchor.top, innerHeight - link.offsetHeight));
+      window.scrollTo({ top: Math.max(0, scrollY + link.getBoundingClientRect().top - y), behavior: 'instant' });
+    }
+
+    window.restoreReadingPosition = function(json) {
+      window.scrollToTop();
+      if (!json) return false;
+      const saved = JSON.parse(json);
+      if (saved.date !== window.readerDocumentKey) return false;
+      const changed = !saved.version || saved.version !== window.readerVersion;
+      const matchFound = window.readerSearch.restore(renderedOutlineContent, saved.search, changed);
+      const links = readingLinks();
+      const matches = links.filter((link, i) => (changed || i === saved.index) &&
+        linkContext(link).every((value, j) => value === saved.context[j]));
+      if (matches.length !== 1) return false;
+      returnAnchor = { index: links.indexOf(matches[0]), top: saved.top };
+      positionReadingLink();
+      if (document.fonts?.status === 'loading') document.fonts.ready.then(positionReadingLink);
+      return matchFound;
+    };
+
+    window.scrollToInternalHeading = function(heading, index, id) {
+      const sections = Array.from(reader.querySelectorAll(':scope > h3'));
+      const same = element => !heading || headingWithoutNumber(element.textContent) === headingWithoutNumber(heading);
+      const found = id ? sections.filter(element => element.id === id && same(element)) :
+        index >= 0 ? sections.filter((element, i) => i === index && same(element)) : sections.filter(same);
+      return found.length === 1 && window.scrollToHeading(heading, -1, found[0].id);
+    };
 
     window.scrollToText = function(query, ignoreCase, headingsOnly, target) {
       window.clearLocatedHeading();
@@ -858,6 +916,7 @@
       window.readerFrames?.searchInset?.(Math.max(0, bottom) * window.devicePixelRatio);
     }).observe(searchBar);
     window.readerSearch = createReaderSearch(reader, searchBar, (element, heading) => {
+      returnAnchor = null;
       locatedHeadingId = heading?.id || '';
       locatedSearchHit = element;
       positionSearchHit();
@@ -865,12 +924,14 @@
       window.readerFrames?.activeHeading?.(window.currentHeadingId());
     });
 
+    reader.addEventListener('click', captureReadingPosition, true);
     let outlineFramePending = false;
     function refreshOutlineGeometry() {
       if (outlineFramePending || !reader.classList.contains('log-document')) return;
       outlineFramePending = true;
       requestAnimationFrame(() => {
         outlineFramePending = false;
+        positionReadingLink();
         positionSearchHit();
         if (window.readerFrames) window.readerFrames.activeHeading(window.currentHeadingId());
       });
@@ -933,7 +994,7 @@
         const heading = decodeURIComponent(link.dataset.heading || '');
         if (date) params.set('date', date);
         if (heading) params.set('heading', heading);
-        link.href = `study-log://wikilink?${params.toString()}`;
+        link.href = `study-log://wikilink?${params.toString().replaceAll('+', '%20')}`;
       });
       reader.querySelectorAll('[data-citation-link="true"]').forEach((link) => {
         const params = new URLSearchParams();

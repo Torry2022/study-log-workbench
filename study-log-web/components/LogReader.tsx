@@ -2,7 +2,7 @@
 
 import { PageToolbar, InlineStatus, Sheet, containModalFocus, lockBodyScroll, WorkspaceState, AppFeedback, useDelayedBusy } from "@study-log/ui";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { BookOpen, ChevronLeft, ChevronRight, CornerUpLeft, DatabaseBackup, Edit3, Eye, FileText, LayoutList, Link2, Maximize2, Minimize2, MoreHorizontal, PanelRightOpen, RefreshCw, Save, Star, Trash2, Upload, X } from "lucide-react";
 import { MarkdownPreview, type InternalLinkTarget } from "./MarkdownPreview";
@@ -21,7 +21,8 @@ import { IMAGE_ACCEPT } from "@/lib/asset-upload-rules";
 import { insertAtRange, type InsertionRange } from "@/lib/editor-insertion";
 import { InternalLinkDialog } from "./InternalLinkDialog";
 import { findInternalLinkHeading } from "@/lib/internal-links";
-import { requestLogJson } from "@/lib/client-http";
+import { captureReadingPosition, restoreReadingPosition } from "@/lib/reading-position";
+import { captureLink, findVisitLink, followReadingLayout, returnLabels, type ReaderVisit, type ReadingOrigin } from "@/lib/reading-visit";
 import { useReadingSearch } from "./LogSearch";
 import type { SearchSelection } from "@/lib/search-reading";
 import type { FavoritesController } from "@/hooks/use-favorites";
@@ -57,8 +58,11 @@ interface Props {
   onOpenFavorites?: () => void;
   navigation?: {
     previousDate: string | null; nextDate: string | null; showAdjacent: boolean;
-    onReturnNotes?: () => void; onReturnRag?: () => void; onReturnStats?: () => void;
+    from?: ReadingOrigin;
   };
+  captureReader: { current: (link?: HTMLAnchorElement) => ReaderVisit | undefined };
+  restored?: ReaderVisit;
+  onOpenLink: (target: InternalLinkTarget, link: HTMLAnchorElement) => Promise<boolean>;
   editing: Editing;
   search: SearchSelection | null;
   onSearchLocated: (found: boolean) => void;
@@ -73,7 +77,7 @@ interface Props {
   onNavigate: (date: string, heading?: string) => Promise<boolean>;
 }
 
-export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, onSearchLocated, onClearSearch, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
+export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, onSearchLocated, onClearSearch, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
   useEffect(() => {
     if (!active || editing.mode !== "preview" || editing.busy || loading) return;
     const keydown = (event: KeyboardEvent) => {
@@ -141,11 +145,6 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   }, [active, date]);
   const [linkError, setLinkError] = useState("");
   const [missingHeading, setMissingHeading] = useState(false);
-  const [returnPoint, setReturnPoint] = useState<{ date: string; heading: string; mode: WorkspaceMode } | null>(null);
-  const returning = useRef(false);
-  const linkRequest = useRef(0);
-  const currentNavigation = useRef(navigationRevision);
-  currentNavigation.current = navigationRevision;
   function headingLandingLine() {
     const element = toolbar.current;
     const rect = element?.getBoundingClientRect();
@@ -154,10 +153,8 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
       element?.querySelector<HTMLElement>(".reader-toolbar")?.getBoundingClientRect().bottom || 0,
       element?.querySelector<HTMLElement>(".mobile-log-toolbar")?.getBoundingClientRect().bottom || 0);
   }
-  const position = useReadingPosition({ editor: () => editorView.current, preview: () => preview.current,
-    toolbarBottom: headingLandingLine });
-  const linkPosition = useReadingPosition({ editor: () => editorView.current, preview: () => preview.current,
-    toolbarBottom: headingLandingLine });
+  const positionOptions = { editor: () => editorView.current, preview: () => preview.current, toolbarBottom: headingLandingLine };
+  const position = useReadingPosition(positionOptions);
   const ready = Boolean(day?.exists && hasSettledDay);
   const dateLabel = date || (error ? "加载失败" : loading ? "正在加载" : "未选择日期");
   const exportScopes = [{ scope: "day" as const, label: "当前日志", disabled: !ready || loading || Boolean(error) }, { scope: "file" as const, label: "当前源文件", disabled: !ready || loading || Boolean(error) }, { scope: "all" as const, label: "全部日志", disabled: !hasLogs }];
@@ -251,7 +248,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   // Editing a heading afterwards must not turn a successful navigation into an error.
   useEffect(() => {
     setMissingHeading(Boolean(active && ready && editorReady && heading && day &&
-      !findInternalLinkHeading(buildMarkdownOutline(toEditableDayBody(day.date, day.content)), heading)));
+      !headings.some(item => item.id === heading) && !findInternalLinkHeading(buildMarkdownOutline(toEditableDayBody(day.date, day.content)), heading)));
   }, [active, ready, editorReady, date, heading, navigationRevision]);
   useEffect(() => { if (mode !== "preview" || editing.dirty) setMissingHeading(false); }, [mode, editing.dirty]);
   const attachments = useEditorAttachments(date, active && !editing.locked && mode !== "preview", editing.resetRevision, () => editorView.current);
@@ -262,27 +259,10 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     const { from, to } = view.state.selection.main;
     setLinkSelection({ view, range: { from, to, valid: true }, alias: view.state.doc.sliceString(from, to), document: view.state.doc.toString() });
   }
-  const openInternalLink = useCallback(async (target: InternalLinkTarget) => {
-    const attempt = ++linkRequest.current;
+  async function openInternalLink(target: InternalLinkTarget, link: HTMLAnchorElement) {
     setLinkError("");
-    try {
-      const targetDate = target.date || date;
-      if (target.date) {
-        const result = await requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(targetDate)}`);
-        if (attempt !== linkRequest.current || currentNavigation.current !== navigationRevision) return;
-        if (!result.day.exists) { setLinkError("未找到目标日志"); return; }
-      }
-      linkPosition.capture(mode);
-      if (await onNavigate(targetDate, target.headingText) && attempt === linkRequest.current) {
-        setReturnPoint({ date, heading, mode }); editing.onMode("preview");
-      }
-    } catch (error) {
-      if (attempt === linkRequest.current && !(error instanceof Error && error.name === "AbortError")) setLinkError(error instanceof Error ? error.message : "内部链接跳转失败");
-    }
-  }, [date, heading, mode, navigationRevision, onNavigate, editing.onMode, linkPosition.capture]);
-  async function returnFromLink() {
-    if (!returnPoint || !(await onNavigate(returnPoint.date, returnPoint.heading))) return;
-    returning.current = true; editing.onMode(returnPoint.mode); setLinkError("");
+    try { await onOpenLink(target, link); }
+    catch (error) { setLinkError(error instanceof Error ? error.message : "内部链接跳转失败"); }
   }
   function changeMode(next: WorkspaceMode) {
     if (next === mode) return;
@@ -396,7 +376,7 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     return () => window.removeEventListener("keydown", closeWithEscape);
   }, [active, toolbarMenuOpen]);
   useEffect(() => { setLinkError(""); }, [date]);
-  useEffect(() => { if (!active) { linkRequest.current++; setOutlineOpen(false); setActionsOpen(false); } }, [active]);
+  useEffect(() => { if (!active) { setOutlineOpen(false); setActionsOpen(false); } }, [active]);
   useEffect(() => { setLinkSelection(null); }, [date, active]);
   useEffect(() => {
     if (!outlineOpen || !outline.current) return;
@@ -424,38 +404,62 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     return () => { observer.disconnect(); window.removeEventListener("resize", update); };
     // These inputs can swap equal-width actions without triggering ResizeObserver.
   }, [active, reading, mode, ready, inlineOutlineVisible, headings.length, editing.busy,
-    navigation?.showAdjacent, Boolean(navigation?.onReturnRag), Boolean(navigation?.onReturnStats), Boolean(navigation?.onReturnNotes), returnPoint]);
-  useEffect(() => {
-    if (!active || !ready || !editorReady) return;
-    if (reloadRoute.current === navigationRevision) return;
-    const frame = requestAnimationFrame(() => {
+    navigation?.showAdjacent, navigation?.from]);
+  const placedRevision = useRef(-1);
+  useLayoutEffect(() => {
+    if (!active || !ready || loading || reloadRoute.current === navigationRevision ||
+      placedRevision.current === navigationRevision) return;
+    placedRevision.current = navigationRevision;
+    if (!restored) {
       if (scrollTarget !== null) { window.scrollTo({ top: scrollTarget, behavior: "instant" }); return; }
-      const target = findInternalLinkHeading(headings, heading);
-      const element = target ? document.getElementById(target.id) : null;
-      if (element) window.scrollTo({ top: Math.max(0, window.scrollY + element.getBoundingClientRect().top - headingLandingLine() - 12), behavior: "instant" });
-      else window.scrollTo({ top: 0, behavior: "instant" });
-      if (heading) onHeadingLocated?.(date, heading, Boolean(element));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [active, ready, editorReady, date, heading, scrollTarget, navigationRevision, onHeadingLocated]);
-  useEffect(() => {
-    if (!active || !returning.current || !returnPoint || date !== returnPoint.date || loading || !editorReady) return;
-    let frame = 0, attempts = 0;
-    const restore = () => { frame = requestAnimationFrame(() => {
-      if (linkPosition.restore(mode) || ++attempts >= 6) { returning.current = false; setReturnPoint(null); }
-      else restore();
-    }); };
-    restore(); return () => cancelAnimationFrame(frame);
-  }, [active, date, loading, editorReady, mode, returnPoint, linkPosition.restore]);
+      if (!heading) { window.scrollTo({ top: 0, behavior: "instant" }); return; }
+      const target = headings.find(item => item.id === heading) || findInternalLinkHeading(headings, heading);
+      const find = () => target ? preview.current?.querySelector(`#${CSS.escape(target.id)}`) : null;
+      onHeadingLocated?.(date, heading, Boolean(find()));
+      return followReadingLayout(preview.current, toolbar.current, () => {
+        const element = find();
+        const top = element ? window.scrollY + element.getBoundingClientRect().top - headingLandingLine() - 12 : 0;
+        window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+      });
+    }
+    const sameVersion = day?.version === restored.version;
+    const reposition = () => {
+      const link = restored.link && preview.current && findVisitLink(restored.link, preview.current, sameVersion);
+      if (link && restored.link) {
+        const delta = link.getBoundingClientRect().top - restored.link.top;
+        if (mode === "split" && previewPane.current) previewPane.current.scrollTop += delta;
+        else window.scrollBy({ top: delta, behavior: "instant" });
+      } else if (sameVersion) {
+        restoreReadingPosition(positionOptions, restored.anchor, mode);
+      } else {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        setLinkError("日志内容已变化，未能确认原位置，已返回当天日志开头。");
+      }
+    };
+    return followReadingLayout(preview.current, toolbar.current, reposition);
+  }, [active, ready, loading, date, restored, heading, scrollTarget, navigationRevision, onHeadingLocated]);
   useEffect(() => { if (mode !== "preview" && search) onClearSearch(); }, [mode, search, onClearSearch]);
   const readingSearch = useReadingSearch({
     search: active && editorReady && !loading && !error && mode === "preview" && search?.date === date ? search : null,
-    body: content, saved: day?.content || "", preview, located: onSearchLocated, clear: onClearSearch,
+    restored, body: content, saved: day?.content || "", preview, located: onSearchLocated, clear: onClearSearch,
     position: hit => {
       const top = window.scrollY + hit.getBoundingClientRect().top - headingLandingLine() - 12;
       window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
     }
   });
+  captureReader.current = link => {
+    if (!active || !ready) return undefined;
+    const root = preview.current;
+    // Back/forward can leave the same passage again without a new link click.
+    const prior = restored?.link && root && findVisitLink(restored.link, root, restored.version === day?.version);
+    const top = prior?.getBoundingClientRect().top ?? -1;
+    const visibleLink = link || (top >= headingLandingLine() && top < window.innerHeight ? prior : null);
+    return {
+      mode, reading, search, hit: readingSearch.hit, source: readingSearch.source, version: day?.version ?? null,
+      anchor: captureReadingPosition(positionOptions, mode),
+      link: visibleLink && root ? captureLink(visibleLink, root) : undefined
+    };
+  };
   useEffect(() => {
     if (!active || !ready) return;
     let frame = 0;
@@ -477,10 +481,14 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
   const modeIndex = mode === "preview" ? 0 : mode === "source" ? 1 : 2;
   const modeButtons = (mobile = false) => <div className={`${mobile ? "mobile-mode-switch" : "view-mode-switch"} motion-segmented`} data-selected-index={mobile ? Math.min(modeIndex, 1) : modeIndex} style={{ "--segment-count": mobile ? 2 : 3 } as CSSProperties} role="group" aria-label="工作区模式">{modes.filter(([value]) => !mobile || value !== "split").map(([value, label, Icon]) => <button key={value} type="button" className={`${mobile ? "" : "view-mode-button"}${(mode === value || (mobile && mode === "split" && value === "source")) ? " active" : ""}`} title={label} aria-label={label} disabled={!date} aria-pressed={mode === value || (mobile && mode === "split" && value === "source")} onClick={() => changeMode(value)}><Icon size={mobile ? 16 : 15} />{label}</button>)}</div>;
   const saveButton = (mobile = false) => <button className={mobile ? "mobile-toolbar-icon primary" : "button primary toolbar-save-button"} type="button" title={editing.busy ? "保存中" : "保存"} aria-label={editing.busy ? "保存中" : "保存"} disabled={!editorReady || !active || editing.busy || (!editing.dirty && Boolean(day?.exists))} onClick={editing.onSave}>{mobile && editing.busy ? <RefreshCw className="mobile-spinner" size={17} /> : <Save size={mobile ? 17 : 15} />}{!mobile && (editing.busy ? "保存中" : "保存")}</button>;
-  const dayNavigator = () => (returnPoint || navigation?.onReturnRag || navigation?.onReturnStats || navigation?.showAdjacent) && <div className="day-navigator" aria-label="日志浏览导航">
-    {returnPoint && <button className="day-nav-button" type="button" disabled={editing.busy} title="返回内部链接跳转前的位置" aria-label="返回链接前位置" onClick={() => void returnFromLink()}><CornerUpLeft size={14} />返回</button>}
-    {navigation?.onReturnRag && <button className="day-nav-button" type="button" disabled={editing.busy} title="返回知识问答" aria-label="返回问答" onClick={navigation.onReturnRag}><CornerUpLeft size={14} />返回问答</button>}
-    {navigation?.onReturnStats && <button className="day-nav-button" type="button" disabled={editing.busy} title="返回学习统计" aria-label="返回统计" onClick={navigation.onReturnStats}><CornerUpLeft size={14} />返回统计</button>}
+  const backLabel = navigation?.from && returnLabels[navigation.from];
+  const backButton = (mobile = false) => backLabel && <button type="button" className={mobile ? undefined : "day-nav-button"}
+    disabled={editing.busy || loading} title={backLabel} aria-label={backLabel}
+    onClick={() => { setActionsOpen(false); window.history.back(); }}>
+    <CornerUpLeft size={mobile ? 18 : 14} />{navigation?.from === "search" ? backLabel : "返回"}
+  </button>;
+  const dayNavigator = () => (backLabel || navigation?.showAdjacent) && <div className="day-navigator" aria-label="日志浏览导航">
+    {backButton()}
     {navigation?.showAdjacent && <>
       <button className="day-nav-button" type="button" disabled={!navigation.previousDate || editing.busy} title="上一篇" aria-label="上一篇" onClick={() => navigation.previousDate && void onNavigate(navigation.previousDate)}><ChevronLeft size={14} />上一篇</button>
       <button className="day-nav-button" type="button" disabled={!navigation.nextDate || editing.busy} title="下一篇" aria-label="下一篇" onClick={() => navigation.nextDate && void onNavigate(navigation.nextDate)}>下一篇<ChevronRight size={14} /></button>
@@ -504,7 +512,6 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
       <div className="reader-controls reader-log-controls">
         <div className="reader-navigator-desktop">{dayNavigator()}</div>
         <div className="reader-secondary-actions">
-          {navigation?.onReturnNotes && <button className="button secondary" type="button" title="返回随记" onClick={navigation.onReturnNotes}><CornerUpLeft size={15} />返回随记</button>}
           {mode !== "preview" && <div className="toolbar-actions editor-toolbar-actions">
             <button className="button secondary" type="button" title="内部链接" aria-label="内部链接" disabled={!editorReady || attachments.busy || editing.busy} onClick={openLink}><Link2 size={15} />内部链接</button>
             <button className="button secondary" type="button" title="插入图片" aria-label="插入图片" disabled={!editorReady || attachments.busy || editing.busy} onClick={() => imageInput.current?.click()}><Upload size={15} />插入图片</button>
@@ -517,13 +524,12 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
           <ExportMenu scopes={exportScopes} onExport={exporting.run} busy={exporting.busy} disabled={!active || !hasLogs} />
           <button className="button secondary log-action-backup" type="button" aria-label="日志历史版本" title="历史版本" disabled={!date || editing.busy} onClick={editing.onBackups}><DatabaseBackup size={15} />历史版本</button>
           <button className="button danger toolbar-danger-action log-action-delete" type="button" aria-label="删除当前日志" title="删除" disabled={!day?.exists || editing.busy} onClick={editing.onDelete}><Trash2 size={15} />删除</button>
-          <div className={`log-toolbar-more export-menu${mode === "preview" && !inlineOutlineVisible && headings.length && ready ? " has-log-menu-actions" : ""}${mode !== "preview" || navigation?.onReturnNotes ? " has-secondary-menu-actions" : ""}`} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setToolbarMenuOpen(false); }}>
+          <div className={`log-toolbar-more export-menu${mode === "preview" && !inlineOutlineVisible && headings.length && ready ? " has-log-menu-actions" : ""}${mode !== "preview" ? " has-secondary-menu-actions" : ""}`} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setToolbarMenuOpen(false); }}>
             <button ref={toolbarMenuTrigger} className="button secondary" type="button" title="更多日志操作" aria-label="更多操作" aria-expanded={toolbarMenuOpen} aria-controls="log-toolbar-popover" onClick={() => setToolbarMenuOpen(value => !value)}><MoreHorizontal size={18} /></button>
             {toolbarMenuOpen && <div id="log-toolbar-popover" className="export-popover log-toolbar-popover" role="group" aria-label="更多日志操作" onClick={event => { if (event.target instanceof Element && event.target.closest("button")) { toolbarMenuTrigger.current?.focus({ preventScroll: true }); setToolbarMenuOpen(false); } }}>
               <div className="log-overflow-navigation">{dayNavigator()}</div>
               {mode === "preview" && !inlineOutlineVisible && headings.length > 0 && ready && <button type="button" onClick={() => setOutlineOpen(true)}><LayoutList size={15} />大纲</button>}
               <div className="log-overflow-secondary">
-              {navigation?.onReturnNotes && <button type="button" onClick={navigation.onReturnNotes}><CornerUpLeft size={15} />返回随记</button>}
               {mode !== "preview" && <>
                 <button type="button" disabled={!editorReady || attachments.busy || editing.busy} onClick={openLink}><Link2 size={15} />内部链接</button>
                 <button type="button" disabled={!editorReady || attachments.busy || editing.busy} onClick={() => imageInput.current?.click()}><Upload size={15} />插入图片</button>
@@ -576,10 +582,8 @@ export function LogReader({ onHeadingLocated, onPositionReady, onCancelTransitio
     {actionsOpen && <Sheet title="日志操作" onClose={() => setActionsOpen(false)}>{close => <>
       <div className="mobile-sheet-header"><div><strong>日志操作</strong><span>{date || "未选择日期"}</span><span>{day?.fileName || "学习日志"}</span></div><button type="button" aria-label="关闭日志操作" onClick={close}><X size={18} /></button></div>
       <div className="mobile-sheet-grid">
-        {returnPoint && <button type="button" aria-label="返回链接前位置" disabled={editing.busy} onClick={() => { setActionsOpen(false); void returnFromLink(); }}><CornerUpLeft size={18} />返回</button>}
-        {navigation?.onReturnRag && <button type="button" disabled={editing.busy} onClick={() => { setActionsOpen(false); navigation.onReturnRag?.(); }}><CornerUpLeft size={18} />返回问答</button>}
-        {navigation?.onReturnStats && <button type="button" disabled={editing.busy} onClick={() => { setActionsOpen(false); navigation.onReturnStats?.(); }}><CornerUpLeft size={18} />返回统计</button>}
-        {navigation?.onReturnNotes && <button type="button" disabled={editing.busy} onClick={() => { setActionsOpen(false); navigation.onReturnNotes?.(); }}><CornerUpLeft size={18} />返回随记</button>}
+        {backButton(true)}
+
         <button type="button" disabled={!navigation?.previousDate || editing.busy} onClick={() => { setActionsOpen(false); if (navigation?.previousDate) void onNavigate(navigation.previousDate); }}><ChevronLeft size={18} />上一篇</button>
         <button type="button" disabled={!navigation?.nextDate || editing.busy} onClick={() => { setActionsOpen(false); if (navigation?.nextDate) void onNavigate(navigation.nextDate); }}><ChevronRight size={18} />下一篇</button>
         {mode !== "preview" && <button type="button" disabled={!editorReady || attachments.busy || editing.busy} onClick={() => { setActionsOpen(false); openLink(); }}><Link2 size={18} />内部链接</button>}

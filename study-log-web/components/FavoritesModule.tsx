@@ -12,7 +12,7 @@ import "@/app/favorites.css";
 
 export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }: {
   onOpenLog?: () => void;
-  favorites: FavoritesController; active?: boolean; onOpen: (date: string, heading: string, missing?: boolean) => Promise<boolean>;
+  favorites: FavoritesController; active?: boolean; onOpen: (date: string, heading: string, title: string) => Promise<boolean>;
 }) {
   const [query, setQuery] = useState(favorites.filters.query);
   const [groupId, setGroupId] = useState("");
@@ -63,7 +63,7 @@ export function FavoritesModule({ favorites, active = true, onOpen, onOpenLog }:
         {monthGroups.length ? <div className="favorites-groups">{monthGroups.map(([month, items]) => <section className="favorites-month-group" key={month}>
           {favorites.filters.sort === "log-date" && <div className="favorites-month-heading"><span>{month}</span><small>{items.length}</small></div>}
           <div className={`favorites-month-list ${favorites.view}`}>{items.map(favorite => <div key={favorite.id} className={`favorite-item favorite-item-center favorite-item-${favorites.view}${favorite.exists ? "" : " missing"}`}>
-            <button className="favorite-item-main" type="button" onClick={() => { setRemove(null); void onOpen(favorite.date, favorite.exists ? favorite.resolvedHeadingId || favorite.headingId : "", !favorite.exists); }} title={favorite.exists ? favorite.headingText : `${favorite.headingText}（未找到）`}>
+            <button className="favorite-item-main" type="button" onClick={() => { setRemove(null); void onOpen(favorite.date, favorite.headingId, favorite.headingText); }} title={favorite.exists ? favorite.headingText : `${favorite.headingText}（未找到）`}>
               <span className="favorite-date">{favorite.date}{favorites.filters.sort === "saved-date" && <small className="favorite-saved-date">收藏于 {new Date(favorite.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })}</small>}</span>
               <span className="favorite-title">{favorite.headingText}</span>{favorite.sectionPreview && <span className="favorite-preview">{favorite.sectionPreview}</span>}
               <span className="favorite-group-tags">{favorite.groupIds.length ? favorite.groupIds.map(id => <span className="favorite-group-tag" key={id}>{groupsById.get(id) || "未找到分组"}</span>) : <span className="favorite-group-tag muted">未分组</span>}</span>

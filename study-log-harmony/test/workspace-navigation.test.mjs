@@ -26,7 +26,8 @@ function extract(text, names) {
 const methods = extract(source, ['bindWorkspaceNavigation','isLogDocumentReady','logDocumentReady','logNavigationFailed',
  'selectedTab','selectTab','requestModule','confirmNotesLeave','confirmQaLeave','confirmTaxonomyLeave',
  'openTaxonomy','coverLogDocument','openLogSource']);
-const rootMethods = extract(rootSource, ['openCurrentSearch','selectSearchResult','openLogSource','openNoteLink','openQaCitation','openFavorite','openStatsEntry','cancelNavigationPan', 'resetNavigationDrawer', 'resetSidebarMotion','resetReadingMode','registerWorkspaceNavigation','clearModuleNavigation','requestModule','switchModule',
+const trailSource = await readFile(new URL('../entry/src/main/ets/app/ReadingTrail.ets', import.meta.url), 'utf8');
+const rootMethods = extract(rootSource, ['returnReading','openCurrentSearch','selectSearchResult','openLogSource','openNoteLink','openQaCitation','openFavorite','openStatsEntry','cancelNavigationPan', 'resetNavigationDrawer', 'resetSidebarMotion','resetReadingMode','registerWorkspaceNavigation','clearModuleNavigation','requestModule','switchModule',
  'openTaxonomy','switchQaSession','confirmQaDelete','revealModule','logDocumentReady','logNavigationFailed','confirmTaxonomyLeave','confirmNotesLeave','confirmQaLeave','connectionCanLeave']);
 
 function workspace(tab) {
@@ -34,7 +35,8 @@ function workspace(tab) {
   const module = { exports: {} };
   const code = ts.transpileModule(`${sectionSource}\n${stateSource}
 ${bridgeSource.replace(/^import .*;\r?\n/gm, '')}
-export class Root { ${rootMethods} }
+${trailSource}
+export class Root { trail = new ReadingTrail(); ${rootMethods} }
 export class Workspace { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -46,7 +48,7 @@ export class Workspace { ${methods} }`, {
   const root = new module.exports.Root();
   Object.assign(page, {
     pendingLogDate: '', selectedModule: tab, moduleRequestedTab: -1, moduleSwitchRevision: 0, modules: new module.exports.WorkspaceModuleState(),
-    targetRevision: 0, session: { text: 'saved', baseline: 'saved', isDirty: () => false },
+    sourceMode: false, splitMode: false, targetRevision: 0, session: { text: 'saved', baseline: 'saved', isDirty: () => false },
     isWide: () => false, finishToolbarMotion() {}, closeNavigation() {}, closeOutline() {}, closeSearch() {},
     sidebar: {collapsedModules:[false,false,false,false,false],sidebarMotionRevision:0,sidebarAnimating:false}, reading: { logsReadingMode: false, readingProgress: 0 }, readingTransition: { clear() {} }, workspaceTransition: { clear() {}, finish() {} },
     qaNavigation: { loadQaNavigation() {} },
@@ -283,7 +285,7 @@ test('taxonomy leave protects the workspace-owned draft and busy state before sw
 test('global search leaves non-log modules through the same unsaved-draft guard', () => {
   const { root, page, dialogs, targets } = workspace(1);
   page.modules.notesDirty = true;
-  page.search = { searchQuery: 'sample', dismissSearchResults() {} };
+  page.search = { searchQuery: 'sample', snapshot(){return ()=>{};},dismissSearchResults() {} };
   root.search = page.search;
   page.navigationCommands.searchResult({ date: '2026-01-15', matches: [], headings: [] });
   assert.equal(targets.length, 0, 'search must not navigate behind the unsaved note');
@@ -469,7 +471,7 @@ test('favorites retain resolved and missing heading identity while statistics re
   plain.navigationCommands.statsEntry({ date:'2026-01-17', rawHeading:'', headingIndex:-1 });
   assert.equal(plain.targetHeading, '');
   assert.equal(plain.targetHeadingIndex, -1);
-  assert.equal(plain.targetKind, '');
+  assert.equal(plain.targetKind, 'internal');
   const { page } = workspace(4);
   page.navigationCommands.statsEntry({ date:'2026-01-15', rawHeading:'1. **Raw title**', headingIndex:2 });
   assert.equal(page.targetHeading, '1. **Raw title**');
@@ -479,7 +481,7 @@ test('favorites retain resolved and missing heading identity while statistics re
 
 test('search within the current log preserves its draft while another date requires confirmation', () => {
  const {root,page,targets}=workspace(0);const confirmations=[];
- root.search={searchQuery:'  sample  ',searchHeadingsOnly:true,searchIgnoreCase:false,dismissSearchResults(){}};root.searchOpen=true;
+ root.search={searchQuery:'  sample  ',searchHeadingsOnly:true,searchIgnoreCase:false,snapshot(){return ()=>{};},dismissSearchResults(){}};root.searchOpen=true;
  page.session.selectedDate='2026-01-15';page.confirmDiscard=action=>confirmations.push(action);
  page.navigationCommands.searchResult({date:'2026-01-15',matches:['### 1. sample'],headings:['sample']});
  assert.equal(confirmations.length,0);assert.equal(root.searchOpen,false);
@@ -493,7 +495,7 @@ test('search within the current log preserves its draft while another date requi
 
 test('search confirmation and commands cannot act on a replacement view', () => {
  const {root,page,targets}=workspace(0);const confirmations=[];
- root.search={searchQuery:'sample',dismissSearchResults(){}};root.searchOpen=true;
+ root.search={searchQuery:'sample',snapshot(){return ()=>{};},dismissSearchResults(){}};root.searchOpen=true;
  page.session.selectedDate='2026-01-15';page.confirmDiscard=action=>confirmations.push(action);
  const old=page.navigationCommands;
  old.searchResult({date:'2026-02-05',matches:[],headings:[]});
@@ -557,7 +559,7 @@ test('same-day search keeps the chosen section, even for duplicate headings and 
     sourceOnly: false, dayFingerprint: '2c3c32ea' };
   let dirty = false;
   const session = { selectedDate: date, day: { date, content }, isDirty: () => dirty };
-  const search = { searchQuery: ' x ', searchHeadingsOnly: false, searchIgnoreCase: true, dismissSearchResults() {} };
+  const search = { searchQuery: ' x ', searchHeadingsOnly: false, searchIgnoreCase: true, snapshot(){return ()=>{};},dismissSearchResults() {} };
   const { root, page } = workspace(0);
   root.search = search;
   page.session = session;
@@ -588,4 +590,43 @@ test('same-day search keeps the chosen section, even for duplicate headings and 
   assert.equal(legacy.sectionIndex, -2);
   assert.equal(legacy.hitLine, 0);
   assert.equal(legacy.excerpt, '');
+});
+
+test('a citation keeps an unsent follow-up and returns to the same QA session', () => {
+  const { root, page, dialogs } = workspace(3);
+  page.modules.qaDirty = true;
+  page.modules.qaSessionId = 'active';
+  page.modules.qaRequestRevision = 9;
+  page.navigationCommands.citation('2026-01-15', 'sample', 0);
+  page.navigationCommands.located('2026-01-15');
+  assert.equal(root.returnLabel, '返回问答');
+  assert.equal(dialogs.length, 0);
+  assert.equal(root.returnReading(), true);
+  assert.equal(root.selectedModule, 3);
+  assert.equal(page.modules.qaSessionId, 'active');
+  assert.equal(page.modules.qaRequestRevision, 9);
+  assert.equal(page.modules.qaDirty, true);
+  assert.equal(page.modules.qaDiscardRevision, 0);
+});
+
+test('failed return keeps the link and a new workspace cannot restore its previous search', () => {
+  const { root, page } = workspace(0);
+  const a = '2026-01-15', b = '2026-03-05';
+  let restored = 0;
+  root.search = { searchQuery: 'test', snapshot: () => () => restored++, dismissSearchResults() {} };
+  page.session.selectedDate = a;
+  page.navigationCommands.searchResult({ date: a, matches: [] });
+  page.navigationCommands.located(a);
+  page.navigationCommands.follow(a, b, 'original', false);
+  page.session.selectedDate = b;
+  page.navigationCommands.located(b);
+  assert.equal(root.returnReading(), true);
+  assert.equal(page.returnPosition, 'original');
+  page.navigationCommands.failed(a);
+  assert.equal(root.returnReading(), true);
+  page.navigationCommands.located(a);
+  assert.equal(root.returnLabel, '返回搜索结果');
+  page.bindWorkspaceNavigation();
+  assert.equal(root.returnReading(), false);
+  assert.equal(restored, 0);
 });

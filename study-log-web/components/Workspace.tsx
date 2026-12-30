@@ -8,6 +8,9 @@ import { useSession } from "./AuthGate";
 import { closeDesktopWindow } from "@/lib/desktop-client";
 import { WorkspaceChrome } from "./WorkspaceChrome";
 import { LogReader } from "./LogReader";
+import { useReferenceTarget } from "./ReferenceTarget";
+import type { ReadingOrigin } from "@/lib/reading-visit";
+import { locateSearchHits } from "@/lib/search-reading";
 import { AiSettingsAction } from "./FeatureAvailability";
 import { useLogWorkspace } from "@/hooks/use-log-workspace";
 import { useTheme } from "@study-log/ui";
@@ -159,13 +162,8 @@ export function Workspace() {
   const [backupOpen, setBackupOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [operationError, setOperationError] = useState("");
-  const [missingFavorite, setMissingFavorite] = useState<string | null>(null);
-  useEffect(() => {
-    setMissingFavorite(current => current === logs.selection.date ? current : null);
-  }, [logs.selection.date]);
   const [navigationError, setNavigationError] = useState("");
-  const [returnNoteId, setReturnNoteId] = useState("");
-  const [returnStats, setReturnStats] = useState<{ scroll: number } | null>(null);
+  const targets = useReferenceTarget(active, logs.navigationRevision, confirm);
   const pendingStatsLocation = useRef<{ date: string; heading: string } | null>(null);
   function closeGuide() {
     setGuideOpen(false);
@@ -177,7 +175,6 @@ export function Workspace() {
     pendingStatsLocation.current = null;
     if (found) setFeedback({ message: "已定位到小节", tone: "success" });
   }, []);
-  const [returnRag, setReturnRag] = useState<{ scroll: number } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"writing" | "highlighting">("writing");
   const logTools = useAiToolConfiguration(active && logView);
   const writing = useWriting({ logTools, active, visible: logView, date: logs.selection.date, onConfirm: confirm, onApply: async (date, content) => {
@@ -195,6 +192,13 @@ export function Workspace() {
   navigationState.current = { active, revision: logs.navigationRevision };
   const sourceNavigation = useRef(0);
   const [searchSelection, setSearchSelection] = useState<SearchSelection | null>(null);
+  logs.returnError.current = setNavigationError;
+  logs.restoreReader.current = point => {
+    setNavigationError("");
+    setSearchSelection(point?.search ?? null);
+    setReading(Boolean(point?.reading && !window.matchMedia("(max-width: 1023px)").matches));
+    if (point) setMode(point.mode);
+  };
   const clearSearch = useCallback(() => setSearchSelection(null), []);
   const searchLocated = useCallback((found: boolean) => {
     recordDiagnostic(found ? "navigation.found" : "navigation.missing", { operation: "search" });
@@ -204,7 +208,7 @@ export function Workspace() {
   }, [logs.day?.exists, setFeedback]);
   const selectDate = useCallback(async (date: string, heading = "") => {
     const accepted = await logs.selectDate(date, heading);
-    if (accepted) { setSearchSelection(null); setMissingFavorite(null); }
+    if (accepted) setSearchSelection(null);
     return accepted;
   }, [logs.selectDate]);
   const openLog = () => { void logs.selectView("log").then(accepted => { if (accepted) { clearSearch(); setReading(false); } }); };
@@ -282,64 +286,37 @@ export function Workspace() {
     } catch (error) { if (!(error instanceof Error && error.name === "AbortError")) setOperationError(error instanceof Error ? error.message : "删除失败，请重试"); }
     finally { setDeleting(false); }
   };
-  const openStatsEntry = async (entry: StatsTarget) => {
-    const scroll = window.scrollY;
-    const attempt = ++sourceNavigation.current;
-    const revision = navigationState.current.revision;
+  async function openSource(from: Exclude<ReadingOrigin, "search">, date: string,
+    target: Parameters<typeof targets.resolve>[1], link?: HTMLAnchorElement) {
     setNavigationError("");
     try {
-      let headingId = "";
-      if ("headingIndex" in entry) {
-        const { day } = await requestJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(entry.date)}`);
-        if (attempt !== sourceNavigation.current || !navigationState.current.active || navigationState.current.revision !== revision) return false;
-        const heading = buildMarkdownOutline(toEditableDayBody(day.date, day.content)).filter(item => item.level === 3)[entry.headingIndex];
-        if (heading?.text === entry.rawHeading) headingId = heading.id;
-      }
-      pendingStatsLocation.current = headingId ? { date: entry.date, heading: headingId } : null;
-      if (!(await selectDate(entry.date, headingId))) { pendingStatsLocation.current = null; return false; }
-      setReturnStats({ scroll }); setReturnRag(null);
-      setMode("preview"); setReading(false);
-      if ("headingIndex" in entry && !headingId) setNavigationError("统计来源已变化，已打开所属日期，请刷新统计。");
-      return true;
+      let heading = "";
+      return await logs.openReference(date, {
+        from, link, resolve: async day => {
+          const body = draft.draft?.date === date && draft.dirty ? draft.draft.body : undefined;
+          const resolved = await targets.resolve(day, target, body);
+          if (resolved !== null) heading = resolved;
+          return resolved;
+        }
+      }, () => {
+        pendingStatsLocation.current = from === "stats" && heading ? { date, heading } : null;
+        setMode("preview"); setReading(false); clearSearch();
+      });
     } catch (error) {
-      if (attempt === sourceNavigation.current && navigationState.current.active && navigationState.current.revision === revision && !(error instanceof Error && error.name === "AbortError")) setNavigationError(error instanceof Error ? error.message : "读取统计来源失败");
+      if (from === "log") throw error;
+      setNavigationError(error instanceof Error ? error.message : "读取来源失败，请重试");
       return false;
     }
-  };
-  const openNotesLogTarget = async (target: InternalLinkTarget, noteId: string) => {
-    const attempt = ++sourceNavigation.current;
+  }
+  const openStatsEntry = (entry: StatsTarget) => openSource("stats", entry.date,
+    "headingIndex" in entry ? { index: entry.headingIndex, title: entry.rawHeading } : { title: "" });
+  const openNotesLogTarget = async (target: InternalLinkTarget) => {
     if (!target.date) { setNavigationError("随记中的日志链接需要包含日期。"); return false; }
-    const revision = navigationState.current.revision;
-    setNavigationError("");
-    try {
-      const { day } = await requestJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(target.date)}`);
-      if (attempt !== sourceNavigation.current || !navigationState.current.active || navigationState.current.revision !== revision) return false;
-      if (!day.exists) { setNavigationError("未找到链接指向的日志日期。"); return false; }
-      if (!(await selectDate(target.date, target.headingText))) return false;
-      setReturnNoteId(noteId); setMode("preview"); setReading(false);
-      return true;
-    } catch (error) {
-      if (attempt === sourceNavigation.current && navigationState.current.active && navigationState.current.revision === revision && !(error instanceof Error && error.name === "AbortError")) setNavigationError(error instanceof Error ? error.message : "读取日志来源失败");
-      return false;
-    }
+    return openSource("notes", target.date, { title: target.headingText || "" });
   };
-  const openRagCitation = async (citation: RagCitation) => {
-    const attempt = ++sourceNavigation.current, revision = navigationState.current.revision, scroll = window.scrollY;
-    setNavigationError("");
-    try {
-      const { day } = await requestJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(citation.date)}`);
-      if (attempt !== sourceNavigation.current || !navigationState.current.active || navigationState.current.revision !== revision) return;
-      if (!day.exists) { setNavigationError("引用的日志日期已不存在，回答中的原始片段仍可查看。"); return; }
-      const headings = buildMarkdownOutline(toEditableDayBody(day.date, day.content)).filter(item => item.level === 3);
-      const heading = citation.headingIndex === null ? null : headings[citation.headingIndex];
-      const found = citation.headingIndex === null || heading?.text === citation.heading;
-      if (!(await selectDate(citation.date, found ? heading?.id || "" : ""))) return;
-      setReturnRag({ scroll }); setReturnStats(null); pendingStatsLocation.current = null; setMode("preview"); setReading(false);
-      if (!found) setNavigationError("引用标题已变化，已打开所属日期；请对照回答中的原始片段。");
-    } catch (failure) {
-      if (attempt === sourceNavigation.current && navigationState.current.active && navigationState.current.revision === revision) setNavigationError(failure instanceof Error ? failure.message : "读取引用失败");
-    }
-  };
+  const openRagCitation = (citation: RagCitation) => openSource("qa", citation.date, {
+    index: citation.headingIndex ?? undefined, title: citation.heading || ""
+  });
   return <><WorkspaceChrome active={active} exporting={exporting} months={logs.months} days={logs.days}
     dayOperationBusy={draft.busy || deleting}
     openAiRequest={openAiRequest}
@@ -360,11 +337,15 @@ export function Workspace() {
     selectedLogLabel={logs.error ? "日志加载失败" : logs.loading ? "正在加载日志" : logs.selection.date ? logs.day?.headings.join(" / ") || "未命名日志" : "未选择日志"}
     theme={theme} themePreference={preference} onTheme={chooseTheme}
     onMonth={month => { clearSearch(); logs.selectMonth(month); }} onDate={selectSidebarDate} onRetry={logs.retry}
-    onSearchChange={clearSearch} onSearchSelect={result => logs.selectDate(result.date, "", () => {
-      setMode("preview");
-      setReading(false);
-      setMissingFavorite(null);
-      setSearchSelection(result);
+    searchList={logs.visit?.results} onSearchChange={clearSearch}
+    onSearchSelect={(result, results) => logs.openReference(result.date, {
+      from: "search", results, resolve: async day => {
+        const body = draft.dirty && draft.draft?.date === day.date ? draft.draft.body : toEditableDayBody(day.date, day.content);
+        if (!locateSearchHits(day.content, body, result)) throw new Error("日志内容已变化，无法确定原位置，请重新搜索");
+        return "";
+      }
+    }, () => {
+      setMode("preview"); setReading(false); setSearchSelection(result);
     })}
     onNewQuestion={async () => { if (!(await logs.selectView("qa"))) return false; clearSearch(); setReading(false); return rag.newSession(); }}
     onNewDate={date => { if (logs.loading || logs.error) return; void logs.selectDate(date).then(accepted => { if (accepted) setMode("source"); }); }} onLogout={() => void exit()}
@@ -408,18 +389,18 @@ export function Workspace() {
       onOpenAi={() => setOpenAiRequest(value => value + 1)}
       onOpenFavorites={() => { void logs.selectView("favorites").then(accepted => { if (accepted) { clearSearch(); setReading(false); void favorites.reload(); } }); }}
       navigation={{ previousDate: dayIndex > 0 ? visibleDays[dayIndex - 1].date : null, nextDate: dayIndex >= 0 ? visibleDays[dayIndex + 1]?.date || null : null, showAdjacent: true,
-        onReturnNotes: returnNoteId ? async () => { if (await logs.selectNote(returnNoteId)) { setReturnNoteId(""); setReading(false); } } : undefined,
-        onReturnStats: returnStats ? async () => { const target = returnStats; if (await logs.selectView("stats")) { setReturnStats(null); pendingStatsLocation.current = null; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: target.scroll, behavior: "auto" }))); } } : undefined,
-        onReturnRag: returnRag ? async () => { const target = returnRag; if (await logs.selectView("qa")) { setReturnRag(null); requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: target.scroll, behavior: "auto" }))); } } : undefined }}
+        from: logs.visit?.from }}
+      captureReader={logs.captureReader} restored={logs.visit?.reader}
+      onOpenLink={(target, link) => openSource("log", target.date || logs.selection.date, { title: target.headingText || "" }, link)}
       scrollTarget={logs.scrollTarget} navigationRevision={logs.navigationRevision} loading={logs.loading} error={logs.error} theme={theme}
       reading={reading} onReading={value => { if (value) setMode("preview"); setReading(value); }} onRetry={logs.retry} onNavigate={selectDate}
       onSearchLocated={searchLocated} onClearSearch={clearSearch}
       search={searchSelection?.date === logs.selection.date ? searchSelection : null}
       editing={{ mode, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
-        busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error || (missingFavorite === logs.selection.date ? "原收藏小节未找到，已打开所属日期。" : ""), conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,
-        onChange: draft.change, onSave: () => { if (!deleting && !backupOpen) void draft.save(); }, onReload: () => void reload(), onDismissError: () => { setOperationError(""); setMissingFavorite(null); draft.dismissError(); },
+        busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error, conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,
+        onChange: draft.change, onSave: () => { if (!deleting && !backupOpen) void draft.save(); }, onReload: () => void reload(), onDismissError: () => { setOperationError(""); draft.dismissError(); },
         onDiscard: async () => { if (await confirmDiscardLog()) draft.reset(); }, onDelete: () => void deleteCurrent(), onBackups: () => { if (!draft.busy && !deleting) setBackupOpen(true); } }} /></div>
-    <div className="workspace-view" hidden={logs.selection.view !== "favorites"}><FavoritesModule onOpenLog={openLog} favorites={favorites} active={active && logs.selection.view === "favorites"} onOpen={async (date, heading, missing) => { const accepted = await selectDate(date, heading); if (accepted) { setMode("preview"); setReading(false); if (missing) setMissingFavorite(date); } return accepted; }} /></div>
+    <div className="workspace-view" hidden={logs.selection.view !== "favorites"}><FavoritesModule onOpenLog={openLog} favorites={favorites} active={active && logs.selection.view === "favorites"} onOpen={(date, id, title) => openSource("favorites", date, { id, title })} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "stats"}><StudyStatsPage onOpenLog={openLog} stats={stats} onOpenEntry={openStatsEntry} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "notes"}><NotesModule onOpenLog={openLog} notes={notesWithExtraction} themeMode={theme} onOpenLogTarget={openNotesLogTarget}
       extraction={extraction.open ? <NoteCandidateExtractor extraction={extraction} /> : undefined}
@@ -432,5 +413,6 @@ export function Workspace() {
     <HighlightReviewDialog highlighting={highlighting} />
     {draftStorageError && (draft.dirty || notes.dirty) && <InlineStatus show><p className="status-line warning" role="status">本机草稿暂存不可用，请及时保存</p></InlineStatus>}
     {!confirmation && !guideOpen && !serviceInformationOpen && recovery.drafts.length > 0 && <DraftRecoveryDialog drafts={recovery.drafts} onKeep={recovery.dismiss} onDiscard={recovery.discard} onResume={continueDraft} />}
+    {targets.picker}
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

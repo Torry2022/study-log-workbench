@@ -8,19 +8,23 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { searchInternalLinkCandidates } from "../lib/internal-link-search.ts";
-import { buildInternalLinkMarkup, normalizeInternalLinkAlias, findInternalLinkHeading } from "../lib/internal-links.ts";
+import { buildInternalLinkMarkup, normalizeInternalLinkAlias, findInternalLinkHeading, internalLinkHeadings } from "../lib/internal-links.ts";
 import { buildMarkdownOutline } from "../lib/markdown-outline.ts";
 
 const require = createRequire(import.meta.url);
 const { NextRequest, NextResponse } = require("next/server");
 
-test("navigation prefers exact id or full title before unnumbered text, keeping the first duplicate", () => {
+test("navigation prefers exact id or full title before unnumbered text, requiring a choice for duplicates", () => {
   const headings = buildMarkdownOutline("### 1. **并发控制**\n\n### 并发控制\n\n### 2. 并发控制\n\n### 3. 其他标题");
   assert.equal(findInternalLinkHeading(headings, headings[2].id), headings[2]);
   assert.equal(findInternalLinkHeading(headings, "2. 并发控制"), headings[2]);
   assert.equal(findInternalLinkHeading(headings, "并发控制"), headings[1]);
-  assert.equal(findInternalLinkHeading([headings[0], headings[2]], "并发控制"), headings[0]);
+  assert.equal(findInternalLinkHeading([headings[0], headings[2]], "并发控制"), undefined);
   assert.equal(findInternalLinkHeading(headings, "99. 其他标题"), headings[3]);
+  const duplicate = buildMarkdownOutline("### 重复\n\n#### 重复\n\n### 重复");
+  assert.equal(findInternalLinkHeading(duplicate, "重复"), undefined);
+  assert.deepEqual(internalLinkHeadings(duplicate, "重复"), [duplicate[0], duplicate[2]]);
+  assert.equal(findInternalLinkHeading(duplicate, duplicate[2].id), duplicate[2]);
   assert.equal(findInternalLinkHeading(headings, ""), undefined);
   assert.equal(findInternalLinkHeading(headings, "不存在"), undefined);
 });
@@ -44,7 +48,7 @@ test("ordinary internal links preserve date, section and selected aliases", () =
   assert.throws(() => buildInternalLinkMarkup({ ...day, date: "2026-02-30" }), /日期无效/);
 });
 
-test("duplicate section candidates link to the selected occurrence while old title links keep their behavior", async t => {
+test("duplicate section candidates link to the selected occurrence and old title links require a choice", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-duplicate-link-test-"));
   const oldRoot = process.env.LOG_ROOT;
   process.env.LOG_ROOT = root;
@@ -62,7 +66,7 @@ test("duplicate section candidates link to the selected occurrence while old tit
   ]);
   const headings = buildMarkdownOutline(markdown);
   assert.equal(findInternalLinkHeading(headings, candidates[1].headingId), headings[1]);
-  assert.equal(findInternalLinkHeading(headings, "并发控制"), headings[0]);
+  assert.deepEqual(internalLinkHeadings(headings, "并发控制"), headings);
 });
 
 test("link search reads only explicit synthetic source files, ranks targets and never mutates sources", async t => {

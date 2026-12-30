@@ -49,6 +49,8 @@ export interface LogSearchResult {
 }
 
 export interface LogSourceTarget {
+  returnPosition?: string;
+  returnSplit?: boolean;
   searchSection?: LogSearchResult;
   query?: string;
   headingsOnly?: boolean;

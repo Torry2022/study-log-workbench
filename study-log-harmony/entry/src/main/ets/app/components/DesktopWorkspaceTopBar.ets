@@ -43,7 +43,10 @@ export struct DesktopWorkspaceTopBar {
   private updateSearchHistory(items: string[]): void { this.search.updateSearchHistory(items); }
   private selectSearchHistory(query: string): void { this.changeSearch(query); this.searchLogs(); }
   private async searchLogs(): Promise<void> { await this.search.searchLogs(); }
-  private selectSearchResult(result: LogSearchResult): void { this.onSearchResult(result); }
+  private selectSearchResult(result: LogSearchResult): void {
+    this.search.resultOffset = this.searchResultScroller.currentOffset().yOffset;
+    this.onSearchResult(result);
+  }
 
   private searchCandidatesHeight(): number {
     if (this.showSearchHistory()) return Math.min(50 + this.search.searchHistory.length * 40, Math.max(90, this.moduleFrameHeight - 16));
@@ -86,7 +89,7 @@ export struct DesktopWorkspaceTopBar {
         searchHistory: this.search.searchHistory, searchResults: this.search.searchResults,
         searchActiveIndex: this.search.searchActiveIndex, showHistory: this.showSearchHistory(),
         searchLoading: this.search.searchLoading, searchError: this.search.searchError,
-        candidatesHeight: this.searchCandidatesHeight(), searchResultScroller: this.searchResultScroller,
+        resultOffset: this.search.resultOffset, candidatesHeight: this.searchCandidatesHeight(), searchResultScroller: this.searchResultScroller,
         onResultSelect: (result: LogSearchResult) => this.selectSearchResult(result),
         onHistorySelect: (query: string) => this.selectSearchHistory(query),
         onHistoryRemove: (query: string) => this.updateSearchHistory(this.search.searchHistory.filter((entry: string) => entry !== query)),

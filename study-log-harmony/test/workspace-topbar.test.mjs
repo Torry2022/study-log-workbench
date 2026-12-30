@@ -89,6 +89,7 @@ test('Escape preserves application, local menu, calendar, local outline, search 
 
 test('system Back dismisses the top layer before asking to exit', () => {
   const page = workspace();
+  page.returnReading = () => false;
   let terminations = 0;
   page.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }), getHostContext: () => ({ terminateSelf: () => terminations++ }) });
   page.helpOpen = true;

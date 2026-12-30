@@ -8,6 +8,7 @@ import {
   memo,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent,
@@ -34,7 +35,7 @@ interface MarkdownPreviewProps {
   containerRef?: Ref<HTMLElement>;
   themeMode?: "light" | "dark";
   textHighlight?: TextHighlight;
-  onInternalLink?: (target: InternalLinkTarget) => void;
+  onInternalLink?: (target: InternalLinkTarget, link: HTMLAnchorElement) => void;
   citationSourceIds?: string[];
   onCitationLink?: (sourceId: string) => void;
 }
@@ -558,7 +559,7 @@ function normalizeLatexDelimiters(value: string): string {
 function MarkdownPreviewComponent({
   active = true,
   content,
-  headings = [],
+  headings,
   containerRef,
   themeMode = "light",
   textHighlight,
@@ -645,7 +646,7 @@ function MarkdownPreviewComponent({
     originY: number;
   } | null>(null);
   const renderedHeadingIds = useMemo(() => new Map(
-    headings.length ? buildMarkdownOutline(renderedContent).map((item, index) => [item.line, headings[index]?.id]) : []
+    headings?.length ? buildMarkdownOutline(renderedContent).map((item, index) => [item.line, headings[index]?.id]) : []
   ), [renderedContent, headings]);
 
   useEffect(() => {
@@ -671,19 +672,6 @@ function MarkdownPreviewComponent({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [active, lightboxImage]);
-
-  function renderHeading(level: number, children: ReactNode, props: Record<string, unknown>, node: any) {
-    return createElement(
-      `h${level}`,
-      {
-        ...props,
-        ...sourceBlockProps(node),
-        id: renderedHeadingIds.get(node?.position?.start?.line),
-        className: "markdown-heading-anchor"
-      },
-      children
-    );
-  }
 
   function openLightbox(src: string, alt: string, event: MouseEvent<HTMLImageElement>) {
     event.stopPropagation();
@@ -804,84 +792,104 @@ function MarkdownPreviewComponent({
     }
   }
 
+  // Keep the live anchors in the document between pointerdown and click.
+  // Scrolling can update the active outline row and thus the parent callbacks.
+  const linkHandlers = useRef({ onCitationLink, onInternalLink });
+  useLayoutEffect(() => { linkHandlers.current = { onCitationLink, onInternalLink }; });
+  const components = useMemo(() => {
+    function renderHeading(level: number, children: ReactNode, props: Record<string, unknown>, node: any) {
+      return createElement(
+        `h${level}`,
+        {
+          ...props,
+          ...sourceBlockProps(node),
+          id: renderedHeadingIds.get(node?.position?.start?.line),
+          className: "markdown-heading-anchor"
+        },
+        children
+      );
+    }
+    return {
+      h2({ node, children, ...props }: any) {
+        return renderHeading(2, children, props, node);
+      },
+      h3({ node, children, ...props }: any) {
+        return renderHeading(3, children, props, node);
+      },
+      h4({ node, children, ...props }: any) {
+        return renderHeading(4, children, props, node);
+      },
+      h5({ node, children, ...props }: any) {
+        return renderHeading(5, children, props, node);
+      },
+      h6({ node, children, ...props }: any) {
+        return renderHeading(6, children, props, node);
+      },
+      ...blockComponents,
+      img({ src, alt, ...props }: any) {
+        const imageSrc = resolveImageSrc(src);
+        const imageAlt = alt || "";
+        return (
+          <img
+            src={imageSrc}
+            alt={imageAlt}
+            loading="lazy"
+            referrerPolicy={/^https?:/i.test(imageSrc) ? "no-referrer" : undefined}
+            {...props}
+            className={["preview-image", props.className].filter(Boolean).join(" ")}
+            onClick={(event) => openLightbox(imageSrc, imageAlt, event)}
+          />
+        );
+      },
+      a({ href, children, ...props }: any) {
+        const citationSourceId = typeof href === "string" ? parseCitationHref(href) : null;
+        if (citationSourceId) {
+          return (
+            <button
+              className="markdown-citation-link"
+              type="button"
+              onClick={() => linkHandlers.current.onCitationLink?.(citationSourceId)}
+              title={`查看来源 ${citationSourceId}`}
+              aria-label={`查看来源 ${citationSourceId}`}
+            >
+              {citationSourceId}
+            </button>
+          );
+        }
+
+        const internalTarget = typeof href === "string" ? parseInternalLinkHref(href) : null;
+        if (internalTarget) {
+          return (
+            <a
+              {...props}
+              href={href}
+              data-internal-link="true"
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                event.preventDefault();
+                linkHandlers.current.onInternalLink?.(internalTarget, event.currentTarget);
+              }}
+            >
+              {children}
+            </a>
+          );
+        }
+
+        return (
+          <a href={href} target="_blank" rel="noreferrer" {...props}>
+            {children}
+          </a>
+        );
+      }
+    };
+  }, [renderedHeadingIds, blockComponents]);
+
   return (
     <article className="markdown-preview" ref={containerRef}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, () => remarkCjkStrong(renderedContent), remarkInternalLinks, remarkCitationLinks(citationSourceIds), remarkHtmlBreaks]}
         rehypePlugins={[rehypeKatex, textHighlightPlugin]}
         urlTransform={markdownUrlTransform}
-        components={{
-          h2({ node, children, ...props }: any) {
-            return renderHeading(2, children, props, node);
-          },
-          h3({ node, children, ...props }: any) {
-            return renderHeading(3, children, props, node);
-          },
-          h4({ node, children, ...props }: any) {
-            return renderHeading(4, children, props, node);
-          },
-          h5({ node, children, ...props }: any) {
-            return renderHeading(5, children, props, node);
-          },
-          h6({ node, children, ...props }: any) {
-            return renderHeading(6, children, props, node);
-          },
-          ...blockComponents,
-          img({ src, alt, ...props }: any) {
-            const imageSrc = resolveImageSrc(src);
-            const imageAlt = alt || "";
-            return (
-              <img
-                src={imageSrc}
-                alt={imageAlt}
-                loading="lazy"
-                referrerPolicy={/^https?:/i.test(imageSrc) ? "no-referrer" : undefined}
-                {...props}
-                className={["preview-image", props.className].filter(Boolean).join(" ")}
-                onClick={(event) => openLightbox(imageSrc, imageAlt, event)}
-              />
-            );
-          },
-          a({ href, children, ...props }: any) {
-            const citationSourceId = typeof href === "string" ? parseCitationHref(href) : null;
-            if (citationSourceId) {
-              return (
-                <button
-                  className="markdown-citation-link"
-                  type="button"
-                  onClick={() => onCitationLink?.(citationSourceId)}
-                  title={`查看来源 ${citationSourceId}`}
-                  aria-label={`查看来源 ${citationSourceId}`}
-                >
-                  {citationSourceId}
-                </button>
-              );
-            }
-
-            const internalTarget = typeof href === "string" ? parseInternalLinkHref(href) : null;
-            if (internalTarget) {
-              return (
-                <a
-                  {...props}
-                  href={href}
-                  data-internal-link="true"
-                  onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                    event.preventDefault();
-                    onInternalLink?.(internalTarget);
-                  }}
-                >
-                  {children}
-                </a>
-              );
-            }
-
-            return (
-              <a href={href} target="_blank" rel="noreferrer" {...props}>
-                {children}
-              </a>
-            );
-          }
-        }}
+        components={components}
       >
         {renderedContent || "选择左侧日期，或新建今天的学习日志"}
       </ReactMarkdown>

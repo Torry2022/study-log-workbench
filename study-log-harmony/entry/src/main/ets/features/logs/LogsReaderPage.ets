@@ -1,3 +1,4 @@
+import { LogOutlineHeading, LinkChoice, logOutline, chooseLink } from './LogLinkTarget';
 import {
   ActionPanelHeader, AppModalFrame, AppModalScrim, AppSheetFrame, BackToTopControl, BottomPanelArea,
   BottomScrollArea, ContentRefresh, DesktopMenuEntry, EmptyState, FrameAction, InteractiveSurface,
@@ -48,7 +49,6 @@ import { PreservedLogDraft, restoredLogDraft } from './LogDraftPolicy';
 
 export { PreservedLogDraft } from './LogDraftPolicy';
 
-interface LogOutlineHeading { id: string; text: string; level: number; }
 interface AddFavoriteResponse { favorite: FavoriteHeading; }
 interface AddFavoriteRequest { date: string; headingText: string; headingId: string; level: number; }
 
@@ -56,8 +56,9 @@ interface AddFavoriteRequest { date: string; headingText: string; headingId: str
 export struct LogsReaderPage {
   @Link selectedModule: number;
   @Prop desktopWindowChrome: boolean = false;
-  @Prop @Watch('statsReturnChanged') statsReturnAvailable: boolean = false;
-  onReturnStats: () => void = () => {};
+  @Prop @Watch('returnLabelChanged') returnLabel: string = '';
+  @Prop returnDate: string = '';
+  onReturnReading: () => void = () => {};
   @ObjectLink modules: WorkspaceModuleState;
   @Consume('workspaceBreakpoint') @Watch('workspaceBreakpointChanged')
   private workspaceBreakpoint: WorkspaceBreakpoint;
@@ -130,6 +131,12 @@ export struct LogsReaderPage {
   @State private targetHeadingIndex: number = -1;
   @State private targetHeadingId: string = '';
   @State private targetKind: string = '';
+  @State private returnPosition: string = '';
+  private readingPosition: string = '';
+  private linkDate: string = '';
+  private linkHeading: string = '';
+  private linkRevision: number = 0;
+  private linkChoice?: LinkChoice;
   @State private targetQuery: string = '';
   @State private targetHeadingsOnly: boolean = false;
   @State private targetIgnoreCase: boolean = true;
@@ -281,7 +288,8 @@ export struct LogsReaderPage {
       readingStarted: (months: boolean) => { this.readFailed = false; if (months) this.errorMessage = ''; },
       beforeChange: async () => { this.documents.dayLoadRevision++; await this.coverLogDocument(); },
       openDay: async (date: string) => this.loadDay(date),
-      documentFailed: () => !!this.errorMessage && !!this.session.day,
+      documentFailed: () => !!this.errorMessage && !!this.session.day ||
+        !!this.linkDate && this.linkDate !== this.session.selectedDate,
       clearDocument: () => this.session.clearDocument(),
       emptyDayList: () => {
         this.readerReady = false; this.renderedPreviewDate = '';
@@ -312,6 +320,7 @@ export struct LogsReaderPage {
       },
       beforeChange: () => this.coverLogDocument(),
       readingStarted: () => { this.readFailed = false; this.errorMessage = ''; },
+      confirmTarget: (day: DayEntry) => this.linkDate === day.date ? this.confirmLinkTarget(day) : undefined,
       installed: (day: DayEntry, date: string, heading: string, headingIndex: number) =>
         this.installDay(day, date, heading, headingIndex),
       failed: (date: string, heading: string, headingIndex: number, error: Error) => {
@@ -650,28 +659,31 @@ export struct LogsReaderPage {
   }
 
   private async openLogSource(target: LogSourceTarget): Promise<void> {
-    if (target.kind === 'search' && (this.sourceMode || this.splitMode)) {
+    const split = target.kind === 'return' && !!target.returnSplit && this.isWide();
+    if (this.sourceMode || this.splitMode !== split) {
       const lifecycle = this.lifecycle;
-      await this.switchMode(false);
-      if (lifecycle !== this.lifecycle || this.sourceMode || this.splitMode) return;
+      await this.switchMode(false, split);
+      if (lifecycle !== this.lifecycle) return;
+      if (this.sourceMode || this.splitMode !== split) { this.logNavigationFailed(target.date); return; }
     }
     await this.loadTargetDate(target.date, () => {
       this.searchLocation = searchLocation(this.session.day?.content || '', target.searchSection, this.session.isDirty());
-      this.targetHeading = target.heading;
-      this.targetHeadingIndex = target.headingIndex;
-      this.targetHeadingId = target.headingId;
+      this.targetHeading = this.linkChoice?.title ?? target.heading;
+      this.targetHeadingIndex = this.linkChoice?.index ?? target.headingIndex;
+      this.targetHeadingId = this.linkChoice ? '' : target.headingId;
+      this.returnPosition = target.returnPosition || '';
       this.targetKind = target.kind;
       this.targetQuery = target.query || '';
       this.targetHeadingsOnly = target.headingsOnly ?? false;
       this.targetIgnoreCase = target.ignoreCase ?? true;
       this.targetRevision++;
-    });
+    }, target.kind === 'internal' ? target.heading : '');
   }
 
   private iconHeaderWidth(): number {
     const gap = this.headerWidth < 440 ? 4 : 8;
     return (this.headerWidth < 440 ? 16 : 32) + this.headerDateWidth + 80 +
-      (this.statsReturnAvailable ? 32 + gap : 0) + 8 + 5 * gap + 108 + 80;
+      (this.returnLabel ? 32 + gap : 0) + 8 + 5 * gap + 108 + 80;
   }
 
   private toolbarActionPriority(): string[] {
@@ -682,7 +694,7 @@ export struct LogsReaderPage {
   private toolbarLabelCost(group: string): number {
     if (group === 'navigation') {
       return 2 * (toolbarActionWidth('上一篇') - 4 - 32) +
-        (this.statsReturnAvailable ? toolbarActionWidth('返回统计') - 32 : 0);
+        (this.returnLabel ? toolbarActionWidth(this.returnLabel) - 32 : 0);
     }
     if (group === 'mode') return 3 * (toolbarActionWidth('浏览') - 34);
     const labels: Record<string, string> = { 'save': '保存中', 'refresh': '刷新中', 'export': '导出', 'backup': '历史版本',
@@ -751,46 +763,7 @@ export struct LogsReaderPage {
   }
 
   private outlineHeadings(): LogOutlineHeading[] {
-    const headings: LogOutlineHeading[] = [];
-    const used: Map<string, number> = new Map<string, number>();
-    let fenceMarker = '';
-    let fenceLength = 0;
-    (this.sourceMode ? this.session.text : this.previewText).split('\n').forEach((line: string) => {
-      const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fenceMarker) {
-        if (fence && fence[1][0] === fenceMarker && fence[1].length >= fenceLength && !fence[2].trim()) {
-          fenceMarker = '';
-        }
-        return;
-      }
-      if (fence && (fence[1][0] !== '`' || !fence[2].includes('`'))) {
-        fenceMarker = fence[1][0];
-        fenceLength = fence[1].length;
-        return;
-      }
-      const match = /^ {0,3}(#{2,6})[ \t]+(.+?)\s*$/.exec(line);
-      if (!match) return;
-      match[2] = match[2].replace(/[ \t]+#+[ \t]*$/, '');
-      const title = match[2]
-        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/<\/?[^>]+>/g, '')
-        .replace(/[*_~]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (title && !/^\d{4}-\d{2}-\d{2}$/.test(title)) {
-        const rawId = title.normalize('NFKC').toLowerCase()
-          .replace(/[`*_~()[\]{}<>，。、“”‘’：；！？]/g, '')
-          .replace(/\s+/g, '-').replace(/[^\w\u3400-\u9fff-]+/g, '-')
-          .replace(/-+/g, '-').replace(/^-|-$/g, '') || 'section';
-        const count = used.get(rawId) || 0;
-        used.set(rawId, count + 1);
-        headings.push({ id: count === 0 ? rawId : `${rawId}-${count + 1}`,
-          text: title, level: match[1].length });
-      }
-    });
-    return headings;
+    return logOutline(this.sourceMode ? this.session.text : this.previewText);
   }
 
   private updateActiveOutline(headingId: string): void {
@@ -1530,6 +1503,8 @@ export struct LogsReaderPage {
   }
 
   private installDay(day: DayEntry, date: string, heading: string, headingIndex: number): void {
+    this.returnPosition = '';
+    this.readingPosition = '';
     const body = this.bodyFromDay(day);
     let recovery = this.pendingEditorRecovery;
     if (!recovery && !heading && this.session.selectedDate && this.session.selectedDate !== date &&
@@ -1593,39 +1568,69 @@ export struct LogsReaderPage {
     await this.workspaceTransition.cover('document');
   }
 
-  private async loadTargetDate(date: string, apply: () => void): Promise<void> {
+  private async confirmLinkTarget(day: DayEntry): Promise<boolean> {
+    if (this.linkDate !== day.date) return true;
+    if (!day.exists) throw new Error('未找到目标日期的日志，已留在原处');
+    if (!this.linkHeading) return true;
+    const revision = this.linkRevision;
+    const choice = await chooseLink(this.bodyFromDay(day), this.linkHeading);
+    if (this.linkRevision !== revision) return false;
+    this.linkChoice = choice;
+    return !!choice;
+  }
+
+  private async loadTargetDate(date: string, apply: () => void, heading: string = ''): Promise<void> {
     const lifecycle = this.lifecycle;
+    const revision = ++this.linkRevision;
+    this.linkChoice = undefined;
+    this.linkDate = date;
+    this.linkHeading = heading;
     if (this.session.day?.date !== date) {
       if (date.slice(0, 7) !== this.logNavigation.month) await this.loadDays(date.slice(0, 7), date);
       else await this.loadDay(date);
+    } else if (heading) {
+      const choice = await chooseLink(this.previewText, heading);
+      if (this.linkRevision !== revision || lifecycle !== this.lifecycle) return;
+      this.linkChoice = choice;
     }
-    if (lifecycle !== this.lifecycle) return;
-    if (this.session.day?.date !== date) {
-      if (this.readFailed) this.retryRead = async () => this.loadTargetDate(date, apply);
+    if (lifecycle !== this.lifecycle || this.linkRevision !== revision) return;
+    this.linkDate = '';
+    this.linkHeading = '';
+    if (this.session.day?.date !== date || (heading && !this.linkChoice)) {
+      this.workspaceTransition.finish('document');
+      this.logNavigationFailed(date);
       return;
     }
     apply();
+    this.linkChoice = undefined;
   }
 
   private async openInternalLink(date: string, heading: string, kind: string = 'internal', query: string = ''): Promise<void> {
     await this.loadTargetDate(date, () => {
-      this.targetHeading = heading;
-      this.targetHeadingIndex = -1;
-      this.targetHeadingId = heading;
+      this.targetHeading = this.linkChoice?.title ?? heading;
+      this.targetHeadingIndex = this.linkChoice?.index ?? -1;
+      this.targetHeadingId = this.linkChoice ? '' : heading;
+      this.returnPosition = '';
       this.targetKind = kind;
       this.targetQuery = query;
       this.targetRevision++;
-    });
+    }, heading);
   }
 
   private showTargetResult(kind: string, found: boolean): void {
-    if (kind === 'search' && this.targetKind !== 'search') return;
+    if (kind !== this.targetKind) return;
+    if (kind && kind !== 'outline') this.navigationCommands.located(this.session.selectedDate);
+    if (kind === 'return') {
+      if (!found) appFeedback.show('已返回原日志，未能精确定位到原句', 'warning');
+      return;
+    }
     diagnostics.record(found ? 'navigation.found' : 'navigation.missing', kind === 'search' ? 'search' : 'logs');
     if (kind === 'search') { this.targetKind = ''; this.targetQuery = ''; }
     if (kind === 'outline') {
       appFeedback.show(found ? '已定位到小节' : '未找到大纲小节',
         found ? 'success' : 'warning', 3600, 'navigation');
     } else if (kind === 'internal') {
+      if (found && !this.targetHeading) return;
       appFeedback.show(found ? '已定位到小节' : '已打开目标日志，但未找到标题',
         found ? 'success' : 'warning', 3600, 'navigation');
     } else if (kind === 'search') {
@@ -2089,14 +2094,16 @@ export struct LogsReaderPage {
     AppModalFrame({ content: (): void => this.backupDialogContent() })
   }
 
-  private statsReturnChanged(): void { this.updateToolbarWidth(this.headerWidth); }
+  private returnLabelChanged(): void { this.updateToolbarWidth(this.headerWidth); }
 
   @Builder
-  private statsReturnButton() {
-    if (this.statsReturnAvailable) {
-      ToolbarAction({ label: '返回统计', useSymbol: true, symbol: $r('sys.symbol.chevron_left'),
+  private readingReturnButton() {
+    if (this.returnLabel) {
+      ToolbarAction({ label: this.returnLabel, tooltip: this.returnDate ? '返回 ' + this.returnDate + ' 的日志' : '',
+        useSymbol: true, symbol: $r('sys.symbol.chevron_left'),
         showLabel: this.isWide() && this.showToolbarLabels('navigation'), controlHeight: 32, iconWidth: 32,
-        onAction: this.onReturnStats }).id('log_return_stats')
+        onAction: this.onReturnReading }).id(this.returnLabel === '返回统计' ? 'log_return_stats' : 'log_return')
+        .accessibilityDescription(this.returnDate ? this.returnDate + ' 的日志' : '')
     }
   }
 
@@ -2105,7 +2112,7 @@ export struct LogsReaderPage {
     if (this.isWide()) {
       Stack({ alignContent: Alignment.Top }) {
         Column() {
-          DesktopLogHeader({ returnButton: (): void => this.statsReturnButton(), fileName: this.session.day?.fileName || '', selectedDate: this.session.selectedDate,
+          DesktopLogHeader({ returnButton: (): void => this.readingReturnButton(), fileName: this.session.day?.fileName || '', selectedDate: this.session.selectedDate,
             workspaceBreakpoint: this.workspaceBreakpoint,
             toolbarWidth: this.headerWidth, dateWidth: this.headerDateWidth,
             previousButton: (): void => this.desktopAdjacentButton('上一篇', 1),
@@ -2129,7 +2136,7 @@ export struct LogsReaderPage {
           .hitTestBehavior(this.reading.logsReadingMode ? HitTestMode.None : HitTestMode.Default)
           .accessibilityLevel(this.reading.logsReadingMode ? 'no-hide-descendants' : 'auto')
         Column() {
-          ReadingLogHeader({ hasReturn: this.statsReturnAvailable, returnButton: (): void => this.statsReturnButton(), selectedDate: this.session.selectedDate, workspaceBreakpoint: this.workspaceBreakpoint,
+          ReadingLogHeader({ hasReturn: !!this.returnLabel, returnButton: (): void => this.readingReturnButton(), selectedDate: this.session.selectedDate, workspaceBreakpoint: this.workspaceBreakpoint,
             hasOutline: this.outlineHeadings().length > 0,
             previousButton: (): void => this.desktopAdjacentButton('上一篇', 1),
             nextButton: (): void => this.desktopAdjacentButton('下一篇', -1),
@@ -2143,7 +2150,7 @@ export struct LogsReaderPage {
           .accessibilityLevel(this.reading.logsReadingMode ? 'auto' : 'no-hide-descendants')
       }.width('100%').height(64).clip(true).id('log_reader_header')
     } else {
-      CompactLogHeader({ returnButton: (): void => this.statsReturnButton(), selectedDate: this.session.selectedDate, workspaceBreakpoint: this.workspaceBreakpoint,
+      CompactLogHeader({ returnButton: (): void => this.readingReturnButton(), selectedDate: this.session.selectedDate, workspaceBreakpoint: this.workspaceBreakpoint,
         desktopWindowChrome: this.desktopWindowChrome,
         backupRestoring: this.backupBusy, backupOpen: $backupOpen, backupSheet: (registerBack: (back: () => void) => void): void => this.backupDialogContent(registerBack),
         sourceMode: this.sourceMode, saving: this.documents.saving, dirty: this.editorReady && this.session.isDirty(),
@@ -2697,6 +2704,7 @@ export struct LogsReaderPage {
   @Builder
   private previewReader() {
     MarkdownReader({ content: this.previewText, contentMode: 'log', documentKey: this.session.selectedDate,
+      documentVersion: this.session.day?.version || '',
       splitScrollEnabled: this.splitMode && this.isWide(), splitScrollKey: this.session.selectedDate,
       splitScrollRequest: this.readerSplitScrollRequest,
       onSplitScroll: (key: string, progress: number) => {
@@ -2744,6 +2752,8 @@ export struct LogsReaderPage {
       targetHeading: this.targetHeading, targetHeadingIndex: this.targetHeadingIndex,
       outlineRequestRevision: this.outlineRequestRevision,
       targetHeadingId: this.targetHeadingId,
+      returnPosition: this.targetKind === 'return' ? this.returnPosition : '',
+      onReadingPosition: (position: string) => { this.readingPosition = position; },
       targetKind: this.targetKind, targetQuery: this.targetQuery, targetHeadingsOnly: this.targetHeadingsOnly,
       searchSectionIndex: this.searchLocation.sectionIndex, searchSectionTitle: this.searchLocation.title,
       searchHitLine: this.searchLocation.hitLine, searchSourceOnly: this.searchLocation.sourceOnly,
@@ -2756,8 +2766,16 @@ export struct LogsReaderPage {
       onInternalLink: (date: string, heading: string) => {
         const targetDate = date || this.session.selectedDate;
         if (!targetDate) return;
-        if (targetDate === this.session.selectedDate) this.openInternalLink(targetDate, heading);
-        else this.confirmDiscard(() => this.openInternalLink(targetDate, heading));
+        const dateFrom = this.session.selectedDate;
+        const position = this.readingPosition;
+        this.readingPosition = '';
+        const follow = (): void => {
+          if (this.session.selectedDate !== dateFrom) return;
+          this.navigationCommands.follow(dateFrom, targetDate, position, this.splitMode);
+          this.openInternalLink(targetDate, heading);
+        };
+        if (targetDate === dateFrom) follow();
+        else this.confirmDiscard(follow);
       } })
       .width('100%').height('100%').id('log_reading_surface')
       .onAreaChange((_oldArea: Area, area: Area) => this.readingViewportChanged(area))

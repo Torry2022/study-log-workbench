@@ -131,7 +131,7 @@ function createReaderSearch(reader, bar, locate) {
     return false;
   }
 
-  function open(markdown, query, ignoreCase, headingsOnly, target) {
+  function open(markdown, query, ignoreCase, headingsOnly, target, scroll = true) {
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), ignoreCase ? 'giu' : 'gu');
     const hits = collect(markdown, pattern, headingsOnly, target);
     const lines = target.changed && markdown.split(/\r?\n/);
@@ -143,8 +143,18 @@ function createReaderSearch(reader, bar, locate) {
     });
     if (matches.length !== 1) return false;
     const initial = hits.indexOf(matches[0]);
-    state = { hits, pattern, target, headingsOnly, initial, first: reader.firstElementChild };
-    return show(initial);
+    state = { hits, pattern, target, query, ignoreCase, headingsOnly, initial, first: reader.firstElementChild };
+    return show(initial, scroll);
+  }
+
+  function snapshot() {
+    if (!state) return null;
+    const { query, ignoreCase, headingsOnly, hits, current, target } = state;
+    const hit = hits[current];
+    return { query, ignoreCase, headingsOnly, target: {
+      line: hit.line, section: hit.index, title: (hit.heading?.textContent || '').replace(/[*_~]/g, ''),
+      dateLine: target.dateLine, sourceOnly: !highlight, excerpt: hit.raw.trim()
+    }, sourceScroll: source.scrollTop };
   }
 
   function refresh(scroll) {
@@ -164,5 +174,11 @@ function createReaderSearch(reader, bar, locate) {
     window.clearLocatedHeading();
     clear();
   });
-  return { open, clear, refresh };
+  function restore(markdown, saved, changed) {
+    if (!saved) return true;
+    if (!open(markdown, saved.query, saved.ignoreCase, saved.headingsOnly, { ...saved.target, changed }, false)) return false;
+    if (!source.hidden) source.scrollTop = saved.sourceScroll;
+    return true;
+  }
+  return { open, clear, refresh, snapshot, restore };
 }

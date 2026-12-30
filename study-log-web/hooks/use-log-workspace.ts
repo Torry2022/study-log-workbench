@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { requestLogJson } from "@/lib/client-http";
 import { isValidLogDate } from "@/lib/study-date";
 import type { DayEntry, DaySummary, MonthSummary } from "@/lib/types";
+import type { ReaderVisit, ReadingOrigin, ReadingVisit, SearchListVisit } from "@/lib/reading-visit";
 import type { WorkspaceTransitionKind } from "./use-workspace-transition";
 import { readLogReloadContext } from "@/lib/log-reload-restore";
 
@@ -37,7 +38,7 @@ function readLocation(): Selection {
   };
 }
 
-function writeLocation(selection: Selection, replace = false) {
+function writeLocation(selection: Selection, replace = false, force = false) {
   const url = new URL(window.location.href);
   for (const name of ["view", "month", "date", "heading", "note", "session"]) url.searchParams.delete(name);
   url.searchParams.set("view", selection.view);
@@ -48,13 +49,30 @@ function writeLocation(selection: Selection, replace = false) {
   if (selection.date) url.searchParams.set("date", selection.date);
   if (selection.heading) url.searchParams.set("heading", selection.heading);
   const index = Number.isInteger(window.history.state?.studyLogIndex) ? window.history.state.studyLogIndex : 0;
-  if (replace || url.href !== window.location.href) window.history[replace ? "replaceState" : "pushState"](
+  if (force || replace || url.href !== window.location.href) window.history[replace ? "replaceState" : "pushState"](
     replace ? { ...window.history.state, studyLogIndex: index } : { studyLogIndex: index + 1 }, "", url);
 }
 
 const cancelled = (error: unknown, signal: AbortSignal) => signal.aborted || (error instanceof Error && error.name === "AbortError");
 
 type TransitionRunner = (kind: WorkspaceTransitionKind, update: () => void, options?: { waitForReady?: boolean }) => Promise<boolean>;
+
+interface Reference {
+  from: ReadingOrigin;
+  results?: SearchListVisit;
+  link?: HTMLAnchorElement;
+  resolve: (day: DayEntry) => Promise<string | null>;
+}
+
+async function fetchReference(date: string, current: Selection) {
+  const month = date.slice(0, 7);
+  const [{ day }, list] = await Promise.all([
+    requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(date)}`),
+    month === current.month ? null : requestLogJson<{ days: DaySummary[] }>(`/api/logs?month=${encodeURIComponent(month)}`)
+  ]);
+  if (!day.exists || day.date !== date) throw new Error("未找到目标日志");
+  return { day, list };
+}
 
 export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => Promise<boolean>>, runTransition?: TransitionRunner) {
   const [selection, setSelection] = useState<Selection>(() => {
@@ -87,6 +105,35 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
   currentSelection.current = selection;
   const acceptedIndex = useRef(0);
   const navigationAttempt = useRef(0);
+  const visits = useRef(new Map<number, ReadingVisit>());
+  const [visit, setVisit] = useState<ReadingVisit>();
+  const captureReader = useRef<(link?: HTMLAnchorElement) => ReaderVisit | undefined>(() => undefined);
+  const restoreReader = useRef<(point?: ReaderVisit) => void>(() => {});
+  const returnError = useRef<(error: string) => void>(() => {});
+  const prepared = useRef<Awaited<ReturnType<typeof fetchReference>> | null>(null);
+
+  function snapshot(link?: HTMLAnchorElement): ReadingVisit {
+    return {
+      ...visits.current.get(acceptedIndex.current),
+      scroll: window.scrollY,
+      reader: currentSelection.current.view === "log" ? captureReader.current(link) : undefined
+    };
+  }
+
+  useEffect(() => {
+    if (active) return;
+    navigationAttempt.current++;
+    prepared.current = null;
+    visits.current.clear();
+    setVisit(undefined);
+  }, [active]);
+
+  useEffect(() => {
+    if (!visit || selection.view === "log" || visit.scroll === undefined) return;
+    const frame = requestAnimationFrame(() => window.scrollTo({ top: visit.scroll, behavior: "instant" }));
+    return () => cancelAnimationFrame(frame);
+  }, [selection.view, visit]);
+
   useEffect(() => {
     if (!active || selection.view !== "log" || dayError ||
         (selection.date && window.__studyLogReload?.snapshot.date !== selection.date)) {
@@ -101,17 +148,38 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
       const target = readLocation();
       if (!target.statsMonth) target.statsMonth = currentSelection.current.statsMonth;
       if (!target.month) target.month = monthsRef.current[0]?.id || "";
-      if (!initial && needsLeave(currentSelection.current, target) && beforeLeave?.current) {
-        const accepted = await beforeLeave.current();
+      const index = window.history.state?.studyLogIndex || 0;
+      // A cancelled pop returns to the still visible entry. Do not restore twice.
+      if (!initial && index === acceptedIndex.current) return;
+      const previous = acceptedIndex.current;
+      const origin = initial ? undefined : snapshot();
+      const point = visits.current.get(index);
+      const undo = () => {
+        if (Number.isInteger(index) && index !== previous) window.history.go(previous - index);
+        else writeLocation(currentSelection.current, true);
+      };
+      try {
+        const incoming = point?.reader && target.view === "log" && target.date !== currentSelection.current.date
+          ? await fetchReference(target.date, currentSelection.current) : null;
         if (attempt !== navigationAttempt.current) return;
-        if (!accepted) {
-          const index = window.history.state?.studyLogIndex;
-          if (Number.isInteger(index) && index !== acceptedIndex.current) window.history.go(acceptedIndex.current - index);
-          else writeLocation(currentSelection.current, true);
-          return;
+        if (!initial && needsLeave(currentSelection.current, target) && beforeLeave?.current) {
+          const accepted = await beforeLeave.current();
+          if (attempt !== navigationAttempt.current) return;
+          if (!accepted) { undo(); return; }
         }
+        prepared.current = incoming;
+      } catch (error) {
+        if (attempt !== navigationAttempt.current) return;
+        undo();
+        returnError.current(error instanceof Error ? error.message : "无法返回，请重试");
+        return;
       }
-      acceptedIndex.current = window.history.state?.studyLogIndex || 0;
+      if (origin && visits.current.has(previous)) visits.current.set(previous, origin);
+      if (!initial) {
+        setVisit(point ? { ...point } : undefined);
+        restoreReader.current(point?.reader);
+      }
+      acceptedIndex.current = index;
       currentSelection.current = target;
       setSelection(target);
       setNavigationRevision(value => value + 1);
@@ -152,7 +220,8 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
     const controller = new AbortController();
     setLoading(value => ({ ...value, days: true }));
     setErrors(value => ({ ...value, days: "" }));
-    requestLogJson<{ days: DaySummary[] }>(`/api/logs?month=${encodeURIComponent(month)}`, controller.signal)
+    const list = prepared.current?.day.date.slice(0, 7) === month ? prepared.current.list : null;
+    (list ? Promise.resolve(list) : requestLogJson<{ days: DaySummary[] }>(`/api/logs?month=${encodeURIComponent(month)}`, controller.signal))
       .then(result => {
         controller.signal.throwIfAborted();
         if (currentSelection.current.month !== month) return;
@@ -174,7 +243,10 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
     if (!selection.date) { setLoading(value => ({ ...value, day: false })); return; }
     const controller = new AbortController();
     setLoading(value => ({ ...value, day: true }));
-    requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(selection.date)}`, controller.signal)
+    const incoming = prepared.current?.day;
+    prepared.current = null;
+    (incoming?.date === selection.date ? Promise.resolve({ day: incoming }) :
+      requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(selection.date)}`, controller.signal))
       .then(result => { controller.signal.throwIfAborted(); if (currentSelection.current.date === result.day.date) setDay(result.day); })
       .catch(error => { if (!cancelled(error, controller.signal)) setErrors(value => ({ ...value, day: error.message })); })
       .finally(() => { if (!controller.signal.aborted) { setLoading(value => ({ ...value, day: false })); setSettled(value => ({ ...value, day: dayKey })); } });
@@ -185,25 +257,50 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
     if (selection.month) { writeLocation(selection, true); acceptedIndex.current = window.history.state.studyLogIndex; }
   }, [selection]);
 
-  const navigate = useCallback(async (next: Selection, onSelect?: () => void) => {
+  const navigate = useCallback(async (next: Selection, onSelect?: () => void, reference?: Reference) => {
     const attempt = ++navigationAttempt.current;
+    const previous = currentSelection.current;
+    const previousIndex = acceptedIndex.current;
+    const origin = reference || visits.current.has(previousIndex) ? snapshot(reference?.link) : undefined;
+    let incoming: Awaited<ReturnType<typeof fetchReference>> | null = null;
+    if (reference) {
+      try {
+        incoming = await fetchReference(next.date, previous);
+        if (attempt !== navigationAttempt.current) return false;
+        const heading = await reference.resolve(incoming.day);
+        if (attempt !== navigationAttempt.current || heading === null) return false;
+        next.heading = heading;
+        if (reference.from === "log" && next.date === previous.date && next.heading === previous.heading) return false;
+      } catch (error) {
+        if (attempt !== navigationAttempt.current) return false;
+        throw error;
+      }
+    }
     if (needsLeave(currentSelection.current, next) && beforeLeave?.current && !(await beforeLeave.current())) return false;
     if (attempt !== navigationAttempt.current) return false;
     const resetLogScroll = next.view === "log" && !next.heading &&
       (next.date !== currentSelection.current.date || next.month !== currentSelection.current.month);
     window.history.replaceState({ ...window.history.state, studyLogScrollY: window.scrollY }, "");
-    const previous = currentSelection.current;
     const commit = () => {
+      if (attempt !== navigationAttempt.current) return;
+      prepared.current = next.date === previous.date ? null : incoming;
       if (resetLogScroll) window.scrollTo({ top: 0, behavior: "instant" });
       setScrollTarget(null);
       setNavigationRevision(value => value + 1);
       currentSelection.current = next;
-      setSelection(next); writeLocation(next);
+      setSelection(next); writeLocation(next, false, Boolean(reference));
       acceptedIndex.current = window.history.state?.studyLogIndex || 0;
+      if (previousIndex !== acceptedIndex.current) {
+        for (const index of visits.current.keys()) if (index > previousIndex) visits.current.delete(index);
+        if (origin) visits.current.set(previousIndex, reference ? { ...origin, results: reference.results } : origin);
+        const destination = reference ? { from: reference.from } : undefined;
+        if (destination) visits.current.set(acceptedIndex.current, destination);
+        setVisit(destination);
+      }
       onSelect?.();
     };
-    if (runTransition && previous.view !== next.view) return await runTransition("workspace", commit, { waitForReady: true });
-    else if (runTransition && next.view === "log" && (previous.date !== next.date || previous.month !== next.month)) return await runTransition("log-document", commit, { waitForReady: true });
+    if (runTransition && previous.view !== next.view) return await runTransition("workspace", commit, { waitForReady: true }) && attempt === navigationAttempt.current;
+    else if (runTransition && next.view === "log" && (previous.date !== next.date || previous.month !== next.month)) return await runTransition("log-document", commit, { waitForReady: true }) && attempt === navigationAttempt.current;
     else commit();
     return true;
   }, [beforeLeave, runTransition]);
@@ -217,6 +314,8 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
     void navigate({ ...current, view: "log", month, date: "", heading: "" });
   }, [navigate]);
   const selectDate = useCallback((date: string, heading = "", onSelect?: () => void) => navigate({ ...currentSelection.current, view: "log", month: date.slice(0, 7), date, heading }, onSelect), [navigate]);
+  const openReference = useCallback((date: string, reference: Reference, onSelect?: () => void) =>
+    navigate({ ...currentSelection.current, view: "log", month: date.slice(0, 7), date, heading: "" }, onSelect, reference), [navigate]);
   const selectView = useCallback((view: WorkspaceView) => navigate({ ...currentSelection.current, view }), [navigate]);
   const selectNote = useCallback((noteId: string) => navigate({ ...currentSelection.current, view: "notes", noteId }), [navigate]);
   const selectStatsMonth = useCallback((statsMonth: string) => navigate({ ...currentSelection.current, view: "stats", statsMonth }), [navigate]);
@@ -251,7 +350,7 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
   return {
     months: monthsLoading && !monthsError && reloadContext ? reloadContext.months : months,
     days: daysLoading && !daysError && reloadContext ? reloadContext.days : days,
-    reloadContext,
+    reloadContext, openReference, visit, captureReader, restoreReader, returnError,
     day: day?.date === selection.date ? day : null, selection, selectMonth, selectDate, selectView, selectNote, selectStatsMonth, replaceDefaultStatsMonth, selectRagSession, replaceRagSession, scrollTarget, navigationRevision,
     monthsLoading, monthsError,
     navigationLoading: daysLoading,

@@ -1,3 +1,4 @@
+import { ReadingTrail } from '../app/ReadingTrail';
 import {
   AppModalFrame, DesktopMenuEntry, DesktopTitleBar, FrameAction, LaunchIntro, LoadingHintPlacement,
   READING_MAX_WIDTH, SafeAreaBackground, WorkspaceBreakpoint, WorkspaceTransitionCoordinator, appFeedback,
@@ -77,6 +78,8 @@ struct Index {
   @State private disconnecting: boolean = false;
   @State private launchCoverVisible: boolean = true;
   @State private launchReady: boolean = false;
+  private trail: ReadingTrail = new ReadingTrail();
+  @State private returnLabel: string = '';
   @State private selectedModule: number = 0;
   @State private modules: WorkspaceModuleState = new WorkspaceModuleState();
   @State private favoritesData: FavoritesController = new FavoritesController(apiClient);
@@ -333,6 +336,8 @@ struct Index {
   }
 
   private clearModuleNavigation(): void {
+    this.trail.clear();
+    this.returnLabel = '';
     this.navigationMonthsExpanded = false;
     this.navigationDayQuery = '';
     this.newLogDate = '';
@@ -403,6 +408,14 @@ struct Index {
     commands.beforeQaSessionChange = async (): Promise<void> => { if (active()) await this.coverQaSessionTransition(); };
     commands.qaSessionReady = (): void => { if (active() && this.selectedModule === 3) this.workspaceTransition.finish('detail:3'); };
     commands.qaDelete = (session: RagSessionSummary): void => { if (active()) this.confirmQaDelete(session); };
+    commands.follow = (date: string, target: string, position: string, split: boolean): void => {
+      if (active()) this.trail.fromLog(target, date, position, split);
+    };
+    commands.located = (date: string): void => {
+      if (!active()) return;
+      this.trail.opened(date);
+      this.returnLabel = this.trail.label();
+    };
     commands.ready = (date: string): void => { if (active()) this.logDocumentReady(date); };
     commands.failed = (date: string): void => { if (active()) this.logNavigationFailed(date); };
     commands.readingMode = async (value: boolean): Promise<void> => { if (active()) await this.setLogsReadingMode(value); };
@@ -506,6 +519,30 @@ struct Index {
     });
   }
 
+  private returnReading(): boolean {
+    const view = this.workspaceNavigationView;
+    const step = this.trail.top();
+    if (!view || this.selectedModule !== 0 || !step) return false;
+    if (this.trail.busy()) return true;
+    if (step.restoreSearch) {
+      this.trail.clear();
+      this.returnLabel = '';
+      step.restoreSearch();
+    } else if (step.tab >= 0) {
+      this.requestModule(step.tab);
+    } else {
+      const open = (): void => {
+        if (this.workspaceNavigationView !== view || this.trail.top() !== step) return;
+        this.trail.returnTo(step);
+        view.openLogSource({ date: step.date, heading: '', headingIndex: -1, headingId: '', kind: 'return',
+          returnPosition: step.position, returnSplit: step.split });
+      };
+      if (view.currentLogDate() === step.date) open();
+      else view.confirmLogLeave(open);
+    }
+    return true;
+  }
+
   private selectSearchResult(result: LogSearchResult): void {
     diagnostics.record('navigation.start', 'search');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(result.date)) return;
@@ -515,8 +552,17 @@ struct Index {
     const heading = (result.matches[0] || '').replace(/^#{1,6}\s+/, '').replace(/^\d+\.\s+/, '').trim();
     const headingsOnly = this.search.searchHeadingsOnly;
     const ignoreCase = this.search.searchIgnoreCase;
+    // The outgoing module closes its search surface during the switch.
+    const restore = this.search.snapshot(result);
     const navigate = (): void => {
       if (this.workspaceNavigationView !== view) return;
+      this.trail.fromSearch(result.date, () => {
+        if (this.workspaceNavigationView !== view) return;
+        restore();
+        if (this.reading.logsReadingMode) this.setLogsReadingMode(false);
+        this.searchOpen = true;
+        if (this.isWide()) this.searchFocusRevision++;
+      });
       this.searchOpen = false;
       this.search.dismissSearchResults();
       view.openLogSource({ date: result.date, searchSection: result,
@@ -533,7 +579,10 @@ struct Index {
     const view = this.workspaceNavigationView;
     if (!view) return;
     this.requestModule(0, false, false, () => {
-      if (this.workspaceNavigationView === view) view.openLogSource(target);
+      if (this.workspaceNavigationView !== view) return;
+      const tab = target.kind === 'citation' ? 3 : target.kind === 'favorite' ? 2 : 1;
+      this.trail.fromTab(target.date, tab, ['','返回随记','返回收藏','返回问答'][tab]);
+      view.openLogSource(target);
     }, target.date);
   }
 
@@ -542,9 +591,10 @@ struct Index {
     if (!view) return;
     this.requestModule(0, false, false, () => {
       if (this.workspaceNavigationView !== view) return;
+      this.trail.fromTab(entry.date, 4, '返回统计');
       this.modules.statsReturnAvailable = true;
       view.openLogSource({ date: entry.date, heading: entry.rawHeading, headingIndex: entry.headingIndex,
-        headingId: '', kind: entry.headingIndex >= 0 ? 'stats' : '' });
+        headingId: '', kind: entry.headingIndex >= 0 ? 'stats' : 'internal' });
     }, entry.date);
   }
 
@@ -588,7 +638,7 @@ struct Index {
       }
     }
     if ((this.selectedModule === 3)) {
-      if ((this.modules.qaDirty || this.modules.qaPending) && !discardQa) {
+      if ((this.modules.qaDirty && !targetDate || this.modules.qaPending) && !discardQa) {
         AlertDialog.show({ message: this.modules.qaPending ? '当前问答尚未保存，确定放弃吗？' :
           '问答输入尚未提交，确定放弃吗？',
           primaryButton: { value: '继续编辑', action: () => {} },
@@ -624,7 +674,11 @@ struct Index {
     if (index !== 0) { this.resetReadingMode(); view.leaveLog(); }
     this.resetSidebarMotion();
     const returningToStats = index === 4 && this.modules.statsReturnAvailable;
-    if (index !== 0) this.modules.statsReturnAvailable = false;
+    if (index !== 0) {
+      this.modules.statsReturnAvailable = false;
+      this.trail.clear();
+      this.returnLabel = '';
+    }
     this.selectedModule = index;
     this.modules.moduleRequestedTab = -1;
     view.changed(index);
@@ -653,6 +707,8 @@ struct Index {
   }
 
   private logDocumentReady(date: string): void {
+    this.trail.document(date);
+    this.returnLabel = this.trail.label();
     if (this.connected) this.launchReady = true;
     if (this.selectedModule !== 0 || !this.modules.pendingLogDate || date !== this.modules.pendingLogDate) return;
     this.modules.pendingLogDate = '';
@@ -660,7 +716,12 @@ struct Index {
   }
 
   private logNavigationFailed(date: string): void {
-    this.logDocumentReady(date);
+    const step = this.trail.failed(date);
+    if (this.modules.pendingLogDate === date && date) {
+      this.modules.pendingLogDate = '';
+      this.revealModule(this.moduleSwitchRevision);
+    }
+    if (step && step.tab >= 0) this.requestModule(step.tab);
   }
 
   private confirmTaxonomyLeave(action: () => void): void {
@@ -1218,6 +1279,7 @@ struct Index {
     if (this.searchOpen) { this.getUIContext().getFocusController().clearFocus(); this.searchOpen = false; this.search.dismissSearchResults(); return true; }
     if (this.sidebar.navigationOpen) { this.closeNavigation(); return true; }
     if (this.modules.taxonomyOpen) { this.confirmTaxonomyLeave(() => {}); return true; }
+    if (this.returnReading()) return true;
     if (this.reading.logsReadingMode) { this.setLogsReadingMode(false); return true; }
     return false;
   }
@@ -1388,7 +1450,8 @@ struct Index {
   private logContent() {
         LogsReaderPage({ session: this.logSession, logLoadingHint: $logLoadingHint,
           onOpenAiSettings: () => this.openAiSettings(),
-          statsReturnAvailable: this.modules.statsReturnAvailable, onReturnStats: () => this.requestModule(4),
+          returnLabel: this.returnLabel, returnDate: this.trail.top()?.date || '',
+          onReturnReading: () => { this.returnReading(); },
           onWorkspaceKey: (event: KeyEvent) => this.handleWorkspaceKey(event),
           newLogDate: $newLogDate, calendarMode: $calendarMode, calendarOpen: $calendarOpen,
           logNavigationScroller: this.logNavigationScroller, railPopover: $railPopover, searchFocusRevision: $searchFocusRevision, topMoreOpen: $topMoreOpen, desktopThemeOpen: $desktopThemeOpen, desktopKeyboardFocus: $desktopKeyboardFocus, compactSettingsOpen: $compactSettingsOpen,

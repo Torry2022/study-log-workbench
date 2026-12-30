@@ -23,7 +23,7 @@ struct IndeterminateLoadingLine {
 export struct DelayedLoadingHint {
   @Prop @Watch('loadingChanged') loading: boolean = false;
   @Prop text: string = '正在加载…';
-  onSlowChange?: (slow: boolean) => void;
+  @Prop messageInset: number = 0;
   @State private visible: boolean = false;
   @State private slow: boolean = false;
   private timer: number = -1;
@@ -33,33 +33,27 @@ export struct DelayedLoadingHint {
     clearTimeout(this.timer);
     clearTimeout(this.slowTimer);
     this.visible = false;
-    this.setSlow(false);
+    this.slow = false;
     if (this.loading) {
       this.timer = setTimeout(() => this.visible = this.loading, 200);
-      this.slowTimer = setTimeout(() => this.setSlow(this.loading), 3000);
+      this.slowTimer = setTimeout(() => this.slow = this.loading, 3000);
     }
   }
 
-  private setSlow(value: boolean): void {
-    if (this.slow === value) return;
-    this.slow = value;
-    this.onSlowChange?.(value);
-  }
-
   aboutToAppear(): void { this.loadingChanged(); }
-  aboutToDisappear(): void { clearTimeout(this.timer); clearTimeout(this.slowTimer); this.setSlow(false); }
+  aboutToDisappear(): void { clearTimeout(this.timer); clearTimeout(this.slowTimer); }
 
   build() {
     Column() {
       if (this.visible) {
         IndeterminateLoadingLine().accessibilityText(this.text)
       }
-      if (this.slow && !this.onSlowChange) {
+      if (this.slow) {
         Text('正在加载…').fontSize(12).fontColor($r('app.color.muted'))
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .backgroundColor($r('app.color.canvas'))
           .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-          .margin({ top: 8 }).id('content_loading_slow')
+          .margin({ top: 8 + this.messageInset }).id('content_loading_slow')
       }
     }.width('100%').height('100%').justifyContent(FlexAlign.Start)
       .alignItems(HorizontalAlign.Center)

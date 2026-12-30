@@ -90,6 +90,19 @@ test('reader inset changes preserve content and reject stale or disposed layout 
   assert.deepEqual(offsets, [[100, true]]);
 });
 
+test('search geometry only updates the active log and converts screen pixels to vp', () => {
+  const { reader } = fixture();
+  const insets = [];
+  reader.getUIContext = () => ({ px2vp: px => px / 3 });
+  reader.onSearchInset = value => insets.push(value);
+  reader.frameBridge.onSearchInset(120);
+  reader.contentMode = 'log';
+  for (const px of [135, 291, -2, NaN, Infinity, 0]) reader.frameBridge.onSearchInset(px);
+  reader.aboutToDisappear();
+  reader.frameBridge.onSearchInset(135);
+  assert.deepEqual(insets, [45, 97, 0]);
+});
+
 test('consuming a search result before the next frame releases the previous document', () => {
   const { reader, events } = fixture();
   Object.assign(reader, { contentMode: 'log', documentKey: 'day-b', targetKind: 'search',

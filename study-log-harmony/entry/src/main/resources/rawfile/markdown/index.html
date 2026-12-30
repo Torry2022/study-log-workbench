@@ -852,7 +852,12 @@
       return false;
     };
 
-    window.readerSearch = createReaderSearch(reader, document.getElementById('reader-search'), (element, heading) => {
+    const searchBar = document.getElementById('reader-search');
+    new ResizeObserver(() => {
+      const bottom = searchBar.hidden ? 0 : searchBar.getBoundingClientRect().bottom;
+      window.readerFrames?.searchInset?.(Math.max(0, bottom) * window.devicePixelRatio);
+    }).observe(searchBar);
+    window.readerSearch = createReaderSearch(reader, searchBar, (element, heading) => {
       locatedHeadingId = heading?.id || '';
       locatedSearchHit = element;
       positionSearchHit();

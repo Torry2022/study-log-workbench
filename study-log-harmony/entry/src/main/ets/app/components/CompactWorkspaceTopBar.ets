@@ -9,7 +9,6 @@ export struct CompactWorkspaceTopBar {
   @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
   @ObjectLink modules: WorkspaceModuleState;
   @Prop selectedModule: number = 0;
-  @Prop slowLogLoad: boolean = false;
   @Prop desktopWindowChrome: boolean = false;
   @Prop themePreference: string = 'system';
   @Link compactSettingsOpen: boolean;
@@ -62,7 +61,6 @@ export struct CompactWorkspaceTopBar {
       (this.selectedModule === 3) ? '知识问答' : (this.selectedModule === 4) ? '学习统计' : '学习日志',
       navigationLabel: (this.selectedModule === 1) ? '打开随记导航' : (this.selectedModule === 2) ? '打开收藏导航' :
         (this.selectedModule === 3) ? '打开问答历史' : (this.selectedModule === 4) ? '打开统计导航' : '打开日志导航',
-      slowLogLoad: this.selectedModule === 0 && this.slowLogLoad,
       showSearch: this.selectedModule === 0 || (this.selectedModule === 3),
       showDivider: this.showTopBarDivider(),
       onOpenNavigation: () => this.onOpenNavigation(),

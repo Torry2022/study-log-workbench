@@ -14,6 +14,8 @@ class ReaderFrameBridge {
   onViewportReady: (sequence: number) => void = () => {};
   onFailed: (sequence: number) => void = () => {};
   onActiveHeading: (headingId: string) => void = () => {};
+  onSearchInset: (heightPx: number) => void = () => {};
+  searchInset(heightPx: number): void { this.onSearchInset(heightPx); }
   onSplitScroll: (key: string, progress: number) => void = () => {};
   splitScroll(key: string, progress: number): void { this.onSplitScroll(key, progress); }
   onQaLayoutChange: (key: string, active: boolean, offset: number) => void = () => {};
@@ -118,6 +120,7 @@ export struct MarkdownReader {
   onScrollProgress: (progress: number) => void = () => {};
   onScrollRemaining: (remaining: number) => void = () => {};
   onTopDividerPosition: (yOffset: number) => void = () => {};
+  onSearchInset: (height: number) => void = () => {};
   onActiveHeading: (headingId: string) => void = () => {};
   onWorkspaceKey: (event: KeyEvent) => boolean = () => false;
   private controller: webview.WebviewController = new webview.WebviewController();
@@ -217,6 +220,10 @@ export struct MarkdownReader {
     this.frameBridge.onSplitScroll = (key: string, progress: number) => {
       if (this.active && this.webContentReady && this.completedContentKey === this.desiredContentKey() &&
         this.splitScrollEnabled && key === this.splitScrollKey && Number.isFinite(progress)) this.onSplitScroll(key, progress);
+    };
+    this.frameBridge.onSearchInset = (heightPx: number) => {
+      if (!this.active || this.contentMode !== 'log' || !Number.isFinite(heightPx) || heightPx < 0) return;
+      this.onSearchInset(this.getUIContext().px2vp(heightPx));
     };
     this.frameBridge.onRendered = (sequence: number) => {
       if (!this.acceptsRender(sequence)) return;
@@ -644,7 +651,7 @@ export struct MarkdownReader {
         .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
         .onDrop(this.onImageDrop)
         .javaScriptAccess(true)
-        .javaScriptProxy({ object: this.frameBridge, name: 'readerFrames', methodList: ['rendered', 'viewportReady', 'previewImage', 'failed', 'activeHeading', 'splitScroll', 'bottomInsetReady', 'qaQuestionEdit', 'qaLayoutChange', 'qaGeometryChange', 'qaFollowStopped'], controller: this.controller })
+        .javaScriptProxy({ object: this.frameBridge, name: 'readerFrames', methodList: ['rendered', 'viewportReady', 'previewImage', 'failed', 'activeHeading', 'searchInset', 'splitScroll', 'bottomInsetReady', 'qaQuestionEdit', 'qaLayoutChange', 'qaGeometryChange', 'qaFollowStopped'], controller: this.controller })
         .onAreaChange((_oldArea, area) => {
           if (this.stableViewport) return;
           this.viewportWidthPx = this.getUIContext().vp2px(Number(area.width));

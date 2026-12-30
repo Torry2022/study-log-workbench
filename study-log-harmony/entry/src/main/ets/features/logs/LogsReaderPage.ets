@@ -112,6 +112,7 @@ export struct LogsReaderPage {
   @State private readingOutlineOpen: boolean = false;
   @State private readerReady: boolean = false;
   @State private renderedPreviewDate: string = '';
+  @State private searchInset: number = 0;
   @State private previewOffset: number = 0;
   @State private previewProgress: number = 0;
   @State private previewTopRequest: number = 0;
@@ -2678,12 +2679,12 @@ export struct LogsReaderPage {
               .border({ width: { left: this.isWide() && this.splitMode ? 1 : 0 },
                 color: $r('app.color.hairline') })
           }.width('100%').height('100%')
-          if (!this.readFailed && (this.documents.dayRequestLoading || this.logNavigation.daysLoading ||
-            !this.sourceMode && this.renderedPreviewDate.length > 0 && !this.readerReady)) {
-            LoadingHintAnchor({ loading: true,
-              onChange: (placement: LoadingHintPlacement) => this.logLoadingHint = placement })
-              .hitTestBehavior(HitTestMode.None)
-          }
+          LoadingHintAnchor({
+            loading: !this.readFailed && (this.documents.dayRequestLoading || this.logNavigation.daysLoading ||
+              !this.sourceMode && this.renderedPreviewDate.length > 0 && !this.readerReady),
+            messageInset: this.sourceMode || this.splitMode && !this.isWide() ? 0 : this.searchInset,
+            onChange: (placement: LoadingHintPlacement) => this.logLoadingHint = placement
+          }).hitTestBehavior(HitTestMode.None)
         }.layoutWeight(1).width('100%')
       } else {
         EmptyState({ title: this.logNavigation.months.length === 0 ? '暂无学习日志' : '未选择日志',
@@ -2720,6 +2721,7 @@ export struct LogsReaderPage {
         this.workspaceTransition.finish('mode');
         this.navigationCommands.readingReady();
       },
+      onSearchInset: (height: number) => this.searchInset = height,
       onContentRendered: (_content: string, date: string) => {
         if (date !== this.session.selectedDate) return;
         this.renderedPreviewDate = date;

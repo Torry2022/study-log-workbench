@@ -5,7 +5,6 @@ import { TabDefinition, WORKSPACE_TABS } from '../../common/AppConfig';
 export struct AppTopBar {
   @Consume('workspaceBreakpoint') private workspaceBreakpoint: WorkspaceBreakpoint;
   @Prop title: string = '学习日志';
-  @Prop slowLogLoad: boolean = false;
   @Prop navigationLabel: string = '打开日志导航';
   @Prop showSearch: boolean = true;
   @Prop showDivider: boolean = false;
@@ -66,13 +65,6 @@ export struct AppTopBar {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.ink'))
             .maxLines(1)
-          if (this.slowLogLoad) {
-            Text('正在加载…')
-              .id('log_loading_status')
-              .fontFamily(workspaceSansFamily(this.workspaceBreakpoint))
-              .minFontSize(10).maxFontSize(12).maxLines(1)
-              .fontColor($r('app.color.muted')).margin({ left: 10 }).layoutWeight(1)
-          }
         }
         .height(42)
         .alignItems(VerticalAlign.Center)

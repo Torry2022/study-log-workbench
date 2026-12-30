@@ -46,7 +46,6 @@ export struct WorkspaceSurface {
   @Prop keyboardVisible: boolean = false;
   @Prop themePreference: string = 'system';
   @Prop logLoadingHint: LoadingHintPlacement = new LoadingHintPlacement();
-  @State private slowLogLoad: boolean = false;
   onWorkspaceKey: (event: KeyEvent) => boolean = () => false;
   @Link desktopThemeOpen: boolean;
   @Link topMoreOpen: boolean;
@@ -263,7 +262,7 @@ export struct WorkspaceSurface {
   @Builder
   private desktopTopBar() {
     DesktopWorkspaceTopBar({ selectedModule: this.selectedModule, topMoreOpen: $topMoreOpen,
-      logSubtitle: this.slowLogLoad ? '正在加载…' : this.logSubtitle,
+      logSubtitle: this.logSubtitle,
       onSelect: (index: number) => this.onSelect(index),
       themePreference: this.themePreference, desktopKeyboardFocus: this.desktopKeyboardFocus,
       moduleRequestedTab: this.modules.moduleRequestedTab,
@@ -281,7 +280,6 @@ export struct WorkspaceSurface {
   @Builder
   private compactTopBar() {
     CompactWorkspaceTopBar({ modules: this.modules, selectedModule: this.selectedModule,
-      slowLogLoad: this.slowLogLoad,
       desktopWindowChrome: this.desktopWindowChrome, themePreference: this.themePreference,
       compactSettingsOpen: $compactSettingsOpen,
       onOpenNavigation: () => this.navigationCommands.navigation(true), onOpenSearch: () => this.navigationCommands.openSearch(),
@@ -342,7 +340,7 @@ export struct WorkspaceSurface {
       }
       if (!this.sidebar.navigationOpen && !this.searchOpen && !this.modules.taxonomyOpen) {
         DelayedLoadingHint({ loading: this.selectedModule === 0 && (this.logLoadingHint.loading || this.preparingPage()),
-          onSlowChange: (slow: boolean) => this.slowLogLoad = slow,
+          messageInset: this.logLoadingHint.messageInset,
           text: '正在加载日志…' })
           .width(this.logLoadingHint.width).height(this.logLoadingHint.height)
           .position({ x: this.logLoadingHint.x - this.reading.workspaceOriginX,

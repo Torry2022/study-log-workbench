@@ -25,6 +25,13 @@ for (const engine of [chromium, webkit]) {
       const bar = page.locator('#reader-search');
       const hit = page.locator('mark.search-hit-highlight');
       const step = label => bar.getByRole('button', { name: label }).click();
+      await page.evaluate(() => {
+        window.readerFrames = {
+          activeHeading() {},
+          searchInset(px) { window.searchInset = px / window.devicePixelRatio; }
+        };
+      });
+      const inset = () => page.evaluate(() => window.searchInset);
       assert.equal(await search(8, 1, '取样'), true);
       await expect(hit).toHaveCount(1);
       await expect(hit).toHaveText('SSE');
@@ -32,8 +39,13 @@ for (const engine of [chromium, webkit]) {
       assert.ok(await hit.evaluate(el => el.parentElement.textContent.includes('JSSE')));
       await expect(bar.locator('.search-position')).toHaveText('4 / 8');
       assert.ok((await hit.boundingBox()).y >= (await bar.boundingBox()).height);
+      const normal = await bar.boundingBox();
+      await expect.poll(inset).toBe(normal.y + normal.height);
       await step('上一处');
       await expect(bar.locator('code')).toHaveText('![图](./assets/a.png)');
+      const expanded = await bar.boundingBox();
+      assert.ok(expanded.height > normal.height);
+      await expect.poll(inset).toBe(expanded.y + expanded.height);
       await expect(hit).toHaveText('sse');
       await expect(page.locator('textarea, [contenteditable="true"]')).toHaveCount(0);
       await step('下一处');
@@ -54,6 +66,7 @@ for (const engine of [chromium, webkit]) {
       await expect(bar.locator('.search-section')).toHaveText('1. SSE 入门');
       await step('关闭搜索定位');
       await expect(bar).toBeHidden();
+      await expect.poll(inset).toBe(0);
       await expect(hit).toHaveCount(0);
       assert.equal(await search(7, 1, '取样', { sourceOnly: true }), true);
       await expect(bar.locator('code')).toHaveText('![图](./assets/a.png)');

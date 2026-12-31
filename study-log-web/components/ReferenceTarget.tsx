@@ -7,7 +7,6 @@ import { internalLinkHeadings } from "@/lib/internal-links";
 import { buildMarkdownOutline } from "@/lib/markdown-outline";
 import { toEditableDayBody } from "@/lib/day-content";
 import type { DayEntry } from "@/lib/types";
-import "@/app/internal-links.css";
 
 interface Target {
   title: string;
@@ -63,7 +62,7 @@ export function useReferenceTarget(active: boolean, revision: number,
   const picker = choice && <Dialog ref={dialog} title="选择同名小节" icon={Link2} subtitle={`${choice.date} 的日志`}
     kind="detail" closeLabel="取消选择" onClose={() => finish(null)}>
     <div className="internal-link-results">
-      {choice.sections.map(section => <button type="button" key={section.id}
+      {choice.sections.map(section => <button className="internal-link-choice" type="button" key={section.id}
         onClick={() => dialog.current?.exit(() => finish(section.id))}>
         <span className="internal-link-result-icon" aria-hidden="true"><FileText size={17} /></span>
         <span className="internal-link-result-copy"><strong>{section.text}</strong><small>第 {section.number} 节</small>

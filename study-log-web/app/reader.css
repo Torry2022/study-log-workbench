@@ -1,4 +1,6 @@
 /* Reader rules retained from the established workspace. */
+.internal-link-results > .internal-link-choice:hover { background: var(--surface-soft); }
+.internal-link-results > .internal-link-choice:hover .internal-link-result-action { opacity: 1; }
 @media (min-width: 1024px) {
   .view-log .reader-toolbar-container {
     display: block;

@@ -20,6 +20,14 @@ try {
     const { day } = await (await page.request.get(base + '/api/logs/day?date=' + date)).json();
     assert.equal((await page.request.put(base + '/api/logs/day', { data: { date, content, baseVersion: day.version } })).status(), 200);
   }
+  const changeTarget = async text => {
+    const date = '2026-04-13';
+    const { day } = await (await page.request.get(base + '/api/logs/day?date=' + date)).json();
+    const content = '### 核对小节\n\n相邻句用于核对。\n\n#### 细节\n\n命中摘要' + text + '\n\n### 另一小节\n\n另一节的材料。';
+    const response = await page.request.put(base + '/api/logs/day', { data: { date, content, baseVersion: day.version } });
+    assert.equal(response.status(), 200, await response.text());
+  };
+  await changeTarget('原稿');
   await page.goto(base + '?date=2026-04-11');
   await page.getByRole('button', { name: '源码', exact: true }).filter({ visible: true }).click();
   await page.locator('main .cm-content').press('Control+End'); await page.keyboard.press('Shift+Home');
@@ -28,6 +36,22 @@ try {
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('自定义显示文字')).toHaveCount(0);
   const query = page.getByRole('combobox', { name: '搜索链接目标' });
+  await expect(query).toHaveValue('选区别名');
+  await query.fill('命中摘要');
+  const match = dialog.getByRole('option').filter({ hasText: '核对小节' });
+  await expect(match).toBeEnabled();
+  await expect(match.locator('mark')).toHaveText('命中摘要');
+  const row = dialog.locator('.internal-link-row').filter({ hasText: '核对小节' });
+  await row.getByRole('button', { name: '展开上下文' }).click();
+  await expect(match).toContainText('相邻句用于核对');
+  await expect(match).not.toContainText('另一节的材料');
+  await expect(page).toHaveURL(/date=2026-04-11/);
+  await changeTarget('新版');
+  await match.click();
+  await expect(dialog.getByRole('alert')).toContainText('请重新选择');
+  await expect(match).toContainText('命中摘要新版');
+  await expect(query).toHaveValue('命中摘要');
+  await expect(page.locator('main .cm-content')).not.toContainText('[[2026-04-13');
   await query.fill('目标标题'); await expect(dialog.getByRole('option').first()).toContainText('目标标题');
   await query.press('ArrowDown'); await query.press('Enter'); await expect(dialog).not.toBeVisible();
   await expect(page.locator('main .cm-content')).toContainText('[[2026-04-12#目标标题|选区别名]]');
@@ -51,6 +75,10 @@ try {
   await page.getByRole('button', { name: '查看当天', exact: true }).click();
   await expect(page).toHaveURL(/date=2026-04-12/);
   await page.getByRole('button', { name: '返回链接前位置', exact: true }).filter({ visible: true }).click();
+
+  await expect(page).toHaveURL(/date=2026-04-11/);
+  await expect(page.getByRole('button', { name: '分屏', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('main .cm-content')).toBeVisible();
 
   // Search failure retries; changing a query cancels a delayed old result.
   let failures = 1;

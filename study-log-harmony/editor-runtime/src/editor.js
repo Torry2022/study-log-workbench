@@ -225,8 +225,12 @@ window.editorRequest = async request => {
         bookmarks.clear();
         view.setState(EditorState.create({ doc:request.text, extensions:extensions() })); revision++; publish();
       } else view.dispatch({ changes:{ from:0, to:view.state.doc.length, insert:request.text }, annotations:isolateHistory.of('full'), userEvent:'input' });
-    } else if (request.action === 'insert') {
+    } else if (request.action === 'insert' || request.action === 'insertLink') {
       const target = request.bookmark ? bookmarks.get(request.bookmark) : request;
+      if (request.action === 'insertLink' && (!request.bookmark || !target || target.invalid ||
+        request.expectedRevision !== revision || target.from !== request.from || target.to !== request.to ||
+        view.state.selection.main.from !== request.from || view.state.selection.main.to !== request.to))
+        throw new Error('插入位置已变化，请重新选取文字或放置光标。');
       if (!target || target.invalid || (!request.bookmark && request.expectedRevision !== revision))
         throw new Error('插入位置的内容已变化，请重新插入');
       const { from, to } = target, { text } = request;

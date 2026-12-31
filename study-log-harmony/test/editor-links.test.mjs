@@ -31,9 +31,9 @@ test('Harmony internal-link picker uses the shared filtered and paginated search
   const path = module.exports.editorLinkSearchPath;
   assert.equal(path('Agent 路由', {
     headingsOnly: true, caseSensitive: true, date: '2026-10-16', offset: 40
-  }), '/links?query=Agent%20%E8%B7%AF%E7%94%B1&limit=40&offset=40&ignoreCase=false&scope=heading&date=2026-10-16');
+  }), '/links?query=Agent%20%E8%B7%AF%E7%94%B1&limit=40&offset=40&ignoreCase=false&scope=heading&date=2026-10-16&editor=1');
   assert.equal(path('', { headingsOnly: false, caseSensitive: false, date: '', offset: -2 }),
-    '/links?query=&limit=40&offset=0&ignoreCase=true');
+    '/links?query=&limit=40&offset=0&ignoreCase=true&editor=1');
 });
 
 test('Harmony log and note links pass an exact id to the reader while retaining the title fallback', async () => {

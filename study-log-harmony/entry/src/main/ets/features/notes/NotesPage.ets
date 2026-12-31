@@ -373,6 +373,7 @@ export struct NotesPage {
           NoteEditorFields({ title: this.noteEditor.title, body: this.noteEditor.body, insight: this.noteEditor.insight,
             sourcesText: this.noteEditor.sourcesText, tagsText: this.noteEditor.tagsText, editable: !this.data.saving,
             recordedAt: this.noteEditor.recordedAt, tagOptions: this.data.availableTags, markdownTools: true,
+            editorRevision: this.noteEditor.revision, baseVersion: this.noteEditor.baseVersion,
             onUploadBusyChange: (busy: boolean) => { this.imageUploading = busy; this.onEditorBusyChange(busy); },
             bodyHeight: 224,
             onFieldChange: (field: string, value: string) => this.changeField(field, value) })

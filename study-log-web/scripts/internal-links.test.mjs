@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { searchInternalLinkCandidates } from "../lib/internal-link-search.ts";
+import { searchInternalLinkCandidates, verifyInternalLinkTarget } from "../lib/internal-link-search.ts";
 import { buildInternalLinkMarkup, normalizeInternalLinkAlias, findInternalLinkHeading, internalLinkHeadings } from "../lib/internal-links.ts";
 import { buildMarkdownOutline } from "../lib/markdown-outline.ts";
 
@@ -184,7 +184,7 @@ test("real GET route authenticates cookie and Bearer, rejects long queries, and 
   const route = await load("../app/api/links/route.ts", {
     "@/lib/auth": auth,
     "@/lib/log-read-response": readResponse,
-    "@/lib/internal-link-search": { searchInternalLinkCandidates: (...args) => { calls++; return searchInternalLinkCandidates(...args); } },
+    "@/lib/internal-link-search": { verifyInternalLinkTarget, searchInternalLinkCandidates: (...args) => { calls++; return searchInternalLinkCandidates(...args); } },
     "@/lib/study-date": { isValidLogDate: value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value }
   });
   const request = (query = "", headers = {}, params = {}) => {
@@ -208,6 +208,17 @@ test("real GET route authenticates cookie and Bearer, rejects long queries, and 
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.match(response.headers.get("server-timing"), /^log_read;dur=\d+/);
   }
+  const editor = await route.GET(request("合成", bearer, { editor: "1" }));
+  const [target] = (await editor.json()).results;
+  assert.equal(target.sectionIndex, 0);
+  const verify = { date: target.date, verify: target.targetVersion };
+  assert.equal((await route.GET(request("", {}, verify))).status, 401);
+  assert.equal((await route.GET(request("", cookie, { verify: "bad" }))).status, 400);
+  const checked = await route.GET(request("", cookie, verify));
+  assert.equal(checked.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await checked.json(), { valid: true });
+  const stale = await route.GET(request("", bearer, { ...verify, date: "2026-01-14" }));
+  assert.deepEqual(await stale.json(), { valid: false });
   // A web cookie token is not an app token and vice versa.
   assert.equal((await route.GET(request("", { authorization: `Bearer ${auth.createSessionToken()}` }))).status, 401);
   assert.equal((await route.GET(request("", { cookie: `study_log_session=${auth.createAppToken().token}` }))).status, 401);
@@ -231,4 +242,65 @@ test("real GET route authenticates cookie and Bearer, rejects long queries, and 
   assert.ok(!body.includes(root)); assert.ok(!body.includes("ENOENT"));
   assert.equal(failed.headers.get("cache-control"), "no-store");
   assert.ok(warnings.length > 0);
+});
+
+test("editor uses the matching passage, limits context to the target and rechecks the saved day", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "editor-target-"));
+  const previous = process.env.LOG_ROOT;
+  process.env.LOG_ROOT = root;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.LOG_ROOT; else process.env.LOG_ROOT = previous;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const file = path.join(root, "2024-04_学习日志.md");
+  const source = [
+    "## 2024-04-02", "", "### 1. 一级目标", "", "前言".repeat(130), "", "#### 细节", "",
+    "相邻说明", "", "本段包含 E_Xact_token，请核对。", "", "补充说明", "",
+    "### 2. 另一节", "", "不能串节", "", "~~~", "hidden_token", "前文".repeat(130) + "Vec<Element> sample", "~~~", "",
+    "### 同名", "", "重复甲", "", "### 同名", "", "重复乙", "", "### 不支持|标题", "", "末节",
+    "", "### 有]右括号", "", "也不能插入", "", "### 跨行关键词", "", "标题下的首句。",
+    "不相关前文。".repeat(75) + "这里才有跨行关键词。" + "不相关后文。".repeat(75),
+    "", "### 3. 有序", "", "序号甲", "", "### 4. 有序", "", "序号乙",
+    "", "---", "", "## 2024-04-03", "", "另一天"
+  ].join("\n");
+  await fs.writeFile(file, source);
+  const search = (query, extra = {}) => searchInternalLinkCandidates(query, 40, { editor: true, ...extra });
+  const [section, day] = await search("e_xact_token");
+  assert.equal(section.heading, "一级目标");
+  assert.equal(section.sectionIndex, 0);
+  assert.match(section.preview, /E_Xact_token/);
+  assert.match(section.context, /相邻说明.*E_Xact_token.*补充说明/s);
+  assert.doesNotMatch(section.context, /不能串节/);
+  assert.equal(day.kind, "day");
+  assert.match(day.preview, /E_Xact_token/);
+  assert.equal(day.targetVersion, section.targetVersion);
+  assert.deepEqual(await search("e_xact_token", { ignoreCase: false }), []);
+  assert.deepEqual(await search("细节", { headingsOnly: true }), []);
+  assert.equal((await search("hidden_token"))[0].heading, "另一节");
+  const [code] = await search("Vec<Element>");
+  assert.match(code.preview, /Vec<Element>/);
+  assert.match(code.context, /Vec<Element>/);
+  const duplicates = await search("同名");
+  assert.deepEqual(duplicates.filter(row => row.kind === "heading").map(row => row.ambiguous), [true, true]);
+  assert.notEqual(duplicates[0].sectionIndex, duplicates[1].sectionIndex);
+  assert.throws(() => buildInternalLinkMarkup(duplicates[0]), /重复/);
+  assert.ok(duplicates.some(row => row.kind === "day"));
+  assert.equal((await search("末节"))[0].unsupported, true);
+  assert.equal((await search("右括号"))[0].unsupported, true);
+  assert.throws(() => buildInternalLinkMarkup(day, "含]右括号"), /显示文字/);
+  const [late] = await search("跨行关键词");
+  assert.match(late.preview, /这里才有跨行关键词/);
+  assert.match(late.context, /这里才有跨行关键词/);
+  assert.doesNotMatch(late.context, /序号甲/);
+  assert.ok(late.context.length < 400);
+  const [numbered] = await search("序号甲");
+  assert.equal(buildInternalLinkMarkup(numbered), "[[2024-04-02#3-有序|有序]]");
+  assert.ok((await searchInternalLinkCandidates("重复甲")).every(row => row.kind === "day"));
+  assert.equal(await verifyInternalLinkTarget(section.date, section.targetVersion), true);
+  await fs.writeFile(file, source.replace("另一天", "邻日内容有变化"));
+  assert.equal(await verifyInternalLinkTarget(section.date, section.targetVersion), true);
+  await fs.writeFile(file, source.replace("相邻说明", "替代说明"));
+  assert.equal(await verifyInternalLinkTarget(section.date, section.targetVersion), false);
+  await fs.writeFile(file, "## 2024-04-03\n\n仅余另一天");
+  assert.equal(await verifyInternalLinkTarget(section.date, section.targetVersion), false);
 });

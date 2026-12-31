@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { requestJson } from "@/lib/client-http";
 import { imageExtension, MAX_IMAGE_BYTES, MAX_IMAGE_COUNT, type UploadedAsset } from "@/lib/asset-upload-rules";
 import { mapNoteInsertion, type NoteDraft, type NoteInsertion } from "@/lib/notes-view";
+import { normalizeInternalLinkAlias } from "@/lib/internal-links";
 import { markdownChange, type MarkdownEdit } from "@/lib/markdown-edit";
 
 type Field = "body" | "insight";
@@ -22,7 +24,7 @@ export function useNotesInsertion(options: Options) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [failed, setFailed] = useState(false);
-  const [link, setLink] = useState<{ range: NoteInsertion; text: string; alias: string; revision: number } | null>(null);
+  const [link, setLink] = useState<{ range: NoteInsertion; input: HTMLTextAreaElement; text: string; alias: string; revision: number } | null>(null);
   const textarea = (field: Field) => field === "body" ? bodyRef.current : insightRef.current;
   useEffect(() => {
     setLink(null); setBusy(false); setStatus(""); setFailed(false);
@@ -70,15 +72,32 @@ export function useNotesInsertion(options: Options) {
     input.setSelectionRange(change.anchor, change.head);
   }
   function openInternalLink() {
-    const selection = range(); if (!selection || busy) return;
+    const selection = range();
+    const input = textarea(activeField.current);
+    if (!selection || !input || busy) return;
     const text = live.current.getDraft()[selection.field];
-    setLink({ range: selection, text, alias: text.slice(selection.from, selection.to), revision: live.current.getRevision() });
+    const alias = normalizeInternalLinkAlias(text.slice(selection.from, selection.to));
+    setLink({ range: selection, input, text, alias, revision: live.current.getRevision() });
   }
   function insertInternalLink(markdown: string) {
     if (!link) return;
-    if (link.revision === live.current.getRevision() && live.current.getDraft()[link.range.field] === link.text) insert(link.range, markdown);
-    else { setFailed(true); setStatus("插入位置已变化，请重新选择内部链接位置。"); }
-    setLink(null);
+    // Unmount first so inert and the dialog focus trap are gone before native insertion.
+    flushSync(() => setLink(null));
+    const { input, range: { field, from, to } } = link;
+    queueMicrotask(() => {
+      if (link.revision !== live.current.getRevision() || !live.current.active || !input.isConnected) return;
+      if (input.closest("[inert]") || live.current.saving || pending.current || live.current.getDraft()[field] !== link.text ||
+          input.value !== link.text || input.selectionStart !== from || input.selectionEnd !== to) {
+        setFailed(true); setStatus("插入位置已变化，请重新选取文字或放置光标。"); return;
+      }
+      input.focus();
+      input.setSelectionRange(from, to);
+      if (document.activeElement !== input || !document.execCommand("insertText", false, markdown)) {
+        setFailed(true); setStatus("无法插入内部链接，请重新选择。"); return;
+      }
+      setFailed(false); setStatus("");
+      live.current.updateDraft({ [field]: input.value });
+    });
   }
   async function uploadFiles(files: File[], field = activeField.current) {
     if (!live.current.active || pending.current || !files.length) return;

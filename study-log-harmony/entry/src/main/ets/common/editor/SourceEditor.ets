@@ -190,9 +190,9 @@ export class SourceEditorSession {
       text: text, resetHistory: resetHistory });
   }
 
-  insert(target: EditorSnapshot, text: string): Promise<EditorSnapshot> {
+  insert(target: EditorSnapshot, text: string, requireSelection: boolean = false): Promise<EditorSnapshot> {
     if (target.documentKey !== this.documentKey) return Promise.reject(new Error('编辑文档已变化，请重新插入'));
-    return this.request({ action: 'insert', documentKey: target.documentKey, requestId: 0,
+    return this.request({ action: requireSelection ? 'insertLink' : 'insert', documentKey: target.documentKey, requestId: 0,
       text: text, from: target.from, to: target.to, expectedRevision: target.revision, bookmark: target.bookmark });
   }
 

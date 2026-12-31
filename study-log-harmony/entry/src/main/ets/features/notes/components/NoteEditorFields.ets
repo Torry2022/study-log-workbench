@@ -1,11 +1,22 @@
 import {
-  AppSheetFrame, ToolbarAction, WorkspaceBreakpoint, appFeedback, linkSheetOptions, textNavigationKey
+  AppSheetFrame, ToolbarAction, WorkspaceBreakpoint, appFeedback, linkSheetOptions, textNavigationKey, workspaceKey
 } from '@study-log/arkui';
 import { EditorLinkPicker } from '../../../common/editor/EditorLinkPicker';
 import { common } from '@kit.AbilityKit';
+import { KeyCode } from '@kit.InputKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { apiClient, ApiUploadFile } from '../../../common/network/ApiClient';
 import { StudyNoteFacet } from '../NoteModels';
+
+interface NoteLinkSelection {
+  field: string;
+  revision: number;
+  version: string;
+  text: string;
+  from: number;
+  to: number;
+  insertedText?: string;
+}
 
 interface NoteUploadResult { assets: NoteUploadedAsset[]; }
 interface NoteUploadedAsset { markdown: string; }
@@ -24,11 +35,16 @@ export struct NoteEditorFields {
   @Prop bodyHeight: number = 224;
   @Prop editable: boolean = true;
   @Prop markdownTools: boolean = false;
+  @Prop editorRevision: number = 0;
+  @Prop baseVersion: string = '';
   onFieldChange: (field: string, value: string) => void = () => {};
   onUploadBusyChange: (busy: boolean) => void = () => {};
   @State private uploading: boolean = false;
   @State private contentWidth: number = 0;
   @State private linkOpen: boolean = false;
+  @State private linkAlias: string = '';
+  private linkSelection?: NoteLinkSelection;
+  @State private undoLink: NoteLinkSelection | null = null;
   @State private tagQuery: string = '';
   @State private tagsOpen: boolean = false;
   @State private metaHeight: number = 56;
@@ -46,6 +62,7 @@ export struct NoteEditorFields {
   private insightTo: number = 0;
 
   private change(field: string, value: string): void {
+    if (this.undoLink && this.undoLink.field === field && value !== this.undoLink.insertedText) this.undoLink = null;
     if (field === 'body') this.body = value;
     if (field === 'insight') this.insight = value;
     if (field === 'tagsText') this.tagsText = value;
@@ -71,15 +88,68 @@ export struct NoteEditorFields {
     return value.slice(this.from, this.to);
   }
 
+  private openLink(): void {
+    if (!this.markdownTools || this.linkOpen || !this.editable || this.uploading) return;
+    this.linkSelection = { field: this.activeField, revision: this.editorRevision, version: this.baseVersion,
+      text: this.activeField === 'body' ? this.body : this.insight, from: this.from, to: this.to };
+    this.linkAlias = this.selectedText();
+    this.linkOpen = true;
+  }
+
+  private insertLink(markup: string): void {
+    const target = this.linkSelection;
+    if (!target || !this.linkOpen || !this.editable || this.uploading || target.field !== this.activeField ||
+      target.revision !== this.editorRevision || target.version !== this.baseVersion ||
+      target.text !== (target.field === 'body' ? this.body : this.insight) ||
+      target.from !== this.from || target.to !== this.to || target.from < 0 ||
+      target.from > target.to || target.to > target.text.length) {
+      throw new Error('插入位置已变化，请重新选取文字或放置光标。');
+    }
+    this.linkOpen = false;
+    this.insert(markup);
+    target.insertedText = target.field === 'body' ? this.body : this.insight;
+    this.undoLink = target;
+  }
+
+  private canUndoLink(): boolean {
+    const undo = this.undoLink;
+    return !!undo && undo.revision === this.editorRevision && undo.version === this.baseVersion &&
+      undo.insertedText === (undo.field === 'body' ? this.body : this.insight);
+  }
+
+  private undoInsertion(): void {
+    const undo = this.undoLink;
+    if (!undo || !this.canUndoLink() || this.linkOpen || !this.editable || this.uploading) return;
+    this.undoLink = null;
+    this.change(undo.field, undo.text);
+    this.restoreSelection(undo.field, undo.from, undo.to);
+  }
+
+  private linkShortcut(event: KeyEvent): boolean {
+    if (!this.markdownTools || this.linkOpen) return false;
+    if (workspaceKey(event, KeyCode.KEYCODE_K, true, true)) { this.openLink(); return true; }
+    if (workspaceKey(event, KeyCode.KEYCODE_Z, true) && this.activeField === this.undoLink?.field && this.canUndoLink()) {
+      this.undoInsertion();
+      return true;
+    }
+    return false;
+  }
+
   private insert(markup: string, start: number = markup.length, end: number = start): void {
     const field = this.activeField;
     const value = field === 'body' ? this.body : this.insight;
     const from = Math.min(this.from, value.length);
     this.change(field, value.slice(0, from) + markup + value.slice(this.to));
+    this.restoreSelection(field, from + start, from + end);
+  }
+
+  private restoreSelection(field: string, from: number, to: number): void {
+    const revision = this.editorRevision;
     setTimeout(() => {
+      if (revision !== this.editorRevision || !this.editable) return;
       focusControl.requestFocus(field === 'body' ? 'note_body' : 'note_insight');
       const controller = field === 'body' ? this.bodyController : this.insightController;
-      controller.setTextSelection(from + start, from + end);
+      controller.setTextSelection(from, to);
     }, 0);
   }
 
@@ -180,9 +250,13 @@ export struct NoteEditorFields {
       ToolbarAction({ label: '插入链接', icon: $r('app.media.link_2'),
         showLabel: false, controlHeight: 32, iconWidth: 32, onAction: () => this.externalLink() })
       ToolbarAction({ label: '内部链接', useSymbol: true, symbol: $r('sys.symbol.link'),
-        showLabel: false, controlHeight: 32, iconWidth: 32, onAction: () => this.linkOpen = true })
+        showLabel: false, controlHeight: 32, iconWidth: 32, onAction: () => this.openLink() }).id('note_internal_link')
       ToolbarAction({ label: '插入图片', icon: $r('app.media.file_image'), showLabel: false,
         controlHeight: 32, iconWidth: 32, busy: this.uploading, onAction: () => this.insertImages() }).id('note_insert_image')
+      if (this.canUndoLink()) {
+        ToolbarAction({ label: '撤销插入内部链接', useSymbol: true, symbol: $r('sys.symbol.undo'),
+          showLabel: false, controlHeight: 32, iconWidth: 32, onAction: () => this.undoInsertion() }).id('note_undo_link')
+      }
     }.width('100%')
   }
 
@@ -272,8 +346,8 @@ export struct NoteEditorFields {
 
   @Builder
   private linkPanel() {
-    EditorLinkPicker({ initialAlias: this.selectedText(), onClose: () => this.linkOpen = false,
-      onInsert: async (markup: string) => { this.linkOpen = false; this.insert(markup); } })
+    EditorLinkPicker({ initialAlias: this.linkAlias, onClose: () => this.linkOpen = false,
+      onInsert: async (markup: string) => this.insertLink(markup) })
   }
 
   build() {
@@ -288,6 +362,7 @@ export struct NoteEditorFields {
         TextArea({ text: this.body, controller: this.bodyController, placeholder: '记录一个值得长期保留的观点、经验或判断…' })
           .id('note_body').height(this.bodyHeight).fontSize(14).lineHeight(22).monopolizeEvents(true)
           .backgroundColor($r('app.color.canvas')).border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+          .onKeyPreIme((event: KeyEvent) => this.linkShortcut(event))
           .onTextSelectionChange((start: number, end: number) => this.select('body', start, end))
           .onFocus(() => this.focusField('body'))
           .onChange((value: string) => this.change('body', value))
@@ -297,6 +372,7 @@ export struct NoteEditorFields {
         TextArea({ text: this.insight, controller: this.insightController, placeholder: '选填：写下判断、适用边界或行动启发' })
           .id('note_insight').height(104).fontSize(14).lineHeight(22).monopolizeEvents(true)
           .backgroundColor($r('app.color.canvas')).border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+          .onKeyPreIme((event: KeyEvent) => this.linkShortcut(event))
           .onTextSelectionChange((start: number, end: number) => this.select('insight', start, end))
           .onFocus(() => this.focusField('insight'))
           .onChange((value: string) => this.change('insight', value))
@@ -314,6 +390,6 @@ export struct NoteEditorFields {
       .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
       .onAreaChange((_old: Area, area: Area) => this.contentWidth = Number(area.width))
       .bindSheet($$this.linkOpen, this.safeLinkPanel(),
-        linkSheetOptions(this.breakpoint, this.desktopWindowChrome))
+        linkSheetOptions(this.breakpoint, this.desktopWindowChrome, () => { this.linkSelection = undefined; this.linkAlias = ''; }))
   }
 }

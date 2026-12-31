@@ -20,7 +20,7 @@ import { useEditorAttachments } from "@/hooks/use-editor-attachments";
 import { IMAGE_ACCEPT } from "@/lib/asset-upload-rules";
 import { insertAtRange, type InsertionRange } from "@/lib/editor-insertion";
 import { InternalLinkDialog } from "./InternalLinkDialog";
-import { findInternalLinkHeading } from "@/lib/internal-links";
+import { findInternalLinkHeading, normalizeInternalLinkAlias } from "@/lib/internal-links";
 import { captureReadingPosition, restoreReadingPosition } from "@/lib/reading-position";
 import { captureLink, findVisitLink, followReadingLayout, returnLabels, type ReaderVisit, type ReadingOrigin } from "@/lib/reading-visit";
 import { useReadingSearch } from "./LogSearch";
@@ -128,7 +128,10 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
   const toolbar = useRef<HTMLDivElement>(null);
   const editorView = useRef<EditorView | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
-  const [linkSelection, setLinkSelection] = useState<{ view: EditorView; range: InsertionRange; alias: string; document: string } | null>(null);
+  const [linkSelection, setLinkSelection] = useState<{
+    view: EditorView; range: InsertionRange; alias: string; document: EditorView["state"]["doc"];
+    date: string; version: string | null; revision: number;
+  } | null>(null);
   const preview = useRef<HTMLElement>(null);
   const previewPane = useRef<HTMLDivElement>(null);
   const restorePending = useRef(false);
@@ -255,9 +258,25 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
   const imageFiles = (files: FileList) => Array.from(files).filter(file => file.type.startsWith("image/"));
   function openLink() {
     const view = editorView.current;
-    if (!view || !active) return;
+    if (!view || !active || !editorReady || editing.locked || editing.busy || attachments.busy) return;
     const { from, to } = view.state.selection.main;
-    setLinkSelection({ view, range: { from, to, valid: true }, alias: view.state.doc.sliceString(from, to), document: view.state.doc.toString() });
+    setLinkError("");
+    setLinkSelection({
+      view, range: { from, to, valid: true }, alias: normalizeInternalLinkAlias(view.state.doc.sliceString(from, to)),
+      document: view.state.doc, date, version: day?.version ?? null, revision: editing.resetRevision
+    });
+  }
+  function insertLink(markdown: string) {
+    if (!linkSelection) return;
+    setLinkSelection(null);
+    const { view, range, document, revision, version } = linkSelection;
+    const current = view.state.selection.main;
+    if (!active || !editorReady || editing.locked || editing.busy || attachments.busy || mode === "preview" ||
+        date !== linkSelection.date || (day?.version ?? null) !== version || editing.resetRevision !== revision ||
+        editorView.current !== view || view.state.doc !== document || current.from !== range.from || current.to !== range.to ||
+        !insertAtRange(view, range, markdown)) {
+      setLinkError("插入位置已变化，请重新选取文字或放置光标。");
+    }
   }
   async function openInternalLink(target: InternalLinkTarget, link: HTMLAnchorElement) {
     setLinkError("");
@@ -599,9 +618,6 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
         {exportScopes.map(item => <button key={item.scope} type="button" aria-label={`导出${item.label}`} disabled={!active || exporting.busy || item.disabled} onClick={() => { setActionsOpen(false); void exporting.run(item.scope); }}>{item.scope === "file" ? "源文件" : item.label}</button>)}
       </div></div>
     </>}</Sheet>}
-    {linkSelection && active && createPortal(<InternalLinkDialog initialAlias={linkSelection.alias} onClose={() => setLinkSelection(null)} onInsert={markdown => {
-      if (editorView.current === linkSelection.view && linkSelection.view.state.doc.toString() === linkSelection.document) insertAtRange(linkSelection.view, linkSelection.range, markdown);
-      setLinkSelection(null);
-    }} />, document.body)}
+    {linkSelection && active && createPortal(<InternalLinkDialog initialAlias={linkSelection.alias} onClose={() => setLinkSelection(null)} onInsert={insertLink} />, document.body)}
   </>;
 }

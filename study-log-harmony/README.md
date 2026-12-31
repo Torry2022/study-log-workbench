@@ -66,6 +66,12 @@ node (Join-Path $devEcoStudio 'tools\hvigor\bin\hvigorw.js') --mode module -p pr
 
 模型配置由服务器集中保存。生成内容会在客户端展示，确认后再写入学习记录。
 
+## 编辑时引用日志
+
+在日志源码或随记正文、个人理解中，选中文字后使用「内部链接」或按 Ctrl+Shift+K。选中的文字会用来查找目标，并在插入后显示为链接文字。可以修改搜索词、按日期筛选，或展开候选旁的箭头查看上下文。直接选择整篇日志或三级小节即可插入。未选中文字时可以自定义显示文字。无法区分的同名小节只能链接到整篇日志。
+
+插入只修改草稿。按 Ctrl+Z 可撤销，随记也可点工具栏的撤销按钮。目标日志已变化时重新选择，插入位置已变化时请关闭选择器并重新选取。工作台服务须支持内部链接目标校验。
+
 ## 编辑器运行时
 
 日志源码编辑器的维护入口位于 [`editor-runtime`](editor-runtime/README.md)。修改 `editor-runtime/src` 后运行构建脚本生成客户端使用的 `editor.js`，依赖许可见 `entry/src/main/resources/rawfile/editor/LICENSES.txt`。

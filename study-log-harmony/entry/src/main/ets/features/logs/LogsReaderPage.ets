@@ -209,6 +209,7 @@ export struct LogsReaderPage {
 
   private leaveCheckPending: boolean = false;
   private linkTarget: EditorSnapshot | undefined = undefined;
+  private linkBaseVersion: string | null = null;
   logNavigationScroller: Scroller = new Scroller();
 
   private saveErrorChanged(): void {
@@ -1146,6 +1147,7 @@ export struct LogsReaderPage {
       await this.editor.command('blur');
       if (lifecycle !== this.lifecycle || date !== this.session.selectedDate) return;
       this.linkTarget = target;
+      this.linkBaseVersion = this.session.baseVersion;
       this.linkAlias = target.text.slice(target.from, target.to);
       this.linkOpen = true;
       target = undefined;
@@ -1159,8 +1161,12 @@ export struct LogsReaderPage {
 
   private async insertLink(markup: string): Promise<void> {
     const target = this.linkTarget;
-    if (!target || !this.linkOpen || target.documentKey !== this.session.selectedDate) throw new Error('插入位置已变化，请重新打开');
-    await this.editor.insert(target, markup);
+    if (!target || !this.linkOpen || (!this.sourceMode && !this.splitMode) ||
+      target.documentKey !== this.session.selectedDate || target.documentKey !== this.session.day?.date ||
+      this.linkBaseVersion !== this.session.baseVersion) {
+      throw new Error('插入位置已变化，请重新选取文字或放置光标。');
+    }
+    await this.editor.insert(target, markup, true);
     this.closeLink();
   }
 

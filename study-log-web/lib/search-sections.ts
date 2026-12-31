@@ -22,14 +22,14 @@ interface SectionPreview {
 
 // Preserve literal search, including destinations, but prefer a readable hit.
 // Keep literal code intact. A link label and its destination are different targets.
-function readableLine(line: string): string {
+export function readableLine(line: string): string {
   return line.replace(/^ {0,3}#{1,6}[ \t]+/, "")
     .replace(/`+[^`]*`+|!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)|<!--.*?-->|<\/?[A-Za-z][^>]*>/g,
       (part, label) => part.startsWith("`") ? part.replace(/^`+|`+$/g, "") : label ?? "");
 }
 
 export function sectionPreviews(
-  blocks: readonly SearchDay[], query: string, options: { ignoreCase?: boolean; headingsOnly?: boolean } = {}
+  blocks: readonly SearchDay[], query: string, options: { ignoreCase?: boolean; headingsOnly?: boolean; preferBody?: boolean } = {}
 ): SectionPreview[] {
   const fold = options.ignoreCase !== false;
   const normalize = (s: string) => fold ? s.toLowerCase() : s;
@@ -58,7 +58,8 @@ export function sectionPreviews(
       if (!normalize(line).includes(needle)) continue;
       if (hit) {
         hit.hitCount++;
-        if (!hit.sourceOnly) continue;
+        // Link pickers show the title separately. Prefer a matching sentence below it.
+        if (!hit.sourceOnly && !(options.preferBody && hit.hitLine === headings[sectionIndex]?.line)) continue;
       }
       const visible = inCode ? (fence ? line : "") : delimiter ? "" : readableLine(line);
       const sourceOnly = !normalize(visible).includes(needle);

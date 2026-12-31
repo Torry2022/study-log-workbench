@@ -13,7 +13,6 @@ const MIN_RELATIVE_FUSION_SCORE = 0.6;
 const MIN_CONTEXT_CHARS = 1000;
 const DEFAULT_CONTEXT_CHARS = 12000;
 const MAX_CONTEXT_CHARS = 30000;
-const MIN_OVERLAP_CHARS = 20;
 const RETRIEVAL_STRATEGIES = new Set(["relevance", "timeline_summary", "comparison"]);
 const chineseWordSegmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
 
@@ -76,8 +75,7 @@ export function tokenize(value) {
 
 function splitLongText(value, maxChars = MAX_CHUNK_CHARS, overlapChars = CHUNK_OVERLAP_CHARS) {
   const text = String(value || "").trim();
-  if (!text) return [""];
-  if (text.length <= maxChars) return [text];
+  if (text.length <= maxChars) return [{ text, offset: 0 }];
 
   const parts = [];
   let start = 0;
@@ -88,7 +86,7 @@ function splitLongText(value, maxChars = MAX_CHUNK_CHARS, overlapChars = CHUNK_O
       if (paragraphBreak > start + Math.floor(maxChars * 0.5)) end = paragraphBreak;
     }
     const part = text.slice(start, end).trim();
-    if (part) parts.push(part);
+    if (part) parts.push({ text: part, offset: text.indexOf(part, start) });
     if (end >= text.length) break;
     start = Math.max(end - overlapChars, start + 1);
   }
@@ -100,7 +98,7 @@ export function buildSectionChunks(blocks) {
   for (const block of blocks) {
     for (const section of parseSections(block)) {
       const parts = splitLongText(section.body);
-      parts.forEach((part, partIndex) => {
+      parts.forEach(({ text: part, offset }, partIndex) => {
         const cleanBody = cleanEmbeddingText(part);
         const embeddingText = [block.date, section.heading, cleanBody].filter(Boolean).join("\n");
         if (!embeddingText.trim()) return;
@@ -116,6 +114,8 @@ export function buildSectionChunks(blocks) {
           headingIndex: section.headingIndex,
           partIndex,
           text: part,
+          offset,
+          sectionBody: section.body,
           embeddingText,
           snippet: makeSnippet(part),
           preview: block.preview
@@ -206,31 +206,6 @@ export function cosineSimilarity(left, right) {
   return leftNorm && rightNorm ? dot / Math.sqrt(leftNorm * rightNorm) : 0;
 }
 
-function findBoundaryOverlap(left, right) {
-  const maximum = Math.min(CHUNK_OVERLAP_CHARS, left.length, right.length);
-  for (let length = maximum; length >= MIN_OVERLAP_CHARS; length -= 1) {
-    if (left.endsWith(right.slice(0, length))) return length;
-  }
-  return 0;
-}
-
-function removeAdjacentChunkOverlap(chunk, selectedChunks) {
-  let content = chunk.text;
-  for (const selected of selectedChunks) {
-    const sameSection = selected.date === chunk.date && selected.headingIndex === chunk.headingIndex;
-    if (!sameSection) continue;
-
-    if (selected.partIndex + 1 === chunk.partIndex) {
-      const overlap = findBoundaryOverlap(selected.text, content);
-      if (overlap) content = content.slice(overlap).trimStart();
-    } else if (chunk.partIndex + 1 === selected.partIndex) {
-      const overlap = findBoundaryOverlap(content, selected.text);
-      if (overlap) content = content.slice(0, -overlap).trimEnd();
-    }
-  }
-  return content;
-}
-
 function normalizeDate(value) {
   if (value === undefined || value === null || value === "") return null;
   assertDate(value);
@@ -255,17 +230,20 @@ function sectionKey(chunk) {
 
 function mergeSectionMatches(matches) {
   const ordered = [...matches].sort((left, right) => left.chunk.partIndex - right.chunk.partIndex);
-  const selectedChunks = [];
-  const contents = [];
-
-  for (const match of ordered) {
-    const content = removeAdjacentChunkOverlap(match.chunk, selectedChunks);
-    if (content) contents.push(content);
-    selectedChunks.push(match.chunk);
+  // Preserve the exact original text across overlaps, even inside an identifier.
+  const spans = [];
+  for (const { chunk } of ordered) {
+    const last = spans.at(-1);
+    const end = chunk.offset + chunk.text.length;
+    if (last && last.partIndex + 1 === chunk.partIndex) {
+      last.end = end;
+      last.partIndex = chunk.partIndex;
+    } else {
+      spans.push({ start: chunk.offset, end, partIndex: chunk.partIndex });
+    }
   }
-
   const primary = matches[0];
-  const content = contents.join("\n\n");
+  const content = spans.map(span => primary.chunk.sectionBody.slice(span.start, span.end)).join("\n\n");
   return {
     primary,
     content,

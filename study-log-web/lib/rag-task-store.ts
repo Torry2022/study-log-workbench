@@ -16,7 +16,7 @@ export class RagTaskError extends Error {
 export function isRagTaskError(error: unknown): error is RagTaskError {
   return error instanceof Error && (error as RagTaskError)[taskErrorIdentity] === true;
 }
-export interface TaskRecord extends RagTask { input: RagTaskSubmission & { questionMessageId?: string; previousAnswer?: import("./rag-types").RagChatMessage; parentQuestionIds?: string[]; replacedQuestionIds?: string[] }; generation: number; fingerprint: string; owner: string | null }
+export interface TaskRecord extends RagTask { input: RagTaskSubmission & { plannedAt?: string; questionMessageId?: string; previousAnswer?: import("./rag-types").RagChatMessage; parentQuestionIds?: string[]; replacedQuestionIds?: string[] }; generation: number; fingerprint: string; owner: string | null }
 const now = () => new Date().toISOString();
 const uuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const fail = (code: string, message: string, status = 409): never => { throw new RagTaskError(code, message, status); };
@@ -98,13 +98,15 @@ export class RagTaskStore {
     const rows = this.db.prepare(`WITH history AS (
       SELECT id FROM tasks WHERE removed=0 AND NOT ${attention} ORDER BY created_at DESC,id DESC LIMIT 100
     ) SELECT id,session_id,submission_id,state,revision,created_at,updated_at,stage,error_code,save_state,
-      substr(json_extract(input,'$.question'),1,160) AS question_preview,json_extract(input,'$.questionMessageId') AS question_message_id,json_extract(input,'$.mode') AS mode
+      substr(json_extract(input,'$.question'),1,160) AS question_preview,json_extract(input,'$.questionMessageId') AS question_message_id,json_extract(input,'$.mode') AS mode,
+      json_extract(result,'$.evidenceScope') AS evidence_scope
       FROM tasks WHERE removed=0 AND (${sessionId ? "session_id=?" : `${attention} OR id IN (SELECT id FROM history)`})
       ORDER BY CASE WHEN ${attention} THEN 0 ELSE 1 END,created_at DESC,id DESC`).all(...(sessionId ? [sessionId] : []));
     return rows.map(row => ({ id: row.id as string, sessionId: row.session_id as string, submissionId: row.submission_id as string,
       state: row.state as RagTaskState, revision: row.revision as number, createdAt: row.created_at as string, updatedAt: row.updated_at as string,
       stage: row.stage as string, errorCode: row.error_code as string, saveState: row.save_state as RagTask["saveState"],
-      questionMessageId: (row.question_message_id as string | null) || `${row.id}:user`, questionPreview: row.question_preview as string, mode: row.mode as RagTask["mode"] }));
+      questionMessageId: (row.question_message_id as string | null) || `${row.id}:user`, questionPreview: row.question_preview as string,
+      ...(row.evidence_scope ? { evidenceScope: JSON.parse(row.evidence_scope as string) } : {}), mode: row.mode as RagTask["mode"] }));
   }
   pendingSaves(): TaskRecord[] {
     return this.db.prepare("SELECT * FROM tasks WHERE removed=0 AND state='succeeded' AND save_state='pending' ORDER BY created_at,id").all().map(row => this.decode(row as Record<string, unknown>));
@@ -122,7 +124,7 @@ export class RagTaskStore {
     const row = this.db.prepare("SELECT * FROM tasks WHERE submission_id=?").get(id);
     return row ? this.decode(row as Record<string, unknown>) : null;
   }
-  create(input: RagTaskSubmission, history: RagHistoryMessage[] = input.history, association: Pick<TaskRecord["input"], "questionMessageId" | "previousAnswer" | "parentQuestionIds" | "replacedQuestionIds"> = {}): TaskRecord {
+  create(input: RagTaskSubmission, history: RagHistoryMessage[] = input.history, association: Pick<TaskRecord["input"], "plannedAt" | "questionMessageId" | "previousAnswer" | "parentQuestionIds" | "replacedQuestionIds"> = {}): TaskRecord {
     if (!uuid(input.submissionId) || !uuid(input.sessionId) || (input.baseVersion !== null && (typeof input.baseVersion !== "string" || !/^[a-f0-9]{64}$/.test(input.baseVersion))) ||
       typeof input.question !== "string" || !input.question.trim() || input.question.length > 2000 || !["logs_only", "logs_and_general"].includes(input.mode) ||
       input.retryTaskId !== undefined && !uuid(input.retryTaskId) || !Array.isArray(input.history) || Buffer.byteLength(JSON.stringify(input)) > 128 * 1024) fail("RAG_INVALID_INPUT", "任务请求无效", 400);

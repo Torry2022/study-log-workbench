@@ -107,7 +107,7 @@ export function buildRagMessages(
 }
 
 /** Keep recent conversation within the original per-message and aggregate limits. */
-export function parseRagHistory(value: unknown, savedWorkspaceSources = false): RagHistoryMessage[] {
+export function parseRagHistory(value: unknown, savedWorkspaceSources = false, trustedHistory = false): RagHistoryMessage[] {
   if (!Array.isArray(value)) return [];
   const history: RagHistoryMessage[] = value.filter((item) => item && typeof item === "object"
     && (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
@@ -120,7 +120,7 @@ export function parseRagHistory(value: unknown, savedWorkspaceSources = false): 
       // Do not shift “second source” onto another source after filtering a bad pointer.
       const validRefs = item.role === "assistant" && refs.length > 0 && refs.length === item.sourceRefs.length &&
         refs.every((ref: { date: string; fileName: string }) => typeof ref.date === "string" && ref.fileName.startsWith(ref.date.slice(0, ref.fileName[4] === "-" ? 7 : 4)));
-      return { role: item.role as RagHistoryMessage["role"], content: mapRagCitationLabels(item.content.slice(0, 6000), () => "").trim(), ...(validRefs ? { sourceRefs: refs } : {}) };
+      return { role: item.role as RagHistoryMessage["role"], ...(trustedHistory && item.role === "user" && item.evidenceScope ? { evidenceScope: item.evidenceScope } : {}), content: mapRagCitationLabels(item.content.slice(0, 6000), () => "").trim(), ...(validRefs ? { sourceRefs: refs } : {}) };
     })
     .filter((item) => item.content.length > 0).slice(-12);
   let total = 0;
@@ -204,15 +204,26 @@ export function normalizeRagAnswer(
 ): { answer: string; citations: RagCitation[]; groundingWarning?: string } {
   const sourceById = new Map(sources.map((source) => [source.sourceId, source]));
   const usedIds = new Set<string>();
+  let invalid = false;
+  const supplement = mode === "logs_and_general"
+    ? answer.search(/^#{1,6}\s*通用知识补充\s*$/m) : -1;
   const excluded = excludedSourceLabelRanges(answer);
   // Keep the identity supplied to the model, including labels retained in literal code.
   const normalizedAnswer = answer.replace(/\[([Ss]\d+)\]|\b(S\d+)\b/g, (full, bracketed: string | undefined, bare: string | undefined, offset: number) => {
     if (excluded.some(([start, end]) => offset >= start && offset < end)) return full;
     const sourceId = bracketed?.toUpperCase() || bare!;
-    if (!sourceById.has(sourceId)) return bracketed ? "" : full;
+    if (supplement >= 0 && offset >= supplement) return bracketed ? "" : full;
+    if (!sourceById.has(sourceId)) {
+      if (bracketed) invalid = true;
+      return bracketed ? "" : full;
+    }
     usedIds.add(sourceId);
     return bracketed ? `[${sourceId}]` : sourceId;
   }).trim();
   const citations = [...usedIds].map((sourceId) => ({ ...sourceById.get(sourceId)! }));
-  return { answer: normalizedAnswer, citations, groundingWarning: groundingWarning(normalizedAnswer, citations, mode) };
+  if (invalid && !citations.length && supplement < 0) {
+    return { answer: "这次回答的引用无法对应到原文，暂时不能确认结论。", citations, groundingWarning: "请重新提问或查阅原文。" };
+  }
+  return { answer: normalizedAnswer, citations, groundingWarning: invalid
+    ? "部分引用无法对应到原文，相关结论尚未核实。" : groundingWarning(normalizedAnswer, citations, mode) };
 }

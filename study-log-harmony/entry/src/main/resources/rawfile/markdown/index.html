@@ -510,12 +510,19 @@
             warning.textContent = String(message.groundingWarning);
             article.appendChild(warning);
           }
+          const period = message.periodLabel ? document.createElement('span') : null;
+          if (period) {
+            period.className = 'qa-answer-period';
+            period.textContent = message.periodLabel;
+            if (!message.citations?.length) article.appendChild(period);
+          }
           if (Array.isArray(message.citations) && message.citations.length) {
             const sources = document.createElement('div');
             sources.className = 'qa-sources'; sources.dataset.messageId = message.id;
             sources.dataset.expanded = expandedLists.has(String(message.id)) ? 'true' : 'false';
             const title = document.createElement('div');
             title.className = 'qa-sources-title'; title.appendChild(qaIcon('sources')); title.append('来源'); sources.appendChild(title);
+            if (period) title.appendChild(period);
             message.citations.forEach(source => {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(source.date || '')) return;
               const detail = document.createElement('details');

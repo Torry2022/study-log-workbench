@@ -354,7 +354,9 @@ body { color: var(--body); font-family: "HarmonyOS Sans SC", system-ui, sans-ser
 .qa-answer-body > :last-child { margin-bottom: 0; }
 /* Adapted from rag-workspace.css: keep answer controls consistent with the web client. */
 .qa-sources { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline-soft); font-size: 12px; }
-.qa-sources-title { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.qa-answer-period { display: block; min-width: 0; margin-top: 10px; color: var(--muted); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
+.qa-sources-title .qa-answer-period { margin: 0 0 0 5px; white-space: normal; }
+.qa-sources-title { display: flex; white-space: nowrap; align-items: center; gap: 7px; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .qa-sources details { margin: 4px 0; border: 1px solid var(--hairline); border-radius: 6px; background: var(--canvas); overflow: hidden; }
 .qa-sources details[open] { border-color: color-mix(in srgb, var(--primary) 44%, var(--hairline)); }
 .qa-sources summary { display: grid; grid-template-columns: 26px 88px minmax(0, 1fr) 14px; align-items: center; gap: 8px; min-height: 38px; padding: 7px 10px; box-sizing: border-box; cursor: pointer; list-style: none; }

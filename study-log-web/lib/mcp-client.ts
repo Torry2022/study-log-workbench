@@ -121,7 +121,9 @@ export async function retrieveStudyLogContexts(input: string, options: RagRetrie
   const maxChunks = Math.min(options.maxChunks ?? 8, 20), maxChars = Math.min(options.maxChars ?? 12000, 30000);
   const { ranges: _ranges, eventDates: _events, ...filters } = options;
   const result = validateRetrievedContexts(await callStudyLogTool("retrieve_contexts", { input, ...filters, maxChunks, maxChars }, signal, config, timeoutMs), { maxChunks, maxChars });
-  if (result.contexts.some(item => options.dateFrom && item.date < options.dateFrom || options.dateTo && item.date > options.dateTo)) throw invalid();
+  const literal = options.matchMode === "literal" ? (options.literalQuery?.trim() || input.trim()).normalize("NFKC") : "";
+  if (result.contexts.some(item => options.dateFrom && item.date < options.dateFrom || options.dateTo && item.date > options.dateTo ||
+    literal && !item.content.normalize("NFKC").includes(literal) && !item.heading?.normalize("NFKC").includes(literal))) throw invalid();
   return result;
 }
 export interface RangePage extends RetrievedContextsResult {

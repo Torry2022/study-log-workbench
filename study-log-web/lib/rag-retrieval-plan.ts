@@ -34,6 +34,46 @@ function shiftDays(date: Date, days: number): Date {
   return shifted;
 }
 
+// Expand relative periods before parsing the list. This keeps "and" separate from
+// "through" and lets literal searches use the same calendar as summaries.
+function expandRelativePeriods(text: string, today: Date) {
+  const year = today.getUTCFullYear(), month = today.getUTCMonth();
+  let invalidDate = false;
+  const throughToday = (start: Date) => {
+    if (!Number.isFinite(start.getTime()) || start.getUTCFullYear() < 2000 || start > today) { invalidDate = true; return ""; }
+    return toIsoDate(start) + "至" + toIsoDate(today);
+  };
+  const value = text.replace(/上一(?=个?(?:周|星期|月))/g, "上")
+    .replace(/(最近|近|过去)\s*半年/g, "$1六个月")
+    .replace(/(?:最近|近|过去)\s*([0-9零一二两三四五六七八九十百]+)\s*(?:个\s*)?(天|日|周|星期|月|年)(?!份|[0-9一二三四五六七八九十]+日)/g,
+    (_, number, unit) => {
+      const count = parseDayCount(number);
+      if (!count) { invalidDate = true; return ""; }
+      if (unit === "月" || unit === "年") {
+        // Start just after the same day N months ago, clamped to the shorter month.
+        const target = month - count * (unit === "年" ? 12 : 1);
+        const last = new Date(Date.UTC(year, target + 1, 0)).getUTCDate();
+        return throughToday(new Date(Date.UTC(year, target, Math.min(today.getUTCDate(), last) + 1)));
+      }
+      return throughToday(shiftDays(today, 1 - count * (unit === "天" || unit === "日" ? 1 : 7)));
+    })
+    .replace(/((?:上上|上|本|这)个?)(周|星期)([一二三四五六日天]\s*(?:至|到|和|与|、|~|—|-)\s*)(?=(?:周|星期)[一二三四五六日天])/g, "$1$2$3$1")
+    .replace(/(上上|上|本|这)个?(?:周(?!期|围|转)|星期)([一二三四五六天末]|日(?!志|记|常|报|程))?/g, (_, period, weekDay) => {
+      const week = period === "上上" ? -2 : period === "上" ? -1 : 0;
+      const monday = shiftDays(today, week * 7 - (today.getUTCDay() + 6) % 7);
+      if (weekDay === "末") return toIsoDate(shiftDays(monday, 5)) + "至" + toIsoDate(shiftDays(monday, 6));
+      if (weekDay) return toIsoDate(shiftDays(monday, "一二三四五六日".indexOf(weekDay === "天" ? "日" : weekDay)));
+      return toIsoDate(monday) + "至" + toIsoDate(week ? shiftDays(monday, 6) : today);
+    })
+    .replace(/(上上|上|本|这)个?月/g, (_, label) => {
+      const start = new Date(Date.UTC(year, month - (label === "上上" ? 2 : Number(label === "上")), 1));
+      return start.getUTCFullYear() + "年" + (start.getUTCMonth() + 1) + "月";
+    })
+    .replace(/(月|日|\d)(?:到|至)今天/g, "$1至今")
+    .replace(/(今天|昨天|前天)/g, (_, label) => toIsoDate(shiftDays(today, label === "今天" ? 0 : label === "昨天" ? -1 : -2)));
+  return { value, invalidDate };
+}
+
 function parseDayCount(value: string): number | null {
   if (/^\d+$/.test(value)) {
     const number = Number(value);
@@ -115,7 +155,7 @@ export function normalizeSemanticRetrievalPlan(value: unknown): RagRetrievalPlan
 }
 
 export function needsSemanticRetrievalPlanning(plan: RagRetrievalPlan): boolean {
-  return !plan.eventDates && !plan.matchMode && !plan.dateFrom && !plan.dateTo && plan.strategy === "relevance";
+  return !plan.invalidDate && !plan.eventDates && !plan.matchMode && !plan.dateFrom && !plan.dateTo && plan.strategy === "relevance";
 }
 
 function extractLiteralLookup(value: string): string | null {
@@ -123,7 +163,7 @@ function extractLiteralLookup(value: string): string | null {
   // A verb occurring as a topic noun (e.g. a tool's positioning) is not an action.
   const sourceLookup = /(?:原文|哪天|什么时候|哪篇日志|哪个(?:日块|日志)|在哪(?:天|篇|个日块|个日志)?|哪里).{0,16}(?:写过|写了|提到过|提过|提到|记录过|记录了|记过|出现过|出现于|包含)/.test(value);
   const action = value.match(/(?:^|[，,；;。]\s*)(?:(?:(?:请|帮我|麻烦|只|先|再)\s*)+(?:搜索|查找|定位)(?:一下)?\s*|(?:搜索|查找|定位)(?:一下)?(?:\s+|(?=原文|日志|记录|[`“‘"'])))(?:原文|(?:日志|记录)(?:中|里)?的?)?\s*(.+?)[？?。！!]*$/);
-  const hasLookupIntent = sourceLookup || !!action;
+  const hasLookupIntent = sourceLookup || !!action || /(?:查找|定位|搜索)(?:一下)?\s*(?:原文|日志|记录)?\s*(?=[`“‘"'])/.test(value);
   if (!hasLookupIntent) return null;
 
   const quoted = value.match(/`([^`\n]{1,120})`|“([^”\n]{1,120})”|‘([^’\n]{1,120})’|"([^"\n]{1,120})"|'([^'\n]{1,120})'/);
@@ -172,14 +212,23 @@ export function planRagRetrieval(query: string, now = new Date()): RagRetrievalP
   const activeText = query.replace(/^(?:不用|不要|无需)比较[^，,；;。]+[，,；;。]\s*(?=只(?:总结|回顾|查找|搜索))/, "");
   const literalQuery = extractLiteralLookup(activeText);
   // Quoted lookup text is content, not an independent calendar constraint.
-  const active = (literalQuery ? activeText.replace(/`[^`\n]+`|“[^”\n]+”|‘[^’\n]+’|"[^"\n]+"|'[^'\n]+'/g, "") : activeText).normalize("NFKC");
+  const active = (literalQuery ? activeText.replace(/`[^`\n]+`|“[^”\n]+”|‘[^’\n]+’|"[^"\n]+"|'[^'\n]+'/g, "") : activeText).normalize("NFKC")
+    .replace(/([0-9零一二三四五六七八九十])[ \t]+(?=[年月日])/g, "$1")
+    .replace(/([年月])[ \t]+(?=[0-9零一二三四五六七八九十]+[月日])/g, "$1");
   const withoutEventRanges = active.replace(/(?:(?:(?:20\d{2}年|前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)?[零一二三四五六七八九十\d]+月[零一二三四五六七八九十\d]+日|20\d{2}[-/]\d+[-/]\d+)\s*(?:至|到|~|—|-)\s*(?:20\d{2}[-年/]|(?:前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)?(?:[零一二三四五六七八九十\d]+[-月/])?[零一二三四五六七八九十\d]+日?(?=\s*(?:正式|首次)?(?:发布|推出|发生|上线|举办|版本))/g, "");
-  const withoutEvents = withoutEventRanges.replace(/(?:20\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?|(?:(?:20\d{2}年|前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)?(?:[一二三四五六七八九十]+|\d{1,2})月(?:(?:[一二三四五六七八九十]+|\d{1,2})日)?|(?:20\d{2}年|前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)(?=\s*(?:正式|首次)?(?:发布|推出|发生|上线|举办|版本))/g, "");
+  const withoutEvents = withoutEventRanges.replace(/(?:(?:上上|上一?|本|这)个?(?:周|星期|月)[一二三四五六日天末]?|今天|昨天|前天|(?:最近|近|过去)\s*[0-9零一二两三四五六七八九十百半]+\s*(?:个\s*)?(?:天|日|周|星期|月|年))(?=\s*(?:正式|首次)?(?:发布|推出|发生|上线|举办|版本))/g, "")
+    .replace(/(?:20\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?|(?:(?:20\d{2}年|前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)?(?:[一二三四五六七八九十]+|\d{1,2})月(?:(?:[一二三四五六七八九十]+|\d{1,2})日)?|(?:20\d{2}年|前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?)(?=\s*(?:正式|首次)?(?:发布|推出|发生|上线|举办|版本))/g, "");
   const today = chinaToday(now);
   const relativeYears: Record<string, number> = { 前年: -2, 去年: -1, 今年: 0, 本年度: 0, 明年: 1, 后年: 2 };
-  // Expand only a year qualifier attached to a month; event dates were removed first.
-  const calendar = withoutEvents.replace(/(前年|去年|今年|本年度|明年|后年)[ \t]*(?:的[ \t]*)?(?=[一二三四五六七八九十\d]+月)/g,
-    (_full, label: string) => `${today.getUTCFullYear() + relativeYears[label]}年`);
+  // Expand calendar qualifiers only after removing event dates.
+  const relative = expandRelativePeriods(withoutEvents, today);
+  const calendar = relative.value.replace(/(前年|去年|今年|本年度|明年|后年|20\d{2}年)[ \t]*(?:的[ \t]*)?/g,
+    (full, label: string, offset, original) => {
+      const y = label in relativeYears ? today.getUTCFullYear() + relativeYears[label] : Number(label.slice(0, 4));
+      const rest = original.slice(offset + full.length);
+      return /^(?:[零一二三四五六七八九十\d]+月|起?(?:以来|至今|到现在|至现在|到目前))/.test(rest)
+        ? `${y}年` : `${y}年1月至${y}年12月`;
+    });
   // Resolve calendar months in code, including an omitted year in “九月和十月”.
   const replacedYears = [...new Set([...query.slice(0, query.length - activeText.length).matchAll(/(20\d{2})年/g)].map(match => match[1]))];
   let year = Number((replacedYears.length === 1 ? replacedYears[0] : undefined) || today.getUTCFullYear());
@@ -222,24 +271,29 @@ export function planRagRetrieval(query: string, now = new Date()): RagRetrievalP
   const previousDayShape = expandDayLists(expandedIsoDates);
   const expandedDays = expandedCalendarDays;
   // Track every explicit year in text order, including full dates skipped by the month matcher.
-  const value = expandedDays.replace(/(?:(20\d{2})年)?([一二三四五六七八九十]+|\d{1,2})月(?!\d|[一二三四五六七八九十]+日)|(20\d{2})(?=年|[-/]\d)/g, (full, namedYear, monthText, dateYear) => {
+  const dated = expandedDays.replace(/(?:(20\d{2})年)?([一二三四五六七八九十]+|\d{1,2})月(?!\d|[一二三四五六七八九十]+日)|(20\d{2})(?=年|[-/]\d)/g, (full, namedYear, monthText, dateYear) => {
     if (dateYear) { year = Number(dateYear); return full; }
     const month = parseDayCount(monthText);
     if (!month || month > 12) return full;
     if (namedYear) year = Number(namedYear);
     return `${year}年${month}月`;
   });
+  let invalidDate = relative.invalidDate;
+  const value = dated.replace(/(20\d{2})(?:年(?:(\d+)月(?:(\d+)日)?)?|[-/](\d+)(?:[-/](\d+))?)\s*起?\s*(?:以来|至今|到现在|至现在|到目前(?:为止)?)/g,
+    (_, year, month, day, isoMonth, isoDay) => {
+      const start = explicitDate(Number(year), Number(month || isoMonth || 1), Number(day || isoDay || 1));
+      if (!start || start > toIsoDate(today)) { invalidDate = true; return ""; }
+      return start + "至" + toIsoDate(today);
+    });
   let range: Pick<RagRetrievalPlan, "dateFrom" | "dateTo"> = {};
-  let invalidDate = false;
 
   const explicitRange = explicitDateRange(value);
   const explicitDay = value.match(/(20\d{2})[-年/](\d+)[-月/](\d+)日?/);
   const explicitMonth = value.match(/(20\d{2})[-年/](\d+)月?/);
-  const recentDays = value.match(/(?:最近|近|过去)\s*([0-9零一二两三四五六七八九十百]+)\s*天/);
 
   if (explicitRange) {
     range = explicitRange;
-    invalidDate = !range.dateFrom;
+    if (!range.dateFrom) invalidDate = true;
   } else if (explicitDay) {
     const date = explicitDate(Number(explicitDay[1]), Number(explicitDay[2]), Number(explicitDay[3]));
     if (date) range = { dateFrom: date, dateTo: date };
@@ -248,19 +302,8 @@ export function planRagRetrieval(query: string, now = new Date()): RagRetrievalP
     const month = Number(explicitMonth[2]);
     if (month >= 1 && month <= 12) range = monthRange(Number(explicitMonth[1]), month);
     else invalidDate = true;
-  } else if (recentDays || value.includes("最近")) {
-    const days = Math.min(Math.max(parseDayCount(recentDays?.[1] || "") || 7, 1), 366);
-    range = { dateFrom: toIsoDate(shiftDays(today, -(days - 1))), dateTo: toIsoDate(today) };
-  } else if (/本月|这个月/.test(value)) {
-    range = monthRange(today.getUTCFullYear(), today.getUTCMonth() + 1);
-  } else if (/上月|上个月/.test(value)) {
-    const previousMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
-    range = monthRange(previousMonth.getUTCFullYear(), previousMonth.getUTCMonth() + 1);
-  } else if (/今年|本年度/.test(value)) {
-    range = {
-      dateFrom: `${today.getUTCFullYear()}-01-01`,
-      dateTo: `${today.getUTCFullYear()}-12-31`
-    };
+  } else if (/最近(?!邻|似)/.test(value)) {
+    range = { dateFrom: toIsoDate(shiftDays(today, -6)), dateTo: toIsoDate(today) };
   }
 
   if (range.dateFrom && range.dateTo && range.dateFrom > range.dateTo) {
@@ -316,7 +359,10 @@ export function planRagRetrieval(query: string, now = new Date()): RagRetrievalP
     if (ranges.every(Boolean)) {
       const grouped = groupedRanges(scopes, ranges as Array<{ dateFrom: string; dateTo: string }>).sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
       // Preserve the existing single-range shape when only an endpoint was expanded.
-      if (grouped.length > 1 || scopes.every(scope => scope[3] === undefined) || [...previousDayShape.matchAll(scopePattern)].length > 1) plan.ranges = grouped;
+      const generated = calendar !== withoutEvents || value !== dated;
+      if (grouped.length > 1 || (!generated && (scopes.every(scope => scope[3] === undefined) || [...previousDayShape.matchAll(scopePattern)].length > 1))) {
+        plan.ranges = grouped;
+      } else Object.assign(plan, grouped[0]);
     }
     else plan.invalidDate = true;
   }
@@ -324,7 +370,7 @@ export function planRagRetrieval(query: string, now = new Date()): RagRetrievalP
     plan.dateFrom = plan.ranges.map(item => item.dateFrom).sort()[0];
     plan.dateTo = plan.ranges.map(item => item.dateTo).sort().at(-1);
     if (!literalQuery && plan.strategy === "relevance" && plan.ranges.length > 1 && /变化|改变|不同/.test(value)) {
-      Object.assign(plan, withStrategyLimits("comparison"));
+      Object.assign(plan, withStrategyLimits("comparison", { dateFrom: plan.dateFrom, dateTo: plan.dateTo }));
     }
   }
   return plan;

@@ -514,7 +514,7 @@ export function RagWorkspace({
                         {message.groundingWarning}
                       </div>
                     )}
-                    <RagSources key={message.id} messageId={message.id} citations={message.citations || []}
+                    <RagSources key={message.id} messageId={message.id} periodLabel={message.periodLabel} citations={message.citations || []}
                       request={sourceRequest?.messageId === message.id ? sourceRequest : null} onOpen={onCitation} onDisclosure={preserveSourceScroll} />
                     {message.saveError && <div className="rag-message-state error" role="alert">{message.saveError}</div>}
                     {message.saving && <div className="rag-message-state note" role="status">正在保存问答历史…</div>}

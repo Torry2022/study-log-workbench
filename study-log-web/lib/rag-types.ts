@@ -3,7 +3,17 @@ export type RagRetrievalStrategy = "relevance" | "timeline_summary" | "compariso
 /** One bounded evidence set, shared by retrieval, streaming, persistence and follow-ups. */
 export const RAG_MAX_SOURCES = 160;
 
+export interface RagEvidenceScope {
+  asOf: string;
+  mode: RagAnswerMode;
+  dateFrom?: string;
+  dateTo?: string;
+  ranges?: { dateFrom: string; dateTo: string }[];
+  coverage: "search" | "complete" | "partial";
+}
+
 export interface RagHistoryMessage {
+  evidenceScope?: RagEvidenceScope;
   role: "user" | "assistant";
   content: string;
   sourceRefs?: Array<Pick<RagCitation, "date" | "fileName" | "heading" | "contentHash"> & Partial<Pick<RagCitation, "sourceId" | "headingIndex" | "chunkId">>>;

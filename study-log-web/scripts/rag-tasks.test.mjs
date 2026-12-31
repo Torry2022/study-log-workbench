@@ -561,3 +561,28 @@ test('a queued submission retains the selected model across reopening its databa
     assert.throws(() => reopened.create({ ...input, modelId: uuid() }), { code: 'RAG_SUBMISSION_CONFLICT' });
   } finally { reopened.close(); }
 });
+
+test('a completed task owns its original date range across regeneration and exact follow-ups', async () => {
+  const scope = { asOf: '2026-06-28', dateFrom: '2026-06-22', dateTo: '2026-06-28', mode: 'logs_only', coverage: 'search' };
+  const calls = [];
+  const r = runtime(input => {
+    calls.push(input);
+    return new Response('event: done\ndata: ' + JSON.stringify({ ...completed, evidenceScope: scope }) + '\n\n').body;
+  });
+  r.start();
+  const first = submission({ question: '最近七天的学习记录' });
+  const ask = async input => {
+    const task = await r.create(input);
+    assert.equal((await done(r, task.id)).saveState, 'saved');
+    assert.deepEqual((await r.list(first.sessionId)).find(t => t.id === task.id).evidenceScope, scope);
+    return getRagSession(first.sessionId);
+  };
+  const initial = await ask(first);
+  const again = await ask({ ...first, submissionId: uuid(), replaceLast: true, baseVersion: initial.version });
+  assert.equal(calls[1].plannedAt.slice(0, 10), scope.asOf);
+  await ask(submission({ sessionId: first.sessionId, baseVersion: again.version, question: '在该范围内找“回顾”' }));
+  assert.deepEqual(calls[2].history[0].evidenceScope, scope);
+  assert.ok(!calls[2].history[1].evidenceScope);
+  assert.equal(again.messages.length, 2);
+  assert.equal(again.messages[0].id, initial.messages[0].id);
+});

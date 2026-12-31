@@ -8,8 +8,8 @@ import type { RagCitation } from "@/lib/rag-types";
 export interface RagSourceRequest { messageId: string; sourceId: string; token: number }
 
 /** Inline reference numbers reveal their source; entering the document is a separate action. */
-export function RagSources({ messageId, citations, request, onOpen, onDisclosure }: {
-  messageId: string; citations: RagCitation[]; request: RagSourceRequest | null; onOpen: (source: RagCitation) => void;
+export function RagSources({ messageId, periodLabel, citations, request, onOpen, onDisclosure }: {
+  messageId: string; periodLabel?: string; citations: RagCitation[]; request: RagSourceRequest | null; onOpen: (source: RagCitation) => void;
   onDisclosure: (followAtBottom: boolean) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -108,10 +108,11 @@ export function RagSources({ messageId, citations, request, onOpen, onDisclosure
     // Changes to the rendered citation collection must not restart an already handled request.
   }, [request?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!citations.length) return null;
+  const period = periodLabel && <span className="rag-answer-period">{periodLabel}</span>;
+  if (!citations.length) return period || null;
   const shown = expanded ? citations : citations.slice(0, 3);
   return <div className="rag-citations" ref={root} aria-label="回答来源">
-    <div className="rag-citations-title"><BookOpen size={14} />来源<span>{citations.length}</span></div>
+    <div className="rag-citations-title"><BookOpen size={14} />来源<span>{citations.length}</span>{period}</div>
     <div className="rag-citation-list" ref={disclosure.ref} id={`rag-sources-${messageId}`}>
       {shown.map(source => <div key={source.sourceId} data-rag-source={source.sourceId} id={`rag-source-${messageId}:${source.sourceId}`}
         className={`rag-citation-entry${detail === source.sourceId ? " expanded" : ""}${highlight === source.sourceId ? " is-located" : ""}`}>

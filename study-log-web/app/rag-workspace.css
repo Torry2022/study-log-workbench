@@ -265,8 +265,24 @@
   border-top: 1px solid var(--hairline-soft);
 }
 
+.rag-answer-period {
+  display: block;
+  min-width: 0;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.rag-citations-title .rag-answer-period {
+  margin: 0 0 0 5px;
+  white-space: normal;
+}
+
 .rag-citations-title {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 7px;
   margin-bottom: 8px;

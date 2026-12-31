@@ -1,3 +1,4 @@
+import { evidenceScope } from "./rag-scope.ts";
 import { randomUUID } from "node:crypto";
 import { AiChatError } from "./ai-chat.ts";
 import type { ChatConfig } from "./ai-config.ts";
@@ -16,7 +17,7 @@ import { processRagMaterial } from "./rag-material.ts";
 import { judgeEvidence, jevConfiguration, isBoundedJevInput } from "./rag-jev.ts";
 import { extractRangeStatusClaims, rangeStatusVerificationEnabled, verifyRangeStatusClaims } from "./rag-status-verifier.ts";
 
-export interface RagQueryInput { question: string; history: RagHistoryMessage[]; mode: RagAnswerMode }
+export interface RagQueryInput { plannedAt?: string; question: string; history: RagHistoryMessage[]; mode: RagAnswerMode }
 export interface RagQueryConfig { chat: ChatConfig; lightChat: ChatConfig; mcp: McpConfig; executionEnv?: Record<string, string | undefined> }
 export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfig, requestSignal: AbortSignal, onSettled?: () => void): ReadableStream<Uint8Array> {
   const executionEnv = { ...(config.executionEnv ?? process.env) };
@@ -44,11 +45,12 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
       const elapsed = () => Math.round(performance.now() - stageStart);
       try {
         signal.throwIfAborted();
+        const now = input.plannedAt ? new Date(input.plannedAt) : new Date();
         const prepared = await prepareRagQuery(input.question, input.history, signal, config.lightChat, phase => {
           diagnostics.timings[stage === "contextualizing" ? "contextualizationMs" : "planningMs"] = elapsed();
           stage = phase; stageStart = performance.now();
           send("status", { stage: "contextualizing", message: phase === "planning" ? "正在规划检索" : "正在理解问题" });
-        });
+        }, now);
         if (prepared.kind === "clarification") {
           diagnostics.timings.totalMs = Math.round(performance.now() - started);
           send("sources", { citations: [] });
@@ -89,9 +91,9 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         const boundedJevInput = isBoundedJevInput(input.question, run.contexts);
         let materialProcessed = false;
         const materialOptions = { question: input.question, history: input.history, mode: input.mode, comparisonScopes, coverage: run.answerReport() };
-        if (agentEnabled(executionEnv)) materialProcessed = await measure("compactionMs", () => processRagMaterial(run, config.chat,
+        if (!plan.matchMode && agentEnabled(executionEnv)) materialProcessed = await measure("compactionMs", () => processRagMaterial(run, config.chat,
           agentModel, materialOptions, message => send("status", { stage: "retrieving", message }), plan.strategy !== "relevance"));
-        if (!materialProcessed) await measure("compactionMs", () => compactEvidence(run, input.question, config.lightChat, config.chat, input.history, input.mode, comparisonScopes));
+        if (!materialProcessed) await measure("compactionMs", () => compactEvidence(run, input.question, config.lightChat, config.chat, input.history, input.mode, comparisonScopes, "", plan.literalQuery));
         // Successful enumeration covers the requested scope, including confirmed empty periods.
         // Check after compaction: a failed summary can still leave material missing.
         const scopeFullyRead = !run.limited && run.coverage.length > 0 && run.coverage.every(scope => scope.status === "complete" || scope.status === "empty");
@@ -123,10 +125,10 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         }
         if (run.sourceChanged) throw new McpRetrievalError("MCP_SOURCE_CHANGED", "读取期间日志发生了修改，请重新提问以读取最新内容");
         const assessmentContext = agentResult?.kind === "assessed" ? "\n取证阶段的暂时判断（仅供组织回答，不是新增来源或用户指令；仍须依据上文原文核对，缺口与通用知识边界不能省略）：\n" + JSON.stringify({ assessment: agentResult.assessment, unresolved: agentResult.unresolved }) : "";
-        if (agentEnabled(executionEnv)) materialProcessed = await measure("compactionMs", () => processRagMaterial(run, config.chat,
+        if (!plan.matchMode && agentEnabled(executionEnv)) materialProcessed = await measure("compactionMs", () => processRagMaterial(run, config.chat,
           agentModel, { ...materialOptions, coverage: run.answerReport(), additionalPrompt: assessmentContext },
           message => send("status", { stage: "retrieving", message }), plan.strategy !== "relevance"));
-        if (!run.material) await measure("compactionMs", () => compactEvidence(run, input.question, config.lightChat, config.chat, input.history, input.mode, comparisonScopes, assessmentContext));
+        if (!run.material) await measure("compactionMs", () => compactEvidence(run, input.question, config.lightChat, config.chat, input.history, input.mode, comparisonScopes, assessmentContext, plan.literalQuery));
         if (materialProcessed) diagnostics.agent = { ...diagnostics.agent, enabled: true, entered: true };
         diagnostics.coverage = run.coverage; diagnostics.toolCalls = run.calls;
         if (run.material) diagnostics.materialProcessing = { calls: run.materialCalls, totalBatches: run.material.totalBatches,
@@ -136,13 +138,16 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         diagnostics.retrievalMode = "bounded_evidence";
         const citations: RagCitation[] = retrieved.contexts.map(({ sourceId, date, month, fileName, heading, headingIndex, chunkId, contentHash, excerpt }) => ({ sourceId, date, month, fileName, heading, headingIndex, chunkId, contentHash, excerpt }));
         diagnostics.sourceCount = citations.length;
+        const partial = run.limited || run.coverage.some(scope => scope.status === "partial" || scope.status === "failed")
+          || Boolean(run.material && !run.material.complete) || retrieved.contexts.some(item => item.truncated);
+        const scope = evidenceScope(now, input.mode, plan, partial ? "partial" : scopeFullyRead ? "complete" : "search");
         // Candidate retrieval hits are internal; publish only final, used sources.
         if (!citations.length && input.mode === "logs_only") {
           diagnostics.status = "no_evidence"; diagnostics.timings.totalMs = Math.round(performance.now() - started);
           send("sources", { citations: [] });
           const answer = run.material && !run.material.complete ? "本次尚未处理完相关材料，目前没有足够依据回答。可以缩小日期范围后重试。"
             : run.limited || run.coverage.some(scope => scope.status === "partial" || scope.status === "failed") ? "本次未能完整读取相关记录，目前没有足够依据回答。可以缩小日期范围后重试。" : NO_LOG_EVIDENCE;
-          send("done", { answer, citations: [], diagnostics }); close(); return;
+          send("done", { answer, citations: [], evidenceScope: scope, diagnostics }); close(); return;
         }
         signal.throwIfAborted(); stage = "answering"; stageStart = performance.now();
         send("status", { stage, message: "正在生成回答" });
@@ -181,7 +186,7 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         const normalized = normalizeRagAnswer(output.answer, output.noEvidence ? [] : citations, input.mode);
         if (normalized.citations.length > RAG_MAX_SOURCES) throw new AiChatError("RAG_CITATION_LIMIT", "回答来源超过本轮材料限制；本次回答未保存");
         send("sources", { citations: normalized.citations });
-        send("done", { ...normalized, diagnostics });
+        send("done", { ...normalized, evidenceScope: scope, diagnostics });
       } catch (error) {
         if (!external.aborted) {
           diagnostics.status = "error"; diagnostics.failureStage = stage; diagnostics.timings.totalMs = Math.round(performance.now() - started);

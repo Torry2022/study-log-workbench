@@ -1,4 +1,5 @@
-import { RRF_K, MIN_RELATIVE_FUSION_SCORE, MIN_CONTEXT_CHARS, DEFAULT_CONTEXT_CHARS, MAX_CONTEXT_CHARS, hash, makeSnippet, tokenizeOccurrences, countTerms, buildLexicalCorpus, lexicalScore, normalizeDate, filterBlocksByDateRange, normalizeStrategy, sectionKey, mergeSectionMatches, rankLiteralSections, orderMatchesForStrategy, normalizedContent, isNearDuplicateContent, buildSectionChunks } from "./retrieval-core.mjs";
+import { evidenceWindow } from "./evidence-window.mjs";
+import { RRF_K, MIN_RELATIVE_FUSION_SCORE, MIN_CONTEXT_CHARS, DEFAULT_CONTEXT_CHARS, MAX_CONTEXT_CHARS, hash, tokenizeOccurrences, countTerms, buildLexicalCorpus, lexicalScore, normalizeDate, filterBlocksByDateRange, normalizeStrategy, sectionKey, mergeSectionMatches, rankLiteralSections, orderMatchesForStrategy, normalizedContent, isNearDuplicateContent, buildSectionChunks } from "./retrieval-core.mjs";
 import { SourceError } from "./paths.mjs";
 import { parseSections } from "./markdown-source.mjs";
 import { cosineSimilarity } from "./retrieval-core.mjs";
@@ -122,7 +123,7 @@ export class KeywordRetriever {
       MAX_CONTEXT_CHARS
     );
     const filteredBlocks = filterBlocksByDateRange(blocks, options);
-    const literalQuery = options.matchMode === "literal" ? String(options.literalQuery || input || "").trim() : "";
+    const literalQuery = options.matchMode === "literal" ? String(options.literalQuery || "").trim() || input.trim() : "";
     const days = new Map(filteredBlocks.map(block => [JSON.stringify([block.fileName, block.date]), block]));
     let ranked;
     let retrieval;
@@ -151,15 +152,15 @@ export class KeywordRetriever {
       const match = merged.primary;
       const chunk = match.chunk;
       const rankingScore = match.rerankScore ?? match.score;
-      let content = merged.content;
-      if (isNearDuplicateContent(content, selectedContents)) continue;
+      if (isNearDuplicateContent(merged.content, selectedContents)) continue;
       const remainingChars = maxChars - totalChars;
       // Leave a share for later matches instead of letting one merged long section
       // hide a short rule. Short sections spend only their actual length.
       const allowance = Math.floor(remainingChars / Math.min(maxChunks - contexts.length, sectionsLeft));
-      const truncated = content.length > allowance;
-      if (truncated) content = content.slice(0, allowance).trimEnd();
-      if (!content) continue;
+      const window = evidenceWindow(merged.content, Math.min(remainingChars, Math.max(allowance, literalQuery.length)),
+        literalQuery || input, merged.matchedTerms, Boolean(literalQuery), chunk.heading);
+      if (!window) continue;
+      const { content, excerpt, truncated } = window;
 
       contexts.push({
         sourceId: `S${contexts.length + 1}`,
@@ -176,7 +177,7 @@ export class KeywordRetriever {
         partIndex: chunk.partIndex,
         partIndexes: merged.partIndexes,
         content,
-        excerpt: makeSnippet(content, 700),
+        excerpt,
         truncated,
         score: rankingScore,
         ...(match.rerankScore === undefined ? {} : { rerankScore: match.rerankScore }),

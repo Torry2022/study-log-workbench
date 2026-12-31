@@ -14,10 +14,24 @@ function sliceToLimit(content: string, limit: number, measure: (text: string) =>
   return result;
 }
 
+function literalPassage(content: string, excerpt: string | undefined, heading: string | null, query: string, limit: number, measure: (s: string) => number) {
+  const needle = query.normalize("NFKC");
+  if (excerpt && content.includes(excerpt) && excerpt.normalize("NFKC").includes(needle) && measure(excerpt) <= limit) return excerpt;
+  if (heading?.normalize("NFKC").includes(needle)) return sliceToLimit(content, limit, measure);
+  const offset = content.indexOf(query);
+  if (offset < 0 || measure(query) > limit) throw new Error("Exact evidence exceeds model input capacity");
+  // Reserve the hit before allocating space to either side, even for an older MCP.
+  const before = Math.floor((limit - measure(query)) / 2);
+  let start = Math.max(0, offset - before);
+  while (measure(content.slice(start, offset)) > before) start++;
+  if (/[\uDC00-\uDFFF]/.test(content[start])) start++;
+  return sliceToLimit(content.slice(start), limit, measure);
+}
+
 /** Select exact excerpts after reading; retain original identity and coverage separately. */
 export async function compactEvidence(run: EvidenceRun, question: string, config: ChatConfig, answerConfig: ChatConfig = config,
   history: RagHistoryMessage[] = [], mode: RagAnswerMode = "logs_only",
-  comparisonScopes: Array<{ dateFrom: string; dateTo: string }> = [], additionalPrompt = "") {
+  comparisonScopes: Array<{ dateFrom: string; dateTo: string }> = [], additionalPrompt = "", literalQuery?: string) {
   const plan = planRagMaterial(run.contexts, answerConfig, { question, history, mode, coverage: run.answerReport(), comparisonScopes, additionalPrompt });
   const window = plan.unit === "utf8_bytes";
   const measure = !window ? (text: string) => text.length : (text: string) => Buffer.byteLength(text, "utf8");
@@ -28,7 +42,20 @@ export async function compactEvidence(run: EvidenceRun, question: string, config
   const evidenceLimit = plan.evidenceLimit;
   if (totalSize <= evidenceLimit) return;
   if (evidenceLimit < run.contexts.length) throw new Error("Question and history exceed model input capacity");
-  const perSourceLimit = Math.min(!window ? 900 : 3600, Math.floor(evidenceLimit / run.contexts.length));
+  const allowance = Math.floor(evidenceLimit / run.contexts.length);
+  if (literalQuery) {
+    for (const item of run.contexts) {
+      if (measure(item.content) <= allowance) continue;
+      const original = item.content;
+      item.content = literalPassage(original, item.excerpt, item.heading, literalQuery, allowance, measure);
+      run.compactionOriginals.set(item.sourceId, original);
+      run.compactedSources.add(item.sourceId);
+      item.truncated = true;
+      run.limited = true;
+    }
+    return;
+  }
+  const perSourceLimit = Math.min(!window ? 900 : 3600, allowance);
   // Reduce only enough large bodies to fit; leave other original evidence intact.
   const targets = [];
   let remainingSize = totalSize;

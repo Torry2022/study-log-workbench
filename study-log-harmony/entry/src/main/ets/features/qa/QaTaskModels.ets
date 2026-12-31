@@ -12,7 +12,29 @@ export interface QaTaskSubmission {
   editMessageId?: string;
   cancelRequested?: boolean;
 }
+interface QaDateRange {
+  dateFrom: string;
+  dateTo: string;
+}
+
+interface QaEvidenceScope {
+  dateFrom?: string;
+  dateTo?: string;
+  ranges?: QaDateRange[];
+  coverage: string;
+}
+
+export function qaPeriodLabel(scope?: QaEvidenceScope): string {
+  if (!scope?.dateFrom || !scope.dateTo) return '';
+  const ranges: QaDateRange[] = scope.ranges?.length ? scope.ranges : [{ dateFrom: scope.dateFrom, dateTo: scope.dateTo }];
+  if (!Array.isArray(ranges) || !ranges.every((range: QaDateRange) => !!range &&
+    /^\d{4}-\d{2}-\d{2}$/.test(range.dateFrom) && /^\d{4}-\d{2}-\d{2}$/.test(range.dateTo) && range.dateFrom <= range.dateTo)) return '';
+  const dates = ranges.map((range: QaDateRange) => range.dateFrom === range.dateTo ? range.dateFrom : `${range.dateFrom} 至 ${range.dateTo}`);
+  return '日志范围 ' + dates.join('、') + (scope.coverage === 'partial' ? '，未完整读取' : '');
+}
+
 export interface QaTaskSummary {
+  evidenceScope?: QaEvidenceScope;
   questionMessageId?: string;
   applicable?: boolean;
   id: string;
@@ -24,7 +46,7 @@ export interface QaTaskSummary {
   state: string;
   saveState: string;
 }
-export interface QaTaskResult { answer: string; citations: RagCitation[]; groundingWarning?: string; }
+export interface QaTaskResult { evidenceScope?: QaEvidenceScope; answer: string; citations: RagCitation[]; groundingWarning?: string; }
 export interface QaTask extends QaTaskSummary {
   editMessageId?: string;
   questionMessageId?: string;
@@ -41,6 +63,7 @@ export interface QaTask extends QaTaskSummary {
 export interface QaTaskResponse { task: QaTask; }
 export interface QaTaskListResponse { tasks: QaTaskSummary[]; }
 export interface QaAnswerMessage extends RagChatMessage {
+  periodScope?: QaEvidenceScope;
   questionCreatedAt?: string;
   questionId?: string;
   versions?: string[];

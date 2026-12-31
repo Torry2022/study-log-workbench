@@ -11,8 +11,8 @@ import { clientUuid, requestRagStream } from "@/lib/rag-client";
 import type { RagAnswerMode, RagChatMessage, RagSession, RagSessionSummary } from "@/lib/rag-types";
 import { RagTaskClient, ragTaskMessages, ragTaskRetained, newestRagTask, type PendingRagTask } from "@/lib/rag-task-client";
 import { ragAnswerVersions } from "@/lib/rag-answer-versions";
-import { ragTaskActive, type RagTask } from "@/lib/rag-task-types";
-import { originalRagMessageTimes } from "@/lib/rag-message-time";
+import { ragTaskActive, type RagTask, type RagTaskSummary } from "@/lib/rag-task-types";
+import { originalRagMessageTimes, ragSessionTimes, withAnswerPeriods } from "@/lib/rag-message-time";
 import { completeRagSession, reopenRagHistory, retainRagHistory, prependRagHistory, visibleRagHistory } from "@/lib/rag-history";
 
 interface Options {
@@ -26,7 +26,7 @@ interface Snapshot { id: string; mutationId: string; baseVersion: string | null;
 interface QuestionEdit { body: string; baseVersion: string; error: string; submissionId?: string }
 interface SessionState {
   historyLoading: boolean; historyError: string; readingPosition?: { id: string; top: number; y: number };
-  questionTimes: Record<string, string>;
+  timing: ReturnType<typeof ragSessionTimes>;
   id: string; session: RagSession | null; messages: RagChatMessage[]; question: string; answerMode: RagAnswerMode;
   unsaved: boolean; generating: boolean; saving: boolean; stage: string; error: string; saveError: string;
   pendingSave: Snapshot | null; selectionSave: Snapshot | null; request: AbortController | null; unread: boolean; createdAt: string;
@@ -34,7 +34,7 @@ interface SessionState {
   editingId: string; edits: Map<string, QuestionEdit>;
 }
 function sessionState(id: string, session: RagSession | null = null): SessionState {
-  return { historyLoading: false, historyError: "", questionTimes: {}, id, session, messages: session?.messages || [], question: "", answerMode: session?.answerMode || "logs_only",
+  return { historyLoading: false, historyError: "", timing: { questionTimes: {}, answerPeriods: {} }, id, session, messages: session?.messages || [], question: "", answerMode: session?.answerMode || "logs_only",
     unsaved: false, generating: false, saving: false, stage: "", error: "", saveError: "", pendingSave: null, selectionSave: null,
     request: null, unread: false, createdAt: session?.createdAt || new Date().toISOString(), task: null, pendingTask: null, awaitingSession: false, viewRevision: 0,
     editingId: "", edits: new Map() };
@@ -340,23 +340,22 @@ export function useRag(options: Options) {
     finally { if (owned(owner)) { owner.historyLoading = false; notify(); } }
   }
   const readSession = useCallback(async (id: string, signal?: AbortSignal) => {
-    // Fetch lightweight timestamps alongside the record, before its first paint.
+    // Fetch timestamps and answer ranges alongside the record, before its first paint.
     const times = (async () => {
-      if (!await configurationRead.current || signal?.aborted) return {} as Record<string, string>;
-      const result = await requestJson<{ tasks: Array<{ id: string; createdAt: string; applicable?: boolean }> }>(`/api/rag/tasks?sessionId=${encodeURIComponent(id)}`, { signal });
+      if (!await configurationRead.current || signal?.aborted) return ragSessionTimes([], id);
+      const result = await requestJson<{ tasks: RagTaskSummary[] }>(`/api/rag/tasks?sessionId=${encodeURIComponent(id)}`, { signal });
       if (!Array.isArray(result.tasks)) throw new Error("回答版本列表响应不完整");
-      return Object.fromEntries(result.tasks.filter(task => task.applicable !== false && Number.isFinite(Date.parse(task.createdAt)))
-        .map(task => [`${task.id}:user`, task.createdAt]));
+      return ragSessionTimes(result.tasks, id);
     })()
       .catch(failure => {
         if (!signal?.aborted && live.current.active && live.current.routeSessionId === id && !(failure instanceof ApiRequestError && failure.status === 404)) setTaskConnectionError(failure.message);
-        return {} as Record<string, string>;
+        return ragSessionTimes([], id);
       });
-    const [result, questionTimes] = await Promise.all([
+    const [result, timing] = await Promise.all([
       readSaved(id, signal), times
     ]);
     if (!validSession(result.session) || result.session.id !== id) throw new Error("会话响应不完整，请重试");
-    return { session: result.session, questionTimes };
+    return { session: result.session, timing };
   }, []);
   // Lock the previous composer before the browser can accept input for the new route.
   useLayoutEffect(() => {
@@ -371,7 +370,7 @@ export function useRag(options: Options) {
     setReadingSession(true);
     void readSession(target, controller.signal).then(result => {
       if (!validSession(result.session) || result.session.id !== target) throw new Error("会话响应不完整，请重试");
-      if (!controller.signal.aborted) { loadedRoute.current = target; install({ ...sessionState(target, result.session), questionTimes: result.questionTimes }); }
+      if (!controller.signal.aborted) { loadedRoute.current = target; install({ ...sessionState(target, result.session), timing: result.timing }); }
     }).catch(failure => {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiRequestError && failure.status === 404) {
@@ -779,7 +778,7 @@ export function useRag(options: Options) {
     try {
       const result = await readSaved(id, controller.signal);
       if (!validSession(result.session) || result.session.id !== id) throw new Error("会话响应不完整，请重试");
-      if (!controller.signal.aborted && live.current.active && selectedId.current === owner.id) { answerViews.current.delete(id); install({ ...sessionState(id, result.session), questionTimes: owner.questionTimes }); loadedRoute.current = id; live.current.onRoute(id); pendingMutations.current.delete(id); await refreshList(); }
+      if (!controller.signal.aborted && live.current.active && selectedId.current === owner.id) { answerViews.current.delete(id); install({ ...sessionState(id, result.session), timing: owner.timing }); loadedRoute.current = id; live.current.onRoute(id); pendingMutations.current.delete(id); await refreshList(); }
     } catch (failure) { if (!controller.signal.aborted && selectedId.current === owner.id) {
       setNavigationError(failure instanceof Error ? failure.message : "读取历史失败");
     } }
@@ -812,7 +811,7 @@ export function useRag(options: Options) {
   const editOrphaned = deletedSessions.current.has(state.id) || Boolean(state.session && !state.session.messages.some(message => message.role === "user" && message.id === state.editingId));
   const editRecoveryError = questionEdit && !editOrphaned ? questionEdit.error || state.saveError ||
     (state.awaitingSession ? "回答状态尚未确认，请重试读取会话。" : !questionEdit.baseVersion || questionEdit.baseVersion !== state.session?.version ? "会话版本尚未确认，请重试后继续编辑。" : "") : "";
-  return { platform, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: visibleRagHistory(displayMessages, session), question, setQuestion,
+  return { platform, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: withAnswerPeriods(visibleRagHistory(displayMessages, session), taskSnapshots.current.values(), state.id, state.timing.answerPeriods), question, setQuestion,
     answerMode, setAnswerMode, query, setQuery, loading, historyError, retryHistory: () => setHistoryRevision(value => value + 1),
     taskConnectionError, retryTaskConnection: () => { void taskClient.current?.refresh(); },
     questionEditing: taskCapability?.questionEditing === true && !projection.historical,
@@ -820,7 +819,7 @@ export function useRag(options: Options) {
     questionEdit: questionEdit ? { id: state.editingId, ...questionEdit,
       orphaned: editOrphaned } : null,
     beginQuestionEdit, changeQuestionEdit, cancelQuestionEdit, sendQuestionEdit, reloadQuestionEdit,
-    messageTimes: new Map([...Object.entries(state.questionTimes), ...originalRagMessageTimes([...taskSnapshots.current.values()].filter(task => task.sessionId === state.id))]),
+    messageTimes: new Map([...Object.entries(state.timing.questionTimes), ...originalRagMessageTimes([...taskSnapshots.current.values()].filter(task => task.sessionId === state.id))]),
     initializing, generating, saving, stage, error: navigationError || error || editRecoveryError, saveError, serverTask: Boolean(state.task), savingSelection: Boolean(state.selectionSave), submissionBlocked: modelBlocked || initializing || !taskClientReady || state.awaitingSession || historicalTask || otherActive, canRetrySave: Boolean(state.pendingSave) || state.task?.saveState !== "conflict", configured, canAsk, setupRequired, aiSettings, configurationError, focusToken, navigationToken, answerStartToken, dirty,
     viewingPreviousAnswer: Boolean(selectedParent && selectedParent.id !== state.session?.messages.at(-1)?.id), selectAnswerVersion, saveAnswer, discardAnswer,
     beforeLeave, confirmExit, refreshConfiguration, refreshList, reloadSession, submit: () => submit(), regenerate: (answerId?: string) => { if (answerId) { const answer = answerProjection(states.current.get(selectedId.current)!).messages.find(message => message.id === answerId); if (!answer?.canRegenerate && !answer?.canRetry) return; } return submit(true); }, stop: () => {

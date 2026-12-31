@@ -45,13 +45,19 @@ test("real SDK legacy handshake carries token and bounded raw-log retrieve_conte
     if (body.method === "server/discover") return reply(res, { jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "unsupported" } });
     if (body.method === "initialize") return reply(res, { jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "synthetic", version: "1" } } });
     if (!Object.hasOwn(body, "id")) { res.writeHead(202); res.end(); return; }
-    if (body.method === "tools/call") return reply(res, { jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(result()) }] } });
+    if (body.method === "tools/call") {
+      const data = result();
+      data.contexts[0].content = "测API";
+      return reply(res, { jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(data) }] } });
+    }
     reply(res, { jsonrpc: "2.0", id: body.id, result: { tools: [] } });
   });
   const output = await retrieveStudyLogContexts("合成问题", { strategy: "relevance", matchMode: "literal", literalQuery: "ＡＰＩ" }, undefined, { url, token: "synthetic-token" });
   assert.equal(output.contexts[0].contentHash, "a".repeat(64));
   const call = requests.find(item => item.method === "tools/call");
   assert.deepEqual(call.params.arguments, { input: "合成问题", strategy: "relevance", matchMode: "literal", literalQuery: "ＡＰＩ", maxChunks: 8, maxChars: 12000 });
+  await assert.rejects(retrieveStudyLogContexts("合成问题", { strategy: "relevance", matchMode: "literal", literalQuery: "API key" },
+    undefined, { url, token: "synthetic-token" }), { code: "MCP_INVALID_RESPONSE" });
   for(const bounds of [{dateFrom:'2026-08-02'},{dateTo:'2026-07-31'},{dateFrom:'2026-08-02',dateTo:'2026-08-02'}]) {
     await assert.rejects(retrieveStudyLogContexts('合成问题',{strategy:'relevance',...bounds},undefined,{url,token:'synthetic-token'}),{code:'MCP_INVALID_RESPONSE'});
   }

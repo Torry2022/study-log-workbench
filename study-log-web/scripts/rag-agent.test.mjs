@@ -174,7 +174,7 @@ function plain(text, finish = 'stop') {
 
 test('a submitted known evidence gap reads its registered source before accepting an answer', async t => {
   const tail='合成条件：只有核对来源并确认后才能继续，未确认不得继续。';
-  const mcp=await fixture(t,`## 2026-09-01\n\n### Alpha\n${'过程背景。'.repeat(3200)}\n\n${tail}`);
+  const mcp=await fixture(t,`## 2026-09-01\n\n### Alpha\nAlpha背景。${'过程背景。'.repeat(3200)}\n\n${tail}`);
   const run=new EvidenceRun(new AbortController().signal);
   await collectRagEvidence('Alpha条件是什么？',{strategy:'relevance'},run,mcp);
   assert.ok(!run.contexts.some(item=>item.content.includes(tail)));
@@ -563,7 +563,7 @@ test("invalid tool args and nonexistent tools cannot execute reads", async t => 
 });
 
 test('search parameters and removed direct reads cannot bypass the bounded gap contract', async t => {
-  const mcp = await fixture(t, '## 2026-09-01\n\n### Alpha\n' + 'Alpha背景。'.repeat(1000));
+  const mcp = await fixture(t, '## 2026-09-01\n\n### Alpha\n' + 'Alpha背景。'.repeat(1000) + '\n\n### 补充\n独立的未读材料。');
   for (const name of ['search', 'read']) for (const missingPoint of [undefined, '  ', 'x'.repeat(161)]) {
     const run = new EvidenceRun(new AbortController().signal);
     if (name === 'read') {

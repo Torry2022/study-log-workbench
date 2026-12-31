@@ -224,7 +224,8 @@ test("followup matrix: rewriting cannot add old dates to new literal lookups or 
     ["我记录过2025年九月发布的模型吗？", undefined, undefined]
   ]) {
     const before = state.requests.length;
-    state.contexts = expectedFrom ? [{ sourceId:'S1',date:expectedFrom,month:expectedFrom.slice(0,7),fileName:`${expectedFrom.slice(0,7)}_学习日志.md`,heading:null,headingIndex:null,chunkId:'synthetic',contentHash:'a'.repeat(64),content:'合成证据 新主题 2026年2月30日',truncated:false,score:1 }] : true;
+    const date = expectedFrom || "2026-08-01";
+    state.contexts = [{ sourceId:'S1',date,month:date.slice(0,7),fileName:`${date.slice(0,7)}_学习日志.md`,heading:null,headingIndex:null,chunkId:'synthetic',contentHash:'a'.repeat(64),content:'合成证据 新主题 2026年2月30日',truncated:false,score:1 }];
     const result = await events(query.createRagQueryStream({ question, history: [{ role: "user", content: "九月学了什么？" }], mode: "logs_only" }, config, new AbortController().signal));
     assert.equal(result.at(-1).event, "done");
     const tool = state.requests.slice(before).find(item => item.method === "tools/call");

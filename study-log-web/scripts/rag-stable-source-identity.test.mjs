@@ -20,3 +20,16 @@ test("unused identities stay absent and unknown bracket labels are removed outsi
   assert.deepEqual(result.citations, [sources[1]]);
   assert.equal(sources[1].sourceId, "S8");
 });
+
+test("orphaned citation markers cannot silently leave a confident short answer", () => {
+  const sources = [source("S1", 0)];
+  const unsupported = normalizeRagAnswer("工作已完成[S42]。", sources);
+  assert.doesNotMatch(unsupported.answer, /工作已完成/);
+  assert.ok(unsupported.groundingWarning);
+  assert.deepEqual(unsupported.citations, []);
+  assert.ok(normalizeRagAnswer("已登记[S1]。工作已完成[S42]。", sources).groundingWarning);
+  assert.equal(normalizeRagAnswer("样例代码 `[S42]`", sources).groundingWarning, undefined);
+  const extra = normalizeRagAnswer("## 通用知识补充\n示例[S1]。", sources, "logs_and_general");
+  assert.deepEqual(extra.citations, []);
+  assert.doesNotMatch(extra.answer, /S1/);
+});

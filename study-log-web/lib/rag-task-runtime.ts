@@ -13,7 +13,7 @@ export function ragExecutionConfig(): RagQueryConfig {
   if (lightChat.model === chat.model && chat.thinkingMode) lightChat.thinkingMode = chat.thinkingMode;
   return { chat, lightChat, mcp: getMcpConfig(), executionEnv: env };
 }
-type Execute = (input: RagTaskSubmission, signal: AbortSignal, task: string) => ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array>>;
+type Execute = (input: TaskRecord["input"], signal: AbortSignal, task: string) => ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array>>;
 const publicValue = (task: TaskRecord): RagTask => {
   const { input: _input, generation: _generation, fingerprint: _fingerprint, owner: _owner, ...value } = task;
   return { ...value, replaceLast: task.input.replaceLast === true,
@@ -43,7 +43,7 @@ export class RagTaskRuntime {
   async create(input: RagTaskSubmission): Promise<RagTask> {
     const existing = this.store.submitted(input.submissionId);
     let history = input.history;
-    let association: Pick<TaskRecord["input"], "questionMessageId" | "previousAnswer" | "parentQuestionIds" | "replacedQuestionIds"> = {};
+    let association: Pick<TaskRecord["input"], "plannedAt" | "questionMessageId" | "previousAnswer" | "parentQuestionIds" | "replacedQuestionIds"> = {};
     if (!existing) {
       let current;
       try { current = await inspectRagTaskSession(input.sessionId, input.baseVersion); }
@@ -51,24 +51,33 @@ export class RagTaskRuntime {
       if (current.deleted) throw new RagTaskError("RAG_SESSION_DELETED", "会话已删除，不会重新创建", 410);
       if (!current.matchesBaseVersion) throw new RagTaskError("RAG_SESSION_CONFLICT", "会话已变化，请重新读取", 409);
       const messages = current.session?.messages || [];
+      // Resolve by answer identity. Regeneration keeps the question ID but replaces the answer.
+      const scopes = new Map(this.store.list(input.sessionId).map(task => [task.id + ":assistant", task.evidenceScope]));
+      const scopedHistory = (entries: typeof messages) => entries.map((message, i) => {
+        const evidenceScope = message.role === "user" && scopes.get(entries[i + 1]?.id);
+        return evidenceScope ? { ...message, evidenceScope } : message;
+      });
       const editIndex = input.editMessageId === undefined ? -1 : messages.findIndex(message => message.id === input.editMessageId && message.role === "user");
       if (input.editMessageId !== undefined && (editIndex < 0 || input.replaceLast || input.baseVersion === null)) throw new RagTaskError("RAG_SESSION_CONFLICT", "要修改的问题已变化，请重新读取", 409);
       if (input.replaceLast && (messages.length < 2 || messages.at(-2)?.content !== input.question)) throw new RagTaskError("RAG_SESSION_CONFLICT", "要重新生成的问题已变化，请重新读取", 409);
       if (input.replaceLast) association = { questionMessageId: messages.at(-2)!.id, previousAnswer: messages.at(-1)! };
+      const originalDay = input.replaceLast && scopes.get(messages.at(-1)!.id)?.asOf;
+      if (originalDay) association.plannedAt = originalDay + "T12:00:00+08:00";
       if (input.retryTaskId) {
         const previous = this.store.get(input.retryTaskId);
         const latest = this.store.list(input.sessionId).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).at(-1);
         if (previous.sessionId !== input.sessionId || previous.question !== input.question ||
           latest?.id !== previous.id || previous.input.editMessageId !== input.editMessageId || Boolean(previous.input.replaceLast) !== Boolean(input.replaceLast) || !["failed", "cancelled", "interrupted"].includes(previous.state))
           throw new RagTaskError("RAG_INVALID_INPUT", "要重试的问答任务不匹配", 400);
+        association.plannedAt = previous.input.plannedAt || previous.createdAt;
         association.questionMessageId = previous.input.questionMessageId || association.questionMessageId || `${previous.id}:user`;
       }
       if (!current.session && input.history.length) throw new RagTaskError("RAG_INVALID_INPUT", "请先保存原会话，再继续后台问答", 400);
       const prefix = editIndex >= 0 ? messages.slice(0, editIndex) : input.replaceLast ? messages.slice(0, -2) : messages;
       association.parentQuestionIds = prefix.filter(message => message.role === "user").map(message => message.id);
       if (editIndex >= 0) association.replacedQuestionIds = messages.slice(editIndex).filter(message => message.role === "user").map(message => message.id);
-      history = parseRagHistory(prefix.map(({ role, content, citations }) => ({ role, content,
-        ...(citations?.length ? { sourceRefs: citations } : {}) })), Boolean(currentWorkspace()));
+      history = parseRagHistory(scopedHistory(prefix).map(({ role, evidenceScope, content, citations }) => ({ role, ...(evidenceScope ? { evidenceScope } : {}), content,
+        ...(citations?.length ? { sourceRefs: citations } : {}) })), Boolean(currentWorkspace()), true);
     }
     await ensureRagTaskSessionFormat();
     const task = this.store.create(input, history, association);
@@ -177,7 +186,7 @@ export class RagTaskRuntime {
     try {
       if ((await inspectRagTaskSession(task.sessionId)).deleted) { this.store.scrubSession(task.sessionId); return; }
       if (currentWorkspace() && task.input.modelId) this.store.trackSettlement(task.id);
-      reader = (await this.execute(task.input, controller.signal, task.id)).getReader();
+      reader = (await this.execute({ ...task.input, plannedAt: task.input.plannedAt || task.createdAt }, controller.signal, task.id)).getReader();
       const decoder = new TextDecoder("utf-8", { fatal: true }); let buffer = "", bytes = 0;
       while (!result) {
         const next = await reader.read(); controller.signal.throwIfAborted();
@@ -206,6 +215,7 @@ export class RagTaskRuntime {
           if (event === "done") {
             if (typeof data.answer !== "string" || !data.answer.trim() || !Array.isArray(data.citations)) throw new Error("问答完成响应不完整");
             result = { answer: data.answer, citations: data.citations,
+              ...(data.evidenceScope ? { evidenceScope: data.evidenceScope } : {}),
               ...(data.groundingWarning ? { groundingWarning: data.groundingWarning } : {}), ...(data.diagnostics ? { diagnostics: data.diagnostics } : {}) };
             break;
           }

@@ -280,7 +280,9 @@ export class QaSessionController {
       const selectedId = this.answerViews.get(`${this.sessionId}:${question.id}`) || fallback;
       const selected = variants.find((item: RagChatMessage) => item.id === selectedId) || variants.find((item: RagChatMessage) => item.id === fallback) || answer;
       const task = related.find((item: QaTask) => `${item.id}:assistant` === selected.id);
+      const sourceTask = task || relatedTasks.find((item: QaTask) => `${item.id}:assistant` === selected.id);
       const rendered: QaAnswerMessage = { id: selected.id, role: selected.role, content: selected.content,
+        periodScope: sourceTask?.result?.evidenceScope || sourceTask?.evidenceScope,
         citations: selected.citations, status: selected.status, error: selected.error, groundingWarning: selected.groundingWarning,
         questionId: question.id, versions: variants.map((item: RagChatMessage) => item.id),
         versionIndex: variants.findIndex((item: RagChatMessage) => item.id === selected.id), taskId: task?.id,

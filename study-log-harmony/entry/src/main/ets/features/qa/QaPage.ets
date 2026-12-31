@@ -12,12 +12,13 @@ import { PlatformModel as QaPlatformModel } from '../../common/network/PlatformM
 import { RagChatMessage, RagCitation, RagSessionSummary } from './QaModels';
 import { QaSessionController, QaQuestionEdit } from './QaSessionController';
 import { createQaTaskConnection } from './QaTaskConnection';
-import { QaAnswerMessage } from './QaTaskModels';
+import { QaAnswerMessage, qaPeriodLabel } from './QaTaskModels';
 import { QaHistoryPresentation } from './QaHistory';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { formatPlatformCredit } from '../../common/ui/PlatformCredit';
 
 interface QaRenderMessage {
+  periodLabel?: string;
   id: string;
   copied?: boolean;
   citations?: RagCitation[];
@@ -430,6 +431,7 @@ export struct QaPage {
     const canAsk = this.canAsk();
     let previousTime: number = 0;
     const messages: QaRenderMessage[] = this.data.visibleAnswerMessages().map((message: QaAnswerMessage): QaRenderMessage => ({
+      periodLabel: qaPeriodLabel(message.periodScope),
       id: message.id, copied: this.copiedAnswerId === message.id, citations: message.citations, versions: message.versions, versionIndex: message.versionIndex,
       canRegenerate: message.canRegenerate, saveError: message.saveError, canSave: message.canSave, canRetry: message.canRetry, canDiscard: message.canDiscard,
       role: message.role,

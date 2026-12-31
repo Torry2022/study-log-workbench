@@ -102,7 +102,9 @@ export class EvidenceRun {
         this.sourceChanged = true; this.limited = true; this.stopReason = "source_changed"; return added;
       }
       if (version) this.dayVersions.set(dayKey, version);
-      const duplicate = this.contexts.find(old => old.fileName === item.fileName && old.chunkId === item.chunkId && old.contentHash === item.contentHash);
+      // A different query can select a disjoint window of the same version.
+      const duplicate = sameDay.find(old => old.chunkId === item.chunkId && old.contentHash === item.contentHash &&
+        (old.content.includes(item.content) || this.compactionOriginals.get(old.sourceId) === item.content));
       if (duplicate) {
         // The original identity may still be present while its model-visible body
         // was reduced. Restore only the exact, same-version original we retained.

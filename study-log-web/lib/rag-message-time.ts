@@ -1,4 +1,4 @@
-import type { RagTask } from './rag-task-types.ts';
+import type { RagTask, RagTaskSummary } from './rag-task-types.ts';
 
 /** Regenerations and retries cannot supply the original question's creation time. */
 export function originalRagMessageTimes(tasks: Iterable<Pick<RagTask, 'id' | 'createdAt' | 'questionMessageId' | 'replaceLast'>>): ReadonlyMap<string, string> {
@@ -9,6 +9,41 @@ export function originalRagMessageTimes(tasks: Iterable<Pick<RagTask, 'id' | 'cr
     times.set(id, task.createdAt);
   }
   return times;
+}
+
+// Attach range labels to the displayed answer ID only. Never write them into the saved conversation.
+export function ragPeriodLabel(scope?: RagTaskSummary['evidenceScope']): string {
+  if (!scope?.dateFrom || !scope.dateTo) return '';
+  const ranges = scope.ranges?.length ? scope.ranges : [{ dateFrom: scope.dateFrom, dateTo: scope.dateTo }];
+  if (!Array.isArray(ranges) || !ranges.every(range => /^\d{4}-\d{2}-\d{2}$/.test(range?.dateFrom) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(range.dateTo) && range.dateFrom <= range.dateTo)) return '';
+  const dates = ranges.map(({ dateFrom, dateTo }) => dateFrom === dateTo ? dateFrom : `${dateFrom} 至 ${dateTo}`);
+  return '日志范围 ' + dates.join('、') + (scope.coverage === 'partial' ? '，未完整读取' : '');
+}
+
+export function ragSessionTimes(tasks: RagTaskSummary[], sessionId: string) {
+  const questionTimes: Record<string, string> = {};
+  const answerPeriods: Record<string, string> = {};
+  for (const task of tasks) {
+    if (task.applicable === false || task.sessionId !== sessionId) continue;
+    if (Number.isFinite(Date.parse(task.createdAt))) questionTimes[`${task.id}:user`] = task.createdAt;
+    const period = ragPeriodLabel(task.evidenceScope);
+    if (period) answerPeriods[`${task.id}:assistant`] = period;
+  }
+  return { questionTimes, answerPeriods };
+}
+
+export function withAnswerPeriods<T extends { role: string; id: string }>(messages: T[], tasks: Iterable<RagTask>,
+  sessionId: string, saved: Record<string, string>) {
+  const periods = { ...saved };
+  for (const task of tasks) {
+    if (task.sessionId !== sessionId) continue;
+    const id = `${task.id}:assistant`;
+    if (task.applicable === false) delete periods[id];
+    else if (task.result?.evidenceScope) periods[id] = ragPeriodLabel(task.result.evidenceScope);
+  }
+  return messages.map(message => message.role === 'assistant' && periods[message.id]
+    ? { ...message, periodLabel: periods[message.id] } : message);
 }
 
 export function ragTimeLabel(date: Date, now: Date = new Date()): string {

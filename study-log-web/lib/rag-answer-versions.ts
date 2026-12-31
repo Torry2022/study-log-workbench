@@ -4,6 +4,7 @@ import { newestRagTask, ragTaskMessages } from './rag-task-client.ts';
 import { ragTaskActive } from './rag-task-types.ts';
 
 export interface RagAnswerMessage extends RagChatMessage {
+  periodLabel?: string;
   questionId?: string;
   versions?: string[];
   versionIndex?: number;

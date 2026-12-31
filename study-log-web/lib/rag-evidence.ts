@@ -1,3 +1,4 @@
+import { rangeExcerpt } from "./rag-range-excerpt.ts";
 import { McpRetrievalError, readStudyLogRange, retrieveStudyLogContexts, type RangePage, type RetrievedContextsResult } from "./mcp-client.ts";
 import type { McpConfig } from "./mcp-config.ts";
 import type { RagRetrievalPlan } from "./rag-retrieval-plan.ts";
@@ -194,7 +195,7 @@ export async function collectRagEvidence(query: string, plan: RagRetrievalPlan, 
             throw new Error("Source changed");
           }
           revision = page.coverage.revision; coverage.totalDays = page.coverage.totalDays;
-          register(page.contexts);
+          register(page.contexts.map(item => ({ ...item, excerpt: rangeExcerpt(item.content, query) })));
           coverage.readDates = [...new Set([...coverage.readDates, ...page.coverage.completedDates])];
           cursor = page.coverage.nextCursor || undefined;
           if (!cursor) coverage.status = page.coverage.totalDays === 0 ? "empty" : run.sourceChanged || run.stopReason === "evidence_limit" || coverage.readDates.length !== coverage.totalDays ? "partial" : "complete";

@@ -209,11 +209,15 @@ export function normalizeRagAnswer(
     ? answer.search(/^#{1,6}\s*通用知识补充\s*$/m) : -1;
   const excluded = excludedSourceLabelRanges(answer);
   // Keep the identity supplied to the model, including labels retained in literal code.
-  const normalizedAnswer = answer.replace(/\[([Ss]\d+)\]|\b(S\d+)\b/g, (full, bracketed: string | undefined, bare: string | undefined, offset: number) => {
+  const labels = /[\[［【][ \t]*(?:(日志|[Ww]iki)[ \t]*)?([Ss]\d+)(?:[ \t]*[（(]([^\n\r()（）\[\]［］【】]{1,120})[）)])?[ \t]*[\]］】]|\b(S\d+)\b/g;
+  const normalizedAnswer = answer.replace(labels, (full, kind: string | undefined, bracketed: string | undefined,
+    detail: string | undefined, bare: string | undefined, offset: number) => {
     if (excluded.some(([start, end]) => offset >= start && offset < end)) return full;
-    const sourceId = bracketed?.toUpperCase() || bare!;
+    if (detail && !kind) return full;
+    const sourceId = (bracketed || bare!).toUpperCase();
     if (supplement >= 0 && offset >= supplement) return bracketed ? "" : full;
-    if (!sourceById.has(sourceId)) {
+    const source = sourceById.get(sourceId);
+    if (!source || (kind && kind !== "日志") || (detail && detail.trim() !== source.date)) {
       if (bracketed) invalid = true;
       return bracketed ? "" : full;
     }

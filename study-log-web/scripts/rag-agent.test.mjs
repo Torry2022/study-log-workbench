@@ -425,7 +425,7 @@ test('ordinary facts reply directly, literal lookup bypasses tools, and no leads
 
 test('first answer can identify an unread part before the existing read loop', async t => {
   const tail = 'Beta 的条件是来源一致且明确确认，缺少确认不能继续。';
-  const mcp = await fixture(t, `## 2026-09-01\n\n### Alpha\n${'Alpha 过程记录。'.repeat(1600)}\n\n${tail}`);
+  const mcp = await fixture(t, `## 2026-09-01\n\n### Alpha\nAlpha 和 Beta 的条件是什么？详见文末。\n${'Alpha 过程记录。'.repeat(1600)}\n\n${tail}`);
   const run = new EvidenceRun(new AbortController().signal);
   await collectRagEvidence('Alpha 和 Beta 的条件是什么？', {strategy:'relevance'}, run, mcp);
   assert.ok(run.contexts.some(item=>item.truncated));
@@ -644,7 +644,7 @@ test('an empty concurrent search cannot claim sources added by another search', 
 
 test('multiple missing points on one registered day share a single read without cutting off the next answer',async t=>{
   const tail='Alpha的条件是明确确认，未确认不得写入。';
-  const mcp=await fixture(t,`## 2026-09-01\n\n### Alpha\n${'Alpha背景。'.repeat(2400)}\n\n${tail}`);
+  const mcp=await fixture(t,`## 2026-09-01\n\n### Alpha\nAlpha的条件是什么？详见文末。\n${'Alpha背景。'.repeat(2400)}\n\n${tail}`);
   const run=new EvidenceRun(new AbortController().signal);
   await collectRagEvidence('Alpha的条件是什么？',{strategy:'relevance'},run,mcp);
   assert.deepEqual(run.availableReadDates(),['2026-09-01']);

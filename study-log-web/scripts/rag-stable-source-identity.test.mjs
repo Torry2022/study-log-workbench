@@ -33,3 +33,23 @@ test("orphaned citation markers cannot silently leave a confident short answer",
   assert.deepEqual(extra.citations, []);
   assert.doesNotMatch(extra.answer, /S1/);
 });
+
+test("source annotations become clickable labels only for matching evidence outside literal Markdown", () => {
+  const log = source("S3", 0);
+  const claim = "本轮只回答笔记里记录的两个操作分别适用哪些情况。";
+  const reference = "［日志 S3（2024-01-01）］";
+  const literal = " `［S42］` [［S42］](https://example.test/S42)";
+  const result = normalizeRagAnswer(claim + reference + "【s3】" + literal, [log]);
+  assert.equal(result.answer, claim + "[S3][S3]" + literal);
+  assert.deepEqual(result.citations, [log]);
+  assert.equal(result.groundingWarning, undefined);
+  assert.deepEqual(normalizeRagAnswer(result.answer, result.citations), result);
+  for (const label of ["［日志 S3（2024-01-02）］", "［Wiki S3］", "【S23】"]) {
+    const invalid = normalizeRagAnswer("已经实施" + label, [log]);
+    assert.ok(invalid.groundingWarning);
+    assert.deepEqual(invalid.citations, []);
+  }
+  const general = normalizeRagAnswer("## 通用知识补充\n" + reference, [log], "logs_and_general");
+  assert.deepEqual(general.citations, []);
+  assert.doesNotMatch(general.answer, /S3/);
+});

@@ -33,7 +33,7 @@ export function useReferenceTarget(active: boolean, revision: number,
     return () => { pending.current?.(null); pending.current = null; };
   }, [active, revision]);
 
-  async function resolve(day: DayEntry, target: Target, draft?: string) {
+  async function resolve(day: DayEntry, target: Target, draft?: string, reviewed = false) {
     if (!target.title && !target.id) return "";
     const body = draft ?? toEditableDayBody(day.date, day.content);
     const headings = buildMarkdownOutline(body).filter(heading => heading.level === 3);
@@ -41,6 +41,7 @@ export function useReferenceTarget(active: boolean, revision: number,
     if (known && known.text === target.title) return known.id;
     const matches = internalLinkHeadings(headings, target.title);
     if (matches.length === 1) return matches[0].id;
+    if (!matches.length && reviewed) return "";
     if (!matches.length) {
       const accepted = await confirm({ title: "未找到目标小节", message: `${day.date} 的日志中找不到“${target.title}”。标题可能已更改，仍可查看当天的日志。`, confirmLabel: "查看当天" });
       return accepted ? "" : null;

@@ -2,13 +2,13 @@
 
 import { formatPlatformCredit } from "@/lib/platform-credit";
 import type { PlatformModelController } from "@/hooks/use-platform-model";
-import { RagHistoryNavigation, type RagHistoryControl } from "./RagHistoryNavigation";
+import { RagHistoryNavigation, sourcePosition, useRagHistoryPlacement, type RagHistoryControl, type RagHistoryPosition } from "./RagHistoryNavigation";
 
 import "@/app/rag-workspace.css";
 
 import { ArrowDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileText, LoaderCircle, MessageSquareText, Pencil, RotateCcw, Send, Square } from "lucide-react";
 import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RagSources, type RagSourceRequest } from "@/components/RagSources";
+import { RagSources } from "@/components/RagSources";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { PageToolbar, WorkspaceState } from "@study-log/ui";
 import type { RagAnswerMode, RagChatMessage, RagCitation } from "@/lib/rag-types";
@@ -20,12 +20,12 @@ import { ragTimeSeparators } from "@/lib/rag-message-time";
 
 const RagAnswerBody = memo(function RagAnswerBody({ message, content, enabled, themeMode, onCitation }: {
   message: RagAnswerMessage; content: string; enabled: boolean; themeMode: "light" | "dark";
-  onCitation: (messageId: string, citation: RagCitation, open?: boolean) => void;
+  onCitation: (messageId: string, citation: RagCitation, target: HTMLButtonElement, quote?: string) => void;
 }) {
   const sourceIds = useMemo(() => (message.citations || []).map(citation => citation.sourceId), [message.citations]);
-  const openSource = useCallback((sourceId: string) => {
+  const openSource = useCallback((sourceId: string, target: HTMLButtonElement, quote?: string) => {
     const citation = message.citations?.find(item => item.sourceId === sourceId);
-    if (citation) onCitation(message.id, citation, true);
+    if (citation) onCitation(message.id, citation, target, quote);
   }, [message.id, message.citations, onCitation]);
   return <MarkdownPreview content={content} active={enabled} themeMode={themeMode} citationSourceIds={sourceIds} onCitationLink={openSource} />;
 });
@@ -69,7 +69,7 @@ interface RagWorkspaceProps {
   onSubmit: () => void;
   onStop: () => void;
   onRegenerate: (answerId: string) => void;
-  onCitation: (citation: RagCitation) => void;
+  onCitation: (citation: RagCitation, quote?: string) => void;
 }
 
 export function RagWorkspace({
@@ -127,8 +127,7 @@ export function RagWorkspace({
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [composerHidden, setComposerHidden] = useState(false);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
-  const [sourceRequest, setSourceRequest] = useState<RagSourceRequest | null>(null);
-  const sourceToken = useRef(0);
+  const historySnapshot = useRef<RagHistoryPosition | undefined>(undefined);
   const enabled = active && visible;
   const output = messages.at(-1);
   const presented = useSmoothRagAnswer(output, generating, sessionNavigationToken, answerStartToken, enabled);
@@ -218,6 +217,9 @@ export function RagWorkspace({
     textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
     if (atBottom) { readingAnchorRef.current = null; followLatest(); }
   }, [enabled, canAsk, question, followLatest]);
+
+  useRagHistoryPlacement(workspaceRef, sessionNavigationToken, !initializing && messages.length > 0,
+    history?.readingPosition, () => { followOutputRef.current = true; followLatest(); }, enabled);
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -384,13 +386,12 @@ export function RagWorkspace({
     copyResetTimerRef.current = setTimeout(() => setCopiedMessageId(null), 1600);
   }
 
-  const toggleCitation = useCallback((messageId: string, citation: RagCitation, open = false) => {
-    if (open) {
-      followOutputRef.current = false;
-      readingAnchorRef.current = null;
-      setSourceRequest({ messageId, sourceId: citation.sourceId, token: ++sourceToken.current });
-    }
-  }, []);
+  const openCitation = useCallback((messageId: string, citation: RagCitation, target: HTMLButtonElement, quote?: string) => {
+    followOutputRef.current = false;
+    readingAnchorRef.current = null;
+    historySnapshot.current = sourcePosition(messageId, citation.sourceId, target);
+    onCitation(citation, quote);
+  }, [onCitation]);
 
   const preserveSourceScroll = (followAtBottom: boolean) => {
     followOutputRef.current = followAtBottom && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= 32;
@@ -438,9 +439,8 @@ export function RagWorkspace({
     <div onPointerDownCapture={releaseFollowing} onKeyDownCapture={releaseFollowing} ref={workspaceRef} data-history-paginated={Boolean(history?.window?.paginated)} className={`rag-workspace${messages.length > 0 ? " has-messages" : ""}`} hidden={!enabled}>
       <div className="rag-feedback">{feedback}</div>
       <div className="rag-conversation" aria-live="polite">
-        <RagHistoryNavigation history={history} root={workspaceRef} messages={messages} navigationToken={sessionNavigationToken} initializing={initializing} enabled={enabled}
-          onNavigate={() => { followOutputRef.current = false; readingAnchorRef.current = null; }}
-          onInitialEnd={() => { followOutputRef.current = true; followLatest(); }} />
+        <RagHistoryNavigation history={history} snapshot={historySnapshot} root={workspaceRef} messages={messages} navigationToken={sessionNavigationToken} enabled={enabled}
+          onNavigate={() => { followOutputRef.current = false; readingAnchorRef.current = null; }} />
         {questionEdit?.orphaned && <div className="rag-question-editor" role="alert">
           <div className="rag-message-state error">原问题已不在当前会话中，修改稿仍保留。</div>
           <textarea readOnly={!canAsk} aria-label="保留的修改稿" value={questionEdit.body} maxLength={2000}
@@ -477,7 +477,7 @@ export function RagWorkspace({
                     {message.content ? (
                       <div className="rag-answer">
                         <RagAnswerBody message={message} content={index === messages.length - 1 ? presented.content : message.content}
-                          enabled={enabled} themeMode={themeMode} onCitation={toggleCitation} />
+                          enabled={enabled} themeMode={themeMode} onCitation={openCitation} />
                       </div>
                     ) : message.status === "streaming" ? (
                       <div className="rag-answer-pending" role="status">
@@ -515,7 +515,8 @@ export function RagWorkspace({
                       </div>
                     )}
                     <RagSources key={message.id} messageId={message.id} periodLabel={message.periodLabel} citations={message.citations || []}
-                      request={sourceRequest?.messageId === message.id ? sourceRequest : null} onOpen={onCitation} onDisclosure={preserveSourceScroll} />
+                      initialView={history?.sourceViews.get(message.id)} onView={view => history?.sourceViews.set(message.id, view)}
+                      onOpen={openCitation} onDisclosure={preserveSourceScroll} />
                     {message.saveError && <div className="rag-message-state error" role="alert">{message.saveError}</div>}
                     {message.saving && <div className="rag-message-state note" role="status">正在保存问答历史…</div>}
                     {(message.content && message.status !== "streaming" || (message.versions?.length || 0) > 1) && (

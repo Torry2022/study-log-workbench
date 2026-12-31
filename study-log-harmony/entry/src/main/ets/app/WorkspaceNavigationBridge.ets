@@ -46,7 +46,7 @@ export class WorkspaceNavigationCommands {
   changeServer: () => void = () => {};
   refreshNavigation: () => Promise<void> = async () => {};
   searchResult: (result: LogSearchResult) => void = () => {};
-  citation: (date: string, heading: string, index: number) => void = () => {};
+  citation: (date: string, heading: string, index: number, evidence: string) => void = () => {};
   noteLink: (date: string, heading: string) => void = () => {};
   favorite: (favorite: FavoriteHeading) => void = () => {};
   statsEntry: (entry: StatsTarget) => void = () => {};

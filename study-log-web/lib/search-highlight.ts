@@ -69,3 +69,29 @@ export function createTextHighlightPlugin(target: TextHighlight | undefined, mar
     visit(tree, target.line);
   };
 }
+
+// Only mark text whose parser offsets can be verified against the current source.
+export function markAnswer(tree: Root | Element, markdown: string, start: number, end: number) {
+  for (let i = tree.children.length - 1; i >= 0; i--) {
+    const child = tree.children[i];
+    if (child.type === "element") {
+      markAnswer(child, markdown, start, end);
+      continue;
+    }
+    if (child.type !== "text" || tree.type !== "element" || !child.value.trim()) continue;
+    let offset = child.position?.start.offset;
+    if (offset === undefined && tree.tagName === "code" && tree.position) {
+      const { start: from, end: to } = tree.position;
+      const at = markdown.slice(from.offset, to.offset).indexOf(child.value.trimEnd());
+      if (at >= 0 && from.offset !== undefined) offset = from.offset + at;
+    }
+    if (offset === undefined || offset >= end || offset + child.value.length <= start ||
+      !markdown.startsWith(child.value.trimEnd(), offset)) continue;
+    const a = Math.max(0, start - offset), b = Math.min(child.value.length, end - offset);
+    if (!child.value.slice(a, b).trim()) continue;
+    tree.children.splice(i, 1, sliceMarkdownText(child, 0, a),
+      { type: "element", tagName: "mark", properties: { className: ["search-hit-highlight", "answer-hit"] },
+        children: [sliceMarkdownText(child, a, b)] },
+      sliceMarkdownText(child, b));
+  }
+}

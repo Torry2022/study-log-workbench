@@ -24,7 +24,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { MermaidBlock } from "@/components/MermaidBlock";
 import { withBasePath } from "@/lib/base-path";
-import { createTextHighlightPlugin, sliceMarkdownText, type TextHighlight } from "@/lib/search-highlight";
+import { precedingQuote, type AnswerHit } from "@/lib/answer-location";
+import { markAnswer, createTextHighlightPlugin, sliceMarkdownText, type TextHighlight } from "@/lib/search-highlight";
 import { buildMarkdownOutline, type MarkdownHeading } from "@/lib/markdown-outline";
 import { useDialogExit } from "@study-log/ui";
 
@@ -35,9 +36,10 @@ interface MarkdownPreviewProps {
   containerRef?: Ref<HTMLElement>;
   themeMode?: "light" | "dark";
   textHighlight?: TextHighlight;
+  answerHit?: AnswerHit;
   onInternalLink?: (target: InternalLinkTarget, link: HTMLAnchorElement) => void;
   citationSourceIds?: string[];
-  onCitationLink?: (sourceId: string) => void;
+  onCitationLink?: (sourceId: string, target: HTMLButtonElement, quote?: string) => void;
 }
 
 export interface InternalLinkTarget {
@@ -460,10 +462,10 @@ function remarkCjkStrong(source: string) {
         /^\*\*(?=[\p{L}\p{N}])/u.test(suffix.value)
       ) {
         const prefix = child.value.slice(0, -2);
-        if (prefix) nextChildren.push({ ...child, value: prefix });
+        if (prefix) nextChildren.push(sliceMarkdownText(child, 0, prefix.length));
         nextChildren.push({ type: "strong", children: [inlineCode] });
         const remainder = suffix.value.slice(2);
-        if (remainder) nextChildren.push({ ...suffix, value: remainder });
+        if (remainder) nextChildren.push(sliceMarkdownText(suffix, 2));
         index += 2;
         continue;
       }
@@ -563,6 +565,7 @@ function MarkdownPreviewComponent({
   containerRef,
   themeMode = "light",
   textHighlight,
+  answerHit,
   onInternalLink,
   citationSourceIds = [],
   onCitationLink
@@ -626,8 +629,13 @@ function MarkdownPreviewComponent({
     }
   }), [themeMode]);
   const textHighlightPlugin = useMemo(
-    () => createTextHighlightPlugin(textHighlight, renderedContent),
-    [textHighlight, renderedContent]
+    () => {
+      if (!answerHit || answerHit.body !== content) return createTextHighlightPlugin(textHighlight, renderedContent);
+      const offset = (index: number) => renderedContent === content ? index : normalizeLatexDelimiters(content.slice(0, index)).length;
+      const start = offset(answerHit.start), end = offset(answerHit.end);
+      return () => (tree: Parameters<typeof markAnswer>[0]) => markAnswer(tree, renderedContent, start, end);
+    },
+    [textHighlight, answerHit, content, renderedContent]
   );
   const dragStateRef = useRef<{
     pointerId: number;
@@ -848,7 +856,13 @@ function MarkdownPreviewComponent({
             <button
               className="markdown-citation-link"
               type="button"
-              onClick={() => linkHandlers.current.onCitationLink?.(citationSourceId)}
+              onClick={event => {
+                const button = event.currentTarget;
+                const before = document.createRange();
+                before.selectNodeContents(button.closest("p, li, td") || button.parentElement!);
+                before.setEndBefore(button);
+                linkHandlers.current.onCitationLink?.(citationSourceId, button, precedingQuote(before.toString()));
+              }}
               title={`查看来源 ${citationSourceId}`}
               aria-label={`查看来源 ${citationSourceId}`}
             >

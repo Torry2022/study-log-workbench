@@ -48,6 +48,7 @@ interface Editing {
   onDelete: () => void; onBackups: () => void;
 }
 interface Props {
+  answerHit?: import("@/lib/answer-location").AnswerHit | null;
   onHeadingLocated?: (date: string, heading: string, found: boolean) => void;
   onPositionReady: () => void;
   onCancelTransition: () => void;
@@ -77,7 +78,7 @@ interface Props {
   onNavigate: (date: string, heading?: string) => Promise<boolean>;
 }
 
-export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, onSearchLocated, onClearSearch, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
+export function LogReader({ answerHit, captureReader, restored, onOpenLink, onHeadingLocated, onPositionReady, onCancelTransition, reloadContext, reloadNavigation, hasLogs, onOpenAi, onOpenFavorites, navigation, editing, search, onSearchLocated, onClearSearch, favorites, exporting, active, navigationRevision, day, date, heading, scrollTarget, loading, error, theme, reading, onReading, onRetry, onNavigate }: Props) {
   useEffect(() => {
     if (!active || editing.mode !== "preview" || editing.busy || loading) return;
     const keydown = (event: KeyboardEvent) => {
@@ -428,8 +429,17 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
   useLayoutEffect(() => {
     if (!active || !ready || loading || reloadRoute.current === navigationRevision ||
       placedRevision.current === navigationRevision) return;
+    if (!restored && answerHit && answerHit.body !== content && !editing.dirty &&
+      day && toEditableDayBody(day.date, day.content) === answerHit.body) return;
     placedRevision.current = navigationRevision;
     if (!restored) {
+      if (answerHit && preview.current?.querySelector("mark.answer-hit")) {
+        return followReadingLayout(preview.current, toolbar.current, () => {
+          const mark = preview.current?.querySelector("mark.answer-hit");
+          if (mark) window.scrollBy({ top: mark.getBoundingClientRect().top - headingLandingLine() - 12, behavior: "instant" });
+        });
+      }
+      if (answerHit) setLinkError("预览中无法标出原句，请对照原文核实。");
       if (scrollTarget !== null) { window.scrollTo({ top: scrollTarget, behavior: "instant" }); return; }
       if (!heading) { window.scrollTo({ top: 0, behavior: "instant" }); return; }
       const target = headings.find(item => item.id === heading) || findInternalLinkHeading(headings, heading);
@@ -456,7 +466,7 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
       }
     };
     return followReadingLayout(preview.current, toolbar.current, reposition);
-  }, [active, ready, loading, date, restored, heading, scrollTarget, navigationRevision, onHeadingLocated]);
+  }, [active, ready, loading, date, restored, heading, scrollTarget, navigationRevision, onHeadingLocated, answerHit, content]);
   useEffect(() => { if (mode !== "preview" && search) onClearSearch(); }, [mode, search, onClearSearch]);
   const readingSearch = useReadingSearch({
     search: active && editorReady && !loading && !error && mode === "preview" && search?.date === date ? search : null,
@@ -581,7 +591,7 @@ export function LogReader({ captureReader, restored, onOpenLink, onHeadingLocate
       {mode === "preview" && reloadLoading}
       {showInitialLoading ? <WorkspaceState kind="loading" title={date ? `正在加载 ${date}` : "正在加载日志"} className="preview-loading" /> : blockingError ? <WorkspaceState kind="error" title="日志加载失败" description={blockingError} className="preview-empty" actions={<button className="button secondary" type="button" onClick={onRetry}><RefreshCw size={15} />重新加载</button>} /> : <WorkspaceState kind="empty" icon={FileText} title={date ? "暂无正文" : hasLogs ? "未选择日志" : "暂无学习日志"} description={date ? "切换到“源码”，写下这一天的学习内容。" : hasLogs ? "选择一个日期，查看当天的学习内容。" : "点击“今天”，记下今天学到的内容。"} layout="module" className="log-empty-state" />}
     </div>{(showInitialLoading || blockingError || reloadContext?.outline.length) && mode === "preview" && <nav className="preview-outline" aria-label="当前日志大纲" aria-busy="true"><div className="preview-outline-inner"><div className="preview-outline-title">目录</div>{reloadContext?.outline.length ? <div className="preview-outline-list">{reloadContext.outline.map(item => <div className={`outline-row${item.id === reloadContext.activeHeadingId ? " active" : ""}`} key={item.id}><button className="outline-item" type="button" disabled>{item.text}</button>{item.level === 3 && <button className="outline-favorite" type="button" disabled aria-label={`收藏 ${item.text}`}><Star size={14} /></button>}</div>)}</div> : <WorkspaceState kind={blockingError ? "error" : "loading"} layout="compact" title={blockingError ? "等待日志重新加载" : "正在加载目录"} />}</div></nav>}</div> : <div className={`preview-workspace${headings.length && mode === "preview" ? " has-outline" : ""}`}>
-      <div className="preview-pane">{mode === "preview" && reloadLoading}<MarkdownPreview active={active} containerRef={preview} content={content} headings={headings} themeMode={theme} textHighlight={readingSearch.textHighlight} onInternalLink={openInternalLink} />
+      <div className="preview-pane">{mode === "preview" && reloadLoading}<MarkdownPreview active={active} containerRef={preview} content={content} headings={headings} themeMode={theme} answerHit={mode === "preview" && !search ? answerHit ?? undefined : undefined} textHighlight={readingSearch.textHighlight} onInternalLink={openInternalLink} />
         {!reading && <button className="reading-mode-entry preview-reading-mode-entry" type="button" aria-label="进入阅读模式" title="进入阅读模式" onClick={() => changeReading(true)}><Maximize2 size={18} /></button>}
       </div>{headings.length > 0 && mode === "preview" && renderOutline(false)}
     </div>}

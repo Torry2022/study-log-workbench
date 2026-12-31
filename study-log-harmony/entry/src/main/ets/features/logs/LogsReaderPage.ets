@@ -678,7 +678,7 @@ export struct LogsReaderPage {
       this.targetHeadingsOnly = target.headingsOnly ?? false;
       this.targetIgnoreCase = target.ignoreCase ?? true;
       this.targetRevision++;
-    }, target.kind === 'internal' ? target.heading : '');
+    }, target.kind === 'internal' ? target.heading : '', target.kind === 'citation');
   }
 
   private iconHeaderWidth(): number {
@@ -1585,13 +1585,13 @@ export struct LogsReaderPage {
     return !!choice;
   }
 
-  private async loadTargetDate(date: string, apply: () => void, heading: string = ''): Promise<void> {
+  private async loadTargetDate(date: string, apply: () => void, heading: string = '', verifySource: boolean = false): Promise<void> {
     const lifecycle = this.lifecycle;
     const revision = ++this.linkRevision;
     this.linkChoice = undefined;
     this.linkDate = date;
     this.linkHeading = heading;
-    if (this.session.day?.date !== date) {
+    if (this.session.day?.date !== date || (verifySource && !this.session.isDirty())) {
       if (date.slice(0, 7) !== this.logNavigation.month) await this.loadDays(date.slice(0, 7), date);
       else await this.loadDay(date);
     } else if (heading) {
@@ -1602,7 +1602,7 @@ export struct LogsReaderPage {
     if (lifecycle !== this.lifecycle || this.linkRevision !== revision) return;
     this.linkDate = '';
     this.linkHeading = '';
-    if (this.session.day?.date !== date || (heading && !this.linkChoice)) {
+    if (this.session.day?.date !== date || (verifySource && this.readFailed) || (heading && !this.linkChoice)) {
       this.workspaceTransition.finish('document');
       this.logNavigationFailed(date);
       return;
@@ -1645,9 +1645,6 @@ export struct LogsReaderPage {
       appFeedback.show(message, found ? 'success' : 'warning', 3600, 'navigation');
     } else if (kind === 'favorite') {
       appFeedback.show(found ? '已定位到小节' : '已打开收藏日志，但未找到标题',
-        found ? 'success' : 'warning');
-    } else if (kind === 'citation') {
-      appFeedback.show(found ? '已定位到小节' : '已打开来源日志，但未找到引用小节',
         found ? 'success' : 'warning');
     } else if (kind === 'stats') {
       appFeedback.show(found ? '已定位到小节' : '已打开日志，但未找到统计小节',

@@ -316,7 +316,7 @@ export struct WorkspaceSurface {
       selectedModule: this.selectedModule, outgoingTab: this.modules.outgoingTab, moduleReveal: this.modules.moduleReveal,
       wide: this.wide, themePreference: this.themePreference,
       onSelect: (index: number) => this.onSelect(index),
-      onCitation: (date: string, heading: string, index: number) => this.navigationCommands.citation(date, heading, index),
+      onCitation: (date: string, heading: string, index: number, evidence: string) => this.navigationCommands.citation(date, heading, index, evidence),
       onNoteLink: (date: string, heading: string) => this.navigationCommands.noteLink(date, heading),
       onFavorite: (favorite: FavoriteHeading) => this.navigationCommands.favorite(favorite),
       onStatsEntry: (entry: StatsTarget) => this.navigationCommands.statsEntry(entry),

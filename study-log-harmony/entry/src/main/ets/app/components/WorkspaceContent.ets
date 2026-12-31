@@ -30,7 +30,7 @@ export struct WorkspaceContent {
   @StorageProp('pref_favoritesView') private favoritesViewMode: string = 'list';
   @BuilderParam logContent: () => void;
   onSelect: (index: number) => void = () => {};
-  onCitation: (date: string, heading: string, index: number) => void = () => {};
+  onCitation: (date: string, heading: string, index: number, evidence: string) => void = () => {};
   onNoteLink: (date: string, heading: string) => void = () => {};
   onFavorite: (favorite: FavoriteHeading) => void = () => {};
   onStatsEntry: (entry: StatsTarget) => void = () => {};
@@ -65,8 +65,8 @@ export struct WorkspaceContent {
             onScrollStateChange: (scrolled: boolean) => this.modules.qaScrolled = scrolled,
             onLoadingHintChange: (placement: LoadingHintPlacement) => this.modules.qaLoadingHint = placement,
             onOpenLog: () => this.onSelect(0),
-            onCitation: (date: string, heading: string, headingIndex: number) =>
-              this.onCitation(date, heading, headingIndex) }).layoutWeight(1)
+            onCitation: (date: string, heading: string, headingIndex: number, evidence: string) =>
+              this.onCitation(date, heading, headingIndex, evidence) }).layoutWeight(1)
       }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))
         .visibility((this.selectedModule === 3) || this.outgoingTab === 3 ? Visibility.Visible : Visibility.None)
         .opacity((this.selectedModule === 3) ? this.moduleReveal : 1)

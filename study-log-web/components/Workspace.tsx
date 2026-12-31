@@ -46,6 +46,8 @@ import { HighlightReviewDialog } from "./HighlightReviewDialog";
 import { useNoteCandidates } from "@/hooks/use-note-candidates";
 import { NoteCandidateExtractor } from "./NoteCandidateExtractor";
 import { useRag } from "@/hooks/use-rag";
+import { useAnswerLocation } from "./AnswerLocation";
+import { answerSection, type AnswerHit } from "@/lib/answer-location";
 import { RagWorkspace } from "./RagWorkspace";
 import { RagHistorySidebar } from "./RagHistorySidebar";
 import type { RagCitation } from "@/lib/rag-types";
@@ -163,6 +165,8 @@ export function Workspace() {
   const [deleting, setDeleting] = useState(false);
   const [operationError, setOperationError] = useState("");
   const [navigationError, setNavigationError] = useState("");
+  const evidence = useAnswerLocation(active && logs.selection.view === "qa");
+  const [answerHit, setAnswerHit] = useState<AnswerHit | null>(null);
   const targets = useReferenceTarget(active, logs.navigationRevision, confirm);
   const pendingStatsLocation = useRef<{ date: string; heading: string } | null>(null);
   function closeGuide() {
@@ -287,18 +291,34 @@ export function Workspace() {
     finally { setDeleting(false); }
   };
   async function openSource(from: Exclude<ReadingOrigin, "search">, date: string,
-    target: Parameters<typeof targets.resolve>[1], link?: HTMLAnchorElement) {
+    target: Parameters<typeof targets.resolve>[1], link?: HTMLAnchorElement,
+    answer?: { citation: RagCitation; quote?: string }) {
     setNavigationError("");
     try {
       let heading = "";
+      let hit: AnswerHit | null = null;
+      let renamed = false;
       return await logs.openReference(date, {
         from, link, resolve: async day => {
           const body = draft.draft?.date === date && draft.dirty ? draft.draft.body : undefined;
-          const resolved = await targets.resolve(day, target, body);
+          if (answer) {
+            const content = body ?? toEditableDayBody(date, day.content);
+            const result = await evidence.verify(content, date, answer.citation.excerpt, answer.quote, date);
+            if (result === undefined) return null;
+            if (result) {
+              hit = result;
+              const section = answerSection(result, buildMarkdownOutline(content));
+              renamed = Boolean(target.title && section && section.text !== target.title);
+              return section?.id || "";
+            }
+          }
+          const resolved = await targets.resolve(day, target, body, Boolean(answer));
           if (resolved !== null) heading = resolved;
           return resolved;
         }
       }, () => {
+        setAnswerHit(hit);
+        if (renamed) setFeedback({ tone: "info", message: "小节标题或位置已变化，已按原文定位。" });
         pendingStatsLocation.current = from === "stats" && heading ? { date, heading } : null;
         setMode("preview"); setReading(false); clearSearch();
       });
@@ -314,9 +334,8 @@ export function Workspace() {
     if (!target.date) { setNavigationError("随记中的日志链接需要包含日期。"); return false; }
     return openSource("notes", target.date, { title: target.headingText || "" });
   };
-  const openRagCitation = (citation: RagCitation) => openSource("qa", citation.date, {
-    index: citation.headingIndex ?? undefined, title: citation.heading || ""
-  });
+  const openRagCitation = (citation: RagCitation, quote?: string) => openSource("qa", citation.date,
+    { title: citation.heading || "" }, undefined, { citation, quote });
   return <><WorkspaceChrome active={active} exporting={exporting} months={logs.months} days={logs.days}
     dayOperationBusy={draft.busy || deleting}
     openAiRequest={openAiRequest}
@@ -382,9 +401,9 @@ export function Workspace() {
           </>
         }}
         question={rag.question} stage={rag.stage} generating={rag.generating} themeMode={theme} answerMode={rag.answerMode} focusRequestToken={rag.focusToken} sessionNavigationToken={rag.navigationToken} answerStartToken={rag.answerStartToken}
-        onQuestionChange={rag.setQuestion} onAnswerModeChange={rag.setAnswerMode} onSubmit={() => void rag.submit()} onStop={rag.stop} viewingPreviousAnswer={rag.viewingPreviousAnswer} onAnswerVersion={rag.selectAnswerVersion} onSaveAnswer={id => void rag.saveAnswer(id)} onDiscardAnswer={id => void rag.discardAnswer(id)} onRegenerate={id => void rag.regenerate(id)} onCitation={citation => void openRagCitation(citation)} />
+        onQuestionChange={rag.setQuestion} onAnswerModeChange={rag.setAnswerMode} onSubmit={() => void rag.submit()} onStop={rag.stop} viewingPreviousAnswer={rag.viewingPreviousAnswer} onAnswerVersion={rag.selectAnswerVersion} onSaveAnswer={id => void rag.saveAnswer(id)} onDiscardAnswer={id => void rag.discardAnswer(id)} onRegenerate={id => void rag.regenerate(id)} onCitation={(citation, quote) => void openRagCitation(citation, quote)} />
     </div>
-    <div className="workspace-view" hidden={!logView}><LogReader onHeadingLocated={statsHeadingLocated} onPositionReady={completeTransition} onCancelTransition={cancelTransition} hasLogs={logs.months.length > 0} active={active && logView} favorites={favorites} exporting={exporting} day={logs.day} date={logs.selection.date} heading={logs.selection.heading}
+    <div className="workspace-view" hidden={!logView}><LogReader answerHit={logs.visit?.from === "qa" ? answerHit : null} onHeadingLocated={statsHeadingLocated} onPositionReady={completeTransition} onCancelTransition={cancelTransition} hasLogs={logs.months.length > 0} active={active && logView} favorites={favorites} exporting={exporting} day={logs.day} date={logs.selection.date} heading={logs.selection.heading}
       reloadContext={logs.reloadContext} reloadNavigation={{ months: logs.months, days: logs.days }}
       onOpenAi={() => setOpenAiRequest(value => value + 1)}
       onOpenFavorites={() => { void logs.selectView("favorites").then(accepted => { if (accepted) { clearSearch(); setReading(false); void favorites.reload(); } }); }}
@@ -413,6 +432,7 @@ export function Workspace() {
     <HighlightReviewDialog highlighting={highlighting} />
     {draftStorageError && (draft.dirty || notes.dirty) && <InlineStatus show><p className="status-line warning" role="status">本机草稿暂存不可用，请及时保存</p></InlineStatus>}
     {!confirmation && !guideOpen && !serviceInformationOpen && recovery.drafts.length > 0 && <DraftRecoveryDialog drafts={recovery.drafts} onKeep={recovery.dismiss} onDiscard={recovery.discard} onResume={continueDraft} />}
+    {evidence.prompt}
     {targets.picker}
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

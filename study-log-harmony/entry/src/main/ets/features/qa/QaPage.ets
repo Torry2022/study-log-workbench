@@ -87,7 +87,7 @@ export struct QaPage {
   onDraftChange: (dirty: boolean) => void = () => {};
   onPendingChange: (pending: boolean) => void = () => {};
   onQuestionEditsChange: (dirty: boolean) => void = () => {};
-  onCitation: (date: string, heading: string, headingIndex: number) => void = () => {};
+  onCitation: (date: string, heading: string, headingIndex: number, evidence: string) => void = () => {};
   onScrollStateChange: (scrolled: boolean) => void = () => {};
   onOpenLog: () => void = () => {};
   onOpenAiSettings: () => void = () => {};
@@ -500,10 +500,43 @@ export struct QaPage {
     return content;
   }
 
+  private sendQuestion(): void {
+    if (!this.data.viewingPreviousAnswer()) {
+      this.data.send();
+      return;
+    }
+    const session = this.data.sessionId, question = this.data.question;
+    const selected = this.data.answerMessages().slice(-1)[0]?.id;
+    AlertDialog.show({ title: '使用这个版本追问？', message: '发送后，这个版本将成为上一问的回答，后续追问会以它为准。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '使用此版本', action: () => {
+        if (session === this.data.sessionId && question === this.data.question &&
+          selected === this.data.answerMessages().slice(-1)[0]?.id) this.data.send();
+      } } });
+  }
+
+  private openAnswerSource(message: QaAnswerMessage, target: string): void {
+    const parts = target.split(':');
+    const matches = (message.citations || []).filter((item: RagCitation) => item.sourceId === parts[0]);
+    if (matches.length !== 1) {
+      appFeedback.show('无法确认这条来源，请展开回答下方的来源核对', 'warning');
+      return;
+    }
+    const source = matches[0], excerpt = source.excerpt || '';
+    const start = Number(parts[1]), length = Number(parts[2]);
+    const quote: string | null = start === -1 ? '' :
+      start >= 0 && length > 0 && start + length <= excerpt.length ? excerpt.slice(start, start + length) : null;
+    const evidence = JSON.stringify([excerpt, quote]);
+    this.pauseAnswerFollow();
+    this.onCitation(source.date || '', source.heading || '', source.headingIndex ?? -1, evidence);
+  }
+
   private async answerAction(id: string, action: string, target: string): Promise<void> {
     const message = this.data.answerMessages().find((item: QaAnswerMessage) => item.id === id);
     if (!message) return;
-    if (action === 'copy') {
+    if (action === 'source' && message.role === 'assistant') {
+      this.openAnswerSource(message, target);
+    } else if (action === 'copy') {
       await this.copyQaText(message.id, message.content);
     } else if (message.role === 'user') {
       if (action === 'edit') { this.followAnswer = false; this.data.beginQuestionEdit(id); }
@@ -664,10 +697,6 @@ export struct QaPage {
                   this.topDividerOffset = yOffset;
                   this.onScrollStateChange(yOffset > 0 && this.readerScrollOffset >= yOffset - 0.5);
                 },
-                onCitationLink: (date: string, heading: string, headingIndex: number) => {
-                  this.pauseAnswerFollow();
-                  this.onCitation(date, heading, headingIndex);
-                },
               })
                 .width('100%')
                 .height('100%')
@@ -736,7 +765,7 @@ export struct QaPage {
                           this.scheduleQuestionCaret(start + 1);
                           return true;
                         }
-                        if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.canAsk()) this.data.send(); return true; }
+                        if (workspaceKey(event, KeyCode.KEYCODE_ENTER)) { if (this.canAsk()) this.sendQuestion(); return true; }
                         return false;
                       })
                       .onKeyEvent((event: KeyEvent) => textNavigationKey(event))
@@ -774,7 +803,7 @@ export struct QaPage {
                         '正在保存回答' : '停止生成') : '发送问题')
                       .bindTips(this.data.sending ? (this.data.receivedDone || !!this.data.pendingWrite ?
                         '正在保存回答' : '停止生成') : '发送问题', WORKSPACE_TIPS)
-                      .onClick(() => this.data.sending ? this.data.stop() : this.data.send())
+                      .onClick(() => this.data.sending ? this.data.stop() : this.sendQuestion())
                     }
                     .width('100%')
                     .alignItems(VerticalAlign.Center)

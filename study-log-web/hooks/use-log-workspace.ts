@@ -129,7 +129,7 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
   }, [active]);
 
   useEffect(() => {
-    if (!visit || selection.view === "log" || visit.scroll === undefined) return;
+    if (!visit || selection.view === "log" || selection.view === "qa" || visit.scroll === undefined) return;
     const frame = requestAnimationFrame(() => window.scrollTo({ top: visit.scroll, behavior: "instant" }));
     return () => cancelAnimationFrame(frame);
   }, [selection.view, visit]);
@@ -284,6 +284,7 @@ export function useLogWorkspace(active: boolean, beforeLeave?: RefObject<() => P
     const commit = () => {
       if (attempt !== navigationAttempt.current) return;
       prepared.current = next.date === previous.date ? null : incoming;
+      if (incoming && next.date === previous.date && reference?.from === "qa") setDay(incoming.day);
       if (resetLogScroll) window.scrollTo({ top: 0, behavior: "instant" });
       setScrollTarget(null);
       setNavigationRevision(value => value + 1);

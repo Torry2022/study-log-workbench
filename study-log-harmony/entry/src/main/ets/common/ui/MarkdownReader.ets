@@ -407,6 +407,7 @@ export struct MarkdownReader {
       `changed: ${this.searchChanged}, excerpt: ${JSON.stringify(this.searchExcerpt)} }` : '';
     const afterRender = shouldApplyTarget ?
       (kind === 'return' ? `window.restoreReadingPosition(${JSON.stringify(this.returnPosition)})` :
+        kind === 'citation' ? `window.readerSearch.citation(renderedOutlineContent, ${query}, ${heading})` :
         kind === 'search' ? `window.scrollToText(${query}, ${this.targetIgnoreCase}, ${this.targetHeadingsOnly}${searchTarget})` :
         (this.targetHeading || this.targetHeadingId ?
           `window.${kind === 'internal' ? 'scrollToInternalHeading' : 'scrollToHeading'}(${heading}, ${this.targetHeadingIndex}, ${headingId})` : 'window.scrollToTop()')) :
@@ -543,7 +544,7 @@ export struct MarkdownReader {
     }
     if (url.startsWith('study-log://qa-answer?')) {
       const values = this.queryValues(url);
-      if (this.contentMode === 'qa' && values['id'] && ['copy', 'edit', 'version', 'regenerate', 'save', 'retry', 'discard'].includes(values['action'])) {
+      if (this.contentMode === 'qa' && values['id'] && ['source', 'copy', 'edit', 'version', 'regenerate', 'save', 'retry', 'discard'].includes(values['action'])) {
         this.onQaAnswerAction(values['id'], values['action'], values['target'] || '');
       }
       return true;

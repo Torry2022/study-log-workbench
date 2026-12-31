@@ -51,7 +51,13 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
     async remove(id) { removed.push(id); }
     async submit(input) { requests.push(clone(input)); this.callbacks.pending(input); }
   }
-  const requestJson = async path => {
+  const writes = [];
+  const requestJson = async (path, init) => {
+    if (path === `/api/rag/sessions/${id}` && init?.method === 'PUT') {
+      const body = JSON.parse(init.body); writes.push(body);
+      saved.messages = body.messages; saved.version = 'c'.repeat(64);
+      return { session: clone(saved) };
+    }
     if (path === '/api/rag/models' && catalogue) return catalogue();
     if (path === '/api/capabilities') {
       capabilityReads++;
@@ -97,7 +103,7 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
     createdAt: '2026-10-22T02:00:00Z', updatedAt: '2026-10-22T02:00:00Z', revision: 1,
     question: '修改问题', editMessageId: 'question', questionMessageId: undefined, replaceLast: false,
     mode: 'logs_only', state: 'failed', saveState: 'pending', partial: '', stage: '', error: '合成失败', saveError: '', result: null, ...values });
-  return { setService(value) { serviceEnabled = value; }, saved, requests, removed, options, settingsSaved() { window.dispatchEvent(new Event('study-log:ai-settings-saved')); }, get capabilityReads() { return capabilityReads; }, clients, routes, allocatedIds, legacyRequests, setInstance(value) { instanceId = value; }, task, render, settle, flushEffects, ApiRequestError, failRead(error) { readError = error; }, get ui() { return ui; },
+  return { setService(value) { serviceEnabled = value; }, saved, requests, writes, removed, options, settingsSaved() { window.dispatchEvent(new Event('study-log:ai-settings-saved')); }, get capabilityReads() { return capabilityReads; }, clients, routes, allocatedIds, legacyRequests, setInstance(value) { instanceId = value; }, task, render, settle, flushEffects, ApiRequestError, failRead(error) { readError = error; }, get ui() { return ui; },
     failCapabilities(error) { capabilityError = error; },
     holdCapabilities() { let release, start; const started = new Promise(resolve => start = resolve), wait = new Promise(resolve => release = resolve);
       capabilityGate = { start, wait }; return { started, release }; },
@@ -105,6 +111,37 @@ function fixture({ newSession = false, taskSupported = true, catalogue } = {}) {
       readGate = { start, wait }; return { started, release }; },
     feed: value => clients.at(-1).callbacks.task(value), dispose() { for (const slot of slots) slot?.cleanup?.(); } };
 }
+
+test('previewing a different last answer never switches follow-up sources without confirmation', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  const oldSource = { sourceId: 'S1', date: '2026-07-01', excerpt: '上次的来源' };
+  const latestSource = { ...oldSource, date: '2026-07-02', excerpt: '重新回答的来源' };
+  const previousAnswer = { ...f.saved.messages[1], citations: [oldSource] };
+  const latest = f.task({ editMessageId: undefined, questionMessageId: 'question', previousAnswer,
+    state: 'succeeded', saveState: 'saved', result: { answer: '重答[S1]', citations: [latestSource] } });
+  f.saved.messages[1] = { id: `${latest.id}:assistant`, role: 'assistant', content: '重答[S1]', citations: [latestSource] };
+  await f.settle(); await f.feed(latest); await f.settle();
+  assert.equal(f.ui.messages.at(-1).citations[0].date, latestSource.date);
+  f.ui.selectAnswerVersion('question', previousAnswer.id); f.render();
+  assert.equal(f.ui.messages.at(-1).citations[0].date, oldSource.date);
+  f.ui.setQuestion('这条依据是什么？'); f.render();
+  let confirm;
+  f.options.onConfirm = async options => { confirm = options; return false; };
+  await f.ui.submit(); f.render();
+  assert.equal(confirm?.title, '使用这个版本追问？');
+  assert.equal(confirm.confirmLabel, '使用此版本');
+  assert.equal(f.ui.question, '这条依据是什么？');
+  assert.equal(f.requests.length, 0); assert.equal(f.writes.length, 0);
+  assert.equal(f.saved.messages.at(-1).citations[0].date, latestSource.date);
+  f.options.onConfirm = async () => true;
+  await f.ui.submit(); f.render();
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.saved.messages.at(-1).id, previousAnswer.id);
+  assert.deepEqual(f.saved.messages.at(-1).citations, [oldSource]);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].question, '这条依据是什么？');
+  assert.equal(f.requests[0].baseVersion, f.saved.version);
+});
 
 test('the first history frame is loading rather than a confirmed empty history', async t => {
   const f = fixture(); t.after(() => f.dispose());

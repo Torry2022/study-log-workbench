@@ -396,7 +396,7 @@ struct Index {
     };
     commands.refreshNavigation = async (): Promise<void> => { if (active()) await this.refreshNavigationLists(); };
     commands.searchResult = (result: LogSearchResult): void => { if (active()) this.selectSearchResult(result); };
-    commands.citation = (date: string, heading: string, index: number): void => { if (active()) this.openQaCitation(date, heading, index); };
+    commands.citation = (date: string, heading: string, index: number, evidence: string): void => { if (active()) this.openQaCitation(date, heading, index, evidence); };
     commands.noteLink = (date: string, heading: string): void => { if (active()) this.openNoteLink(date, heading); };
     commands.favorite = (favorite: FavoriteHeading): void => { if (active()) this.openFavorite(favorite); };
     commands.statsEntry = (entry: StatsTarget): void => { if (active()) this.openStatsEntry(entry); };
@@ -598,8 +598,8 @@ struct Index {
     }, entry.date);
   }
 
-  private openQaCitation(date: string, heading: string, headingIndex: number): void {
-    this.openLogSource({ date: date, heading: heading, headingIndex: headingIndex, headingId: '', kind: 'citation' });
+  private openQaCitation(date: string, heading: string, headingIndex: number, evidence: string): void {
+    this.openLogSource({ date: date, heading: heading, headingIndex: headingIndex, headingId: '', kind: 'citation', query: evidence });
   }
 
   private openNoteLink(date: string, heading: string): void {

@@ -9,7 +9,40 @@ function createReaderSearch(reader, bar, locate) {
   let state;
   let highlight;
 
+  let citationMarks = [];
+  function citation(markdown, evidence, oldTitle, scroll = true) {
+    clear();
+    const wiki = reader.classList.contains('wiki-document');
+    const [excerpt, quote, original] = JSON.parse(evidence || '["",""]');
+    const hit = verifyCitation(original ?? markdown, excerpt, quote, wiki);
+    const notice = hit.notice;
+    if (hit.needle) citationMarks = markCitation(reader, hit);
+    const first = citationMarks[0];
+    const heading = first && Array.from(reader.querySelectorAll(':scope > h3')).reverse().find(item =>
+      item.contains(first) || (item.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const current = wiki ? reader.querySelector('.wiki-topic-heading h1')?.textContent : heading?.textContent;
+    const renamed = first && oldTitle && headingWithoutNumber(current || '') !== headingWithoutNumber(oldTitle);
+    const message = notice || (!first ? '已在源码中核对到摘录，阅读视图无法精确定位。' :
+      renamed ? (wiki ? '主题标题已变化，已定位到原文。' : '所在小节已变化，已定位到原文。') : '');
+    state = { evidence, oldTitle, first: reader.firstElementChild };
+    bar.hidden = !message;
+    bar.classList.add('citation');
+    section.textContent = message;
+    steps.forEach(button => { button.hidden = true; });
+    sourceLabel.hidden = source.hidden = !!first || !excerpt;
+    sourceLabel.textContent = '回答时的摘录';
+    source.textContent = source.hidden ? '' : excerpt;
+    bar.querySelector('[data-close]').setAttribute('aria-label', '关闭来源核对');
+    if (scroll) locate(first || reader, heading);
+    return !!first;
+  }
+
   function clear() {
+    citationMarks.forEach(removeSearchHighlight);
+    citationMarks = [];
+    bar.classList.remove('citation');
+    sourceLabel.textContent = '仅源码';
+    bar.querySelector('[data-close]').setAttribute('aria-label', '关闭搜索定位');
     if (highlight) removeSearchHighlight(highlight);
     highlight = state = null;
     bar.hidden = true;
@@ -149,6 +182,7 @@ function createReaderSearch(reader, bar, locate) {
 
   function snapshot() {
     if (!state) return null;
+    if (state.evidence) return { evidence: state.evidence, oldTitle: state.oldTitle, sourceScroll: source.scrollTop };
     const { query, ignoreCase, headingsOnly, hits, current, target } = state;
     const hit = hits[current];
     return { query, ignoreCase, headingsOnly, target: {
@@ -159,6 +193,7 @@ function createReaderSearch(reader, bar, locate) {
 
   function refresh(scroll) {
     if (!state || state.first === reader.firstElementChild) return;
+    if (state.evidence) return citation(renderedOutlineContent, state.evidence, state.oldTitle, scroll);
     const { pattern, target, current, hits } = state;
     state.first = reader.firstElementChild;
     state.hits = collect(renderedOutlineContent, pattern, state.headingsOnly, target);
@@ -176,9 +211,14 @@ function createReaderSearch(reader, bar, locate) {
   });
   function restore(markdown, saved, changed) {
     if (!saved) return true;
+    if (saved.evidence) {
+      citation(markdown, saved.evidence, saved.oldTitle, false);
+      source.scrollTop = saved.sourceScroll;
+      return true;
+    }
     if (!open(markdown, saved.query, saved.ignoreCase, saved.headingsOnly, { ...saved.target, changed }, false)) return false;
     if (!source.hidden) source.scrollTop = saved.sourceScroll;
     return true;
   }
-  return { open, clear, refresh, snapshot, restore };
+  return { open, citation, clear, refresh, snapshot, restore };
 }

@@ -14,6 +14,8 @@ import { ragAnswerVersions } from "@/lib/rag-answer-versions";
 import { ragTaskActive, type RagTask, type RagTaskSummary } from "@/lib/rag-task-types";
 import { originalRagMessageTimes, ragSessionTimes, withAnswerPeriods } from "@/lib/rag-message-time";
 import { completeRagSession, reopenRagHistory, retainRagHistory, prependRagHistory, visibleRagHistory } from "@/lib/rag-history";
+import type { RagHistoryPosition } from "@/components/RagHistoryNavigation";
+import type { RagSourceView } from "@/components/RagSources";
 
 interface Options {
   hosted?: boolean;
@@ -25,7 +27,7 @@ interface Options {
 interface Snapshot { id: string; mutationId: string; baseVersion: string | null; answerMode: RagAnswerMode; messages: RagChatMessage[] }
 interface QuestionEdit { body: string; baseVersion: string; error: string; submissionId?: string }
 interface SessionState {
-  historyLoading: boolean; historyError: string; readingPosition?: { id: string; top: number; y: number };
+  historyLoading: boolean; historyError: string; readingPosition?: RagHistoryPosition; sourceViews: Map<string, RagSourceView>;
   timing: ReturnType<typeof ragSessionTimes>;
   id: string; session: RagSession | null; messages: RagChatMessage[]; question: string; answerMode: RagAnswerMode;
   unsaved: boolean; generating: boolean; saving: boolean; stage: string; error: string; saveError: string;
@@ -34,7 +36,7 @@ interface SessionState {
   editingId: string; edits: Map<string, QuestionEdit>;
 }
 function sessionState(id: string, session: RagSession | null = null): SessionState {
-  return { historyLoading: false, historyError: "", timing: { questionTimes: {}, answerPeriods: {} }, id, session, messages: session?.messages || [], question: "", answerMode: session?.answerMode || "logs_only",
+  return { historyLoading: false, historyError: "", sourceViews: new Map(), timing: { questionTimes: {}, answerPeriods: {} }, id, session, messages: session?.messages || [], question: "", answerMode: session?.answerMode || "logs_only",
     unsaved: false, generating: false, saving: false, stage: "", error: "", saveError: "", pendingSave: null, selectionSave: null,
     request: null, unread: false, createdAt: session?.createdAt || new Date().toISOString(), task: null, pendingTask: null, awaitingSession: false, viewRevision: 0,
     editingId: "", edits: new Map() };
@@ -514,7 +516,14 @@ export function useRag(options: Options) {
     if (!answer.content.trim() || ["streaming", "error", "stopped"].includes(answer.status || "")) {
       owner.error = "所选回答尚未完整，请选择完整回答后再继续提问。"; notify(); return false;
     }
-    if (!await completeForWrite(owner)) return false;
+    const draft = owner.question, routeToken = live.current.routeToken, base = saved.version;
+    const stillSelected = () => owned(owner) && selectedId.current === owner.id && live.current.visible &&
+      live.current.routeToken === routeToken && owner.question === draft && owner.session?.version === base &&
+      !owner.saving && !owner.pendingTask && !owner.generating && !owner.editingId && submissionAllowed.current &&
+      answerProjection(owner).messages.find(message => message.questionId === questionId)?.id === answer.id;
+    if (!await live.current.onConfirm({ title: "使用这个版本追问？",
+      message: "发送后，这个版本将成为上一问的回答，后续追问会以它为准。", confirmLabel: "使用此版本" })) return false;
+    if (!stillSelected() || !await completeForWrite(owner) || !stillSelected()) return false;
     saved = owner.session!;
     const selected: RagChatMessage = { id: answer.id, role: "assistant", content: answer.content,
       citations: answer.citations || [], status: "complete",
@@ -674,13 +683,13 @@ export function useRag(options: Options) {
     if (!submissionAllowed.current || !owned(state) || selectedId.current !== state.id || !live.current.visible || state.question !== draft) return;
     const text = regenerate ? state.messages.at(-2)?.content || "" : draft.trim();
     if (!text || text.length > 2000) return;
+    if ((state.session?.messageCount || state.messages.length) >= 198 && !regenerate) { setError("当前会话已达到消息上限，请新建会话。"); return; }
     if (!regenerate && !(await commitAnswerSelection(state))) return;
     if (!submissionAllowed.current) return;
     if (!owned(state) || selectedId.current !== state.id || !live.current.active || !live.current.visible ||
       taskCapability?.supported && (!client || client !== taskClient.current || state.pendingTask || taskScope.current !== taskCapability.instanceId)) return;
     if (state.question !== draft) return;
     const history = regenerate ? state.messages.slice(0, -2) : state.messages;
-    if ((state.session?.messageCount || history.length) >= 198 && !regenerate) { setError("当前会话已达到消息上限，请新建会话。"); return; }
     if (!state.id) {
       states.current.delete(""); state.id = clientUuid(); states.current.set(state.id, state);
       states.current.set("", sessionState("")); selectedId.current = state.id; loadedRoute.current = state.id;
@@ -811,7 +820,7 @@ export function useRag(options: Options) {
   const editOrphaned = deletedSessions.current.has(state.id) || Boolean(state.session && !state.session.messages.some(message => message.role === "user" && message.id === state.editingId));
   const editRecoveryError = questionEdit && !editOrphaned ? questionEdit.error || state.saveError ||
     (state.awaitingSession ? "回答状态尚未确认，请重试读取会话。" : !questionEdit.baseVersion || questionEdit.baseVersion !== state.session?.version ? "会话版本尚未确认，请重试后继续编辑。" : "") : "";
-  return { platform, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, rememberPosition: (position: { id: string; top: number; y: number } | undefined) => { state.readingPosition = position; } }, messages: withAnswerPeriods(visibleRagHistory(displayMessages, session), taskSnapshots.current.values(), state.id, state.timing.answerPeriods), question, setQuestion,
+  return { platform, sessions: displayedSessions, activeSessionId: selectedId.current, sessionActivity, session, history: { window: session?.history, loading: state.historyLoading, error: state.historyError, loadEarlier, readingPosition: state.readingPosition, sourceViews: state.sourceViews, rememberPosition: (position: RagHistoryPosition | undefined) => { state.readingPosition = position; } }, messages: withAnswerPeriods(visibleRagHistory(displayMessages, session), taskSnapshots.current.values(), state.id, state.timing.answerPeriods), question, setQuestion,
     answerMode, setAnswerMode, query, setQuery, loading, historyError, retryHistory: () => setHistoryRevision(value => value + 1),
     taskConnectionError, retryTaskConnection: () => { void taskClient.current?.refresh(); },
     questionEditing: taskCapability?.questionEditing === true && !projection.historical,

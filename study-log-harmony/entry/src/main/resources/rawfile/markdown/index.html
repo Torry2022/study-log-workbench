@@ -21,6 +21,7 @@
   <script src="qa-presentation.js"></script>
   <script src="qa-history.js"></script>
   <script src="../editor/split-scroll.js"></script>
+  <script src="reader-citation.js"></script>
   <script src="reader-search.js"></script>
 </head>
 <body>
@@ -307,63 +308,52 @@
       });
     }
 
-    let highlightedSource = '';
-    let sourceHighlightTimer;
-    let cancelSourceLocate = () => {};
-    window.addEventListener('pagehide', () => { cancelSourceLocate(); clearTimeout(sourceHighlightTimer); });
-    reader.addEventListener('click', event => {
-      const link = event.target.closest('[data-citation-link]');
-      if (!link || !reader.classList.contains('qa-conversation')) return;
-      event.preventDefault(); event.stopImmediatePropagation();
-      const article = link.closest('.qa-message'), sources = article?.querySelector('.qa-sources');
-      const sourceId = decodeURIComponent(link.dataset.sourceId || '');
-      const row = Array.from(sources?.querySelectorAll('details') || []).find(item => item.dataset.sourceId === sourceId);
-      if (!row) return;
-      cancelSourceLocate();
-      window.detachQaFollow?.();
-      if (row.hidden) sources.revealSource();
-      clearTimeout(sourceHighlightTimer);
-      reader.querySelectorAll('.qa-source-highlight').forEach(item => item.classList.remove('qa-source-highlight'));
-      highlightedSource = row.dataset.sourceKey; row.classList.add('qa-source-highlight');
-      sourceHighlightTimer = setTimeout(() => { highlightedSource = ''; reader.querySelectorAll('.qa-source-highlight').forEach(item => item.classList.remove('qa-source-highlight')); }, 1800);
-      let frame = 0, cancelled = false;
-      const cancel = () => {
-        if (cancelled) return;
-        cancelled = true; cancelAnimationFrame(frame);
-        window.scrollTo({ top: scrollY, behavior: 'instant' });
-        window.removeEventListener('wheel', cancel); window.removeEventListener('touchstart', cancel); window.removeEventListener('keydown', key);
-      };
-      const key = event => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) cancel(); };
-      cancelSourceLocate = cancel;
-      window.addEventListener('wheel', cancel, { passive: true }); window.addEventListener('touchstart', cancel, { passive: true }); window.addEventListener('keydown', key);
-      let previousLayout = '', layoutStable = 0;
-      const locate = () => {
-        if (cancelled) return;
-        if (!row.isConnected) { cancel(); return; }
-        const rect = row.getBoundingClientRect();
-        let animating = false;
-        for (let element = row.parentElement; element && element !== reader; element = element.parentElement) {
-          if (element.getAnimations().some(animation => animation.playState === 'running')) animating = true;
+    // IDs such as S1 only identify a source within one version of one answer.
+    // Only transmit offsets into that version's saved excerpt, never put private text in the URL.
+    function bindAnswerSource(link, message, source, inline) {
+      const excerpt = source.excerpt || '';
+      let start = -1, length = 0;
+      if (inline) {
+        const text = citationQuote(link);
+        if (text) {
+          const saved = citationText(excerpt, source.sourceType === 'wiki');
+          const needle = citationText(text).text.trim();
+          const at = saved.text.indexOf(needle);
+          // Distinguish an unverified explicit quote from a link without a quote.
+          start = needle && at >= 0 ? saved.offsets[at] : -2;
+          if (start >= 0) length = saved.offsets[at + needle.length - 1] + 1 - start;
         }
-        const layout = `${Math.round((rect.top + scrollY) * 2)}:${Math.round(rect.height * 2)}`;
-        layoutStable = !animating && layout === previousLayout ? layoutStable + 1 : 0; previousLayout = layout;
-        if (layoutStable < 3) { frame = requestAnimationFrame(locate); return; }
-        const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reader-bottom-inset')) || 0;
-        const bottom = Math.max(80, innerHeight - inset - 12);
-        if (rect.top < 12 || rect.bottom > bottom) window.scrollTo({ top: Math.max(0, scrollY + rect.top - Math.max(12, (bottom - Math.min(rect.height, bottom - 12)) / 2)),
-          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-        const start = performance.now(); let previous = -1, stable = 0;
-        const settle = () => {
-          if (cancelled) return;
-          if (!row.isConnected) { cancel(); return; }
-          stable = Math.abs(scrollY - previous) < 0.5 ? stable + 1 : 0; previous = scrollY;
-          if (stable >= 3 && performance.now() - start > 80 || performance.now() - start > 1000) cancel();
-          else frame = requestAnimationFrame(settle);
-        };
-        frame = requestAnimationFrame(settle);
-      };
-      frame = requestAnimationFrame(locate);
+      }
+      const target = [source.sourceId, start, length].join(':');
+      link.dataset.qaSource = source.sourceId;
+      link.href = 'study-log://qa-answer?id=' + encodeURIComponent(message.id) +
+        '&action=source&target=' + encodeURIComponent(target);
+    }
+
+    // Keep the tapped occurrence stable across stream renders and viewport changes.
+    let sourceReturn;
+    function releaseSource() { sourceReturn = null; }
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide']) {
+      window.addEventListener(event, releaseSource, { passive: true, capture: true });
+    }
+    reader.addEventListener('click', event => {
+      const link = event.target.closest('[data-qa-source]');
+      const article = link?.closest('.qa-message');
+      if (!article || !reader.classList.contains('qa-conversation')) return;
+      window.detachQaFollow?.();
+      sourceReturn = { key: reader.dataset.qaDocumentKey, id: article.dataset.ragMessageId, href: link.href,
+        index: Array.from(article.querySelectorAll('[data-qa-source]')).indexOf(link), top: link.getBoundingClientRect().top };
     }, true);
+
+    function restoreAnswerSource() {
+      if (!sourceReturn) return;
+      if (reader.dataset.qaDocumentKey !== sourceReturn.key) return releaseSource();
+      const article = Array.from(reader.children).find(item => item.dataset.ragMessageId === sourceReturn.id);
+      const link = article?.querySelectorAll('[data-qa-source]')[sourceReturn.index];
+      if (link?.href !== sourceReturn.href) return releaseSource();
+      const top = Math.min(sourceReturn.top, innerHeight - 48);
+      window.scrollBy({ top: link.getBoundingClientRect().top - top, behavior: 'instant' });
+    }
 
     reader.addEventListener('click', async (event) => {
       const image = event.target.closest('img');
@@ -404,7 +394,6 @@
     }
 
     function renderQaConversation(payload) {
-      cancelSourceLocate();
       const expandedLists = new Set(Array.from(reader.querySelectorAll('.qa-sources[data-expanded="true"]')).map(item => item.dataset.messageId));
       const expandedSources = new Set(Array.from(reader.querySelectorAll('.qa-sources details[open]')).map(item => item.dataset.sourceKey));
       let messages = [];
@@ -517,6 +506,10 @@
             if (!message.citations?.length) article.appendChild(period);
           }
           if (Array.isArray(message.citations) && message.citations.length) {
+            answer.querySelectorAll('[data-citation-link],[data-wiki-citation]').forEach(link => {
+              const source = message.citations.find(item => encodeURIComponent(item.sourceId) === link.dataset.sourceId);
+              if (source) bindAnswerSource(link, message, source, true);
+            });
             const sources = document.createElement('div');
             sources.className = 'qa-sources'; sources.dataset.messageId = message.id;
             sources.dataset.expanded = expandedLists.has(String(message.id)) ? 'true' : 'false';
@@ -529,15 +522,14 @@
               detail.dataset.sourceId = source.sourceId;
               detail.dataset.sourceKey = `${message.id}:${source.sourceId}`;
               detail.open = expandedSources.has(detail.dataset.sourceKey);
-              if (highlightedSource === detail.dataset.sourceKey) detail.classList.add('qa-source-highlight');
               const summary = document.createElement('summary');
               [['span', source.sourceId], ['strong', source.date], ['em', source.heading || '日志原文']].forEach(([tag, text]) => { const field = document.createElement(tag); field.textContent = text; summary.appendChild(field); });
               summary.appendChild(qaIcon('down'));
               detail.appendChild(summary);
               const body = document.createElement('div'); body.className = 'qa-source-detail';
-              const excerpt = document.createElement('p'); excerpt.textContent = source.excerpt || '该历史会话未保存来源片段，可前往来源页面查看。'; body.appendChild(excerpt);
+              const excerpt = document.createElement('p'); excerpt.textContent = source.excerpt || '这条回答没有保存摘录，无法还原当时的依据。'; body.appendChild(excerpt);
               const link = document.createElement('a'); link.appendChild(qaIcon('file')); link.append('查看原日志');
-              link.href = `study-log://citation?date=${encodeURIComponent(source.date)}&heading=${encodeURIComponent(source.heading || '')}&headingIndex=${Number.isInteger(source.headingIndex) ? source.headingIndex : -1}`;
+              bindAnswerSource(link, message, source, false);
               body.appendChild(link); detail.appendChild(body); sources.appendChild(detail);
             });
             const rows = Array.from(sources.querySelectorAll('details'));
@@ -555,7 +547,6 @@
               toggle.addEventListener('click', () => animateQaDisclosure(sources, () => { sources.dataset.expanded = sources.dataset.expanded === 'true' ? 'false' : 'true'; update(); }));
               sources.appendChild(toggle);
             }
-            sources.revealSource = () => { sources.dataset.expanded = 'true'; update(); };
             update(); article.appendChild(sources);
           }
           if (message.id && !message.displayPending && message.status !== 'streaming') {
@@ -615,6 +606,7 @@
       Array.from(reader.children).forEach(node => { if (!retained.has(node)) node.remove(); });
       articles.forEach((node, index) => { if (reader.children[index] !== node) reader.insertBefore(node, reader.children[index] || null); });
       window.qaHistoryAfterRender?.(messages);
+      if (sourceReturn) requestAnimationFrame(restoreAnswerSource);
       if (focusEditor) requestAnimationFrame(() => { if (reader.contains(focusEditor) && !focusEditor.readOnly) focusEditor.focus({ preventScroll: true }); });
     }
 
@@ -706,6 +698,7 @@
     }
     window.detachQaFollow = detachQaFollow;
     window.resumeQaFollow = function(smooth = false) {
+      releaseSource();
       cancelAnimationFrame(qaReturnFrame); qaReturnFrame = 0;
       qaDetached = false;
       if (qaPresentationInput) {
@@ -808,7 +801,8 @@
       const hit = locatedSearchHit;
       if (!hit?.isConnected) return;
       const bar = document.getElementById('reader-search');
-      const top = hit.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 12;
+      const inset = reader.classList.contains('wiki-document') ? parseFloat(getComputedStyle(reader).paddingTop) : 0;
+      const top = hit.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - inset - 12;
       window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
       if (hit.closest('pre, table')) {
         hit.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
@@ -948,6 +942,7 @@
       refreshOutlineGeometry();
       window.followQaLayout?.();
       if (reader.classList.contains('qa-conversation')) {
+        restoreAnswerSource();
         window.readerFrames?.qaGeometryChange?.(reader.dataset.qaDocumentKey || '', window.readerActionRevision);
       }
     }).observe(reader);
@@ -1003,14 +998,14 @@
         if (heading) params.set('heading', heading);
         link.href = `study-log://wikilink?${params.toString().replaceAll('+', '%20')}`;
       });
-      reader.querySelectorAll('[data-citation-link="true"]').forEach((link) => {
+      if (!isQa) reader.querySelectorAll('[data-citation-link="true"]').forEach((link) => {
         const params = new URLSearchParams();
         params.set('date', decodeURIComponent(link.dataset.date || ''));
         params.set('heading', decodeURIComponent(link.dataset.heading || ''));
         params.set('headingIndex', link.dataset.headingIndex || '-1');
-        link.href = isQa ? '#qa-source' : `study-log://citation?${params.toString()}`;
+        link.href = `study-log://citation?${params.toString()}`;
       });
-      reader.querySelectorAll('[data-wiki-citation="true"]').forEach((link) => {
+      if (!isQa) reader.querySelectorAll('[data-wiki-citation="true"]').forEach((link) => {
         const params = new URLSearchParams();
         params.set('pageId', decodeURIComponent(link.dataset.pageId || ''));
         params.set('title', decodeURIComponent(link.dataset.title || ''));

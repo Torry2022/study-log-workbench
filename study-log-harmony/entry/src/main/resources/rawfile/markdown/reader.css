@@ -127,6 +127,11 @@ body { color: var(--body); font-family: "HarmonyOS Sans SC", system-ui, sans-ser
 :root[data-typography="wide"] #reader-search { padding-right: 64px; }
 #reader-search [role="group"] { display: flex; align-items: center; gap: 4px; }
 #reader-search .search-section { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#reader-search.citation { top: var(--content-top-inset, 0px); }
+#reader-search.citation [role="group"] { flex-wrap: wrap; }
+#reader-search.citation .search-section { white-space: normal; padding: 6px 0; line-height: 1.5; }
+#reader-search.citation .search-source-label { order: 1; width: 100%; padding-bottom: 4px; font-weight: 600; }
+#reader-search.citation code { font-family: inherit; }
 #reader-search .search-position { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #reader-search button {
   flex: none;
@@ -396,7 +401,6 @@ body { color: var(--body); font-family: "HarmonyOS Sans SC", system-ui, sans-ser
 @keyframes qa-answer-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .qa-answer-pending svg { animation: none; } }
 
-.qa-sources .qa-source-highlight { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--canvas)); transition: background 160ms ease, border-color 160ms ease; }
 .qa-sources-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin-top: 4px; padding: 4px 0; border: 0; background: transparent; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.4; cursor: pointer; }
 .qa-sources-toggle svg { flex-shrink: 0; }
 .qa-sources-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }

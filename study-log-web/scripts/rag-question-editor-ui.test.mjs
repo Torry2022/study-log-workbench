@@ -14,7 +14,7 @@ const source = await fs.readFile(new URL('../components/RagWorkspace.tsx', impor
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS,
   target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
   module, exports: module.exports, require: name => {
-    if (name === './RagHistoryNavigation') return { RagHistoryNavigation: () => null };
+    if (name === './RagHistoryNavigation') return { RagHistoryNavigation: () => null, useRagHistoryPlacement: () => {} };
     if (name === '@study-log/ui') return { WorkspaceState: () => null, PageToolbar: ({ children }) => children };
     if (!name.startsWith('@/')) return require(name);
     if (name.endsWith('.css')) return {};

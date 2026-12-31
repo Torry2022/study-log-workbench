@@ -134,7 +134,8 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         if (run.material) diagnostics.materialProcessing = { calls: run.materialCalls, totalBatches: run.material.totalBatches,
           processedBatches: run.material.processedBatches.length, complete: run.material.complete };
         if (run.sourceChanged) throw new McpRetrievalError("MCP_SOURCE_CHANGED", "读取期间日志发生了修改，请重新提问以读取最新内容");
-        const retrieved = { contexts: run.modelContexts() };
+        const retrieved = { contexts: run.modelContexts().map(item => run.compactedSources.has(item.sourceId)
+          ? { ...item, truncated: true } : item) };
         diagnostics.retrievalMode = "bounded_evidence";
         const citations: RagCitation[] = retrieved.contexts.map(({ sourceId, date, month, fileName, heading, headingIndex, chunkId, contentHash, excerpt }) => ({ sourceId, date, month, fileName, heading, headingIndex, chunkId, contentHash, excerpt }));
         diagnostics.sourceCount = citations.length;
@@ -183,7 +184,7 @@ export function createRagQueryStream(input: RagQueryInput, config: RagQueryConfi
         } finally { output.flush(); }
         diagnostics.timings.generationMs = elapsed(); diagnostics.timings.totalMs = Math.round(performance.now() - started);
         if (output.noEvidence) diagnostics.status = "no_evidence";
-        const normalized = normalizeRagAnswer(output.answer, output.noEvidence ? [] : citations, input.mode);
+        const normalized = normalizeRagAnswer(output.answer, output.noEvidence ? [] : citations, input.mode, retrieved.contexts, scope.coverage);
         if (normalized.citations.length > RAG_MAX_SOURCES) throw new AiChatError("RAG_CITATION_LIMIT", "回答来源超过本轮材料限制；本次回答未保存");
         send("sources", { citations: normalized.citations });
         send("done", { ...normalized, evidenceScope: scope, diagnostics });

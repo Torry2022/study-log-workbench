@@ -10,7 +10,7 @@ import type { RagRetrievalPlan } from "./rag-retrieval-plan.ts";
 import { isValidLogDate } from "./study-date.ts";
 import { compactEvidence } from "./rag-evidence-summary.ts";
 import { processRagMaterial } from "./rag-material.ts";
-import { buildRagMessages, mapRagCitationLabels, NO_LOG_EVIDENCE } from "./rag-answer.ts";
+import { buildRagMessages, mapRagCitationLabels, normalizeRagAnswer, NO_LOG_EVIDENCE, supplementStart } from "./rag-answer.ts";
 import type { RagAnswerMode, RagHistoryMessage } from "./rag-types.ts";
 
 /** Tool use is an explicitly verified model capability, independent of provider identity. */
@@ -248,7 +248,7 @@ export async function supplementEvidence(question: string, plan: RagRetrievalPla
         activeTools: directAllowed ? ["reply", "search", "read_more"] : ["search", "assess"] };
     },
     tools: {
-      reply: tool({ description: "无需继续取证时直接提交最终答复，不先提交材料判断。依据现有材料回答用户所问，注明来源；仅在logs_and_general模式下以通用知识补充小节区分背景，不能把通用内容冒充日志。",
+      reply: tool({ description: "无需继续取证时直接提交最终答复，不先提交材料判断。日志结论标注来源，每个引用编号都要在evidence中提供该来源的逐字摘录。仅在logs_and_general模式下以通用知识补充小节区分背景，不能把通用内容冒充日志。",
         inputSchema: jsonSchema<{ answer: string; evidence: EvidenceAssessment["evidence"] }>({ type: "object", properties: {
           answer: { type: "string", minLength: 1, maxLength: 40000 },
           evidence: { type: "array", maxItems: 160, items: { type: "object", properties: { point: { type: "string", minLength: 1, maxLength: 500 }, sourceId: { type: "string", pattern: "^S[1-9][0-9]*$" }, quote: { type: "string", minLength: 1, maxLength: 4000 } }, required: ["point", "sourceId", "quote"], additionalProperties: false } }
@@ -261,19 +261,23 @@ export async function supplementEvidence(question: string, plan: RagRetrievalPla
         execute: async ({ answer, evidence }) => {
           const invalid = () => { noProgress = true; return new AiChatError("AGENT_ANSWER_INVALID", "最终答复未通过来源检查"); };
           if (currentPhase !== "entry" || ++stepReplyCount > 1 || steps > 0 || run.materialCalls > 0 || typeof answer !== "string" || !answer.trim() || answer.length > 40000 || !Array.isArray(evidence) || evidence.length > 160) throw invalid();
-          let supported = false;
+          const supported = new Set<string>();
           for (const claim of evidence) {
             const source = run.resolveModelSource(claim.sourceId);
             if (!source || typeof claim.quote !== "string" || !claim.quote.trim() || claim.quote.length > 4000) throw invalid();
             const matches = source.content.includes(claim.quote) || claim.quote === source.heading || claim.quote === source.date || (source.heading != null && claim.quote === `小节：${source.heading}`) || claim.quote === `日志日期：${source.date}`;
             if (!matches) throw invalid();
-            supported = true;
+            supported.add(source.sourceId);
           }
-          if (!supported && answerContext.mode === "logs_only" && !answer.startsWith(NO_LOG_EVIDENCE)) throw invalid();
           let valid = true;
-          const mapped = mapRagCitationLabels(answer, id => { const source = run.resolveModelSource(id); if (!source) valid = false; return `[${source?.sourceId || id}]`; });
+          const mapped = mapRagCitationLabels(answer, id => { const source = run.resolveModelSource(id); if (!source) valid = false; return `[${source?.sourceId || id}]`; }).trim();
           if (!valid) throw invalid();
-          stepReply = mapped.trim(); return { accepted: true };
+          // Match the sources that will actually be published, including bare and full-width labels.
+          const split = answerContext.mode === "logs_and_general" ? supplementStart(mapped) : -1;
+          const grounded = split < 0 ? mapped : mapped.slice(0, split).trim();
+          const { citations } = normalizeRagAnswer(grounded, run.modelContexts());
+          if (citations.some(source => !supported.has(source.sourceId)) || (!citations.length && grounded && grounded !== NO_LOG_EVIDENCE)) throw invalid();
+          stepReply = mapped; return { accepted: true };
         } }),
       read_more: tool({ description: "只读取已命中来源中尚未提供的正文。仅在首步发现回答必需的具体要点缺失、且该要点确实需要读取已登记来源时使用；材料已足够或只是想增加例子时应直接reply。",
         inputSchema: jsonSchema<EvidenceReadRequest>({ type: "object", properties: {

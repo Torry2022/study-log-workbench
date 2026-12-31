@@ -115,7 +115,7 @@ export async function processRagMaterial(run: EvidenceRun, config: ChatConfig, m
   // Only exact, supplied excerpts reach final generation. Working synthesis is not evidence.
   run.material = { contexts: originals.flatMap(item => {
     const excerpts = [...new Set(notes.filter(note => note.sourceId === item.sourceId).map(note => note.quote))];
-    return excerpts.length ? [{ ...item, content: excerpts.join("\n[…]\n"), truncated: true }] : [];
+    return excerpts.length ? [{ ...item, excerpt: excerpts[0].slice(0, 480), content: excerpts.join("\n[…]\n"), truncated: true }] : [];
   }), sourceKeys, totalBatches: plan.batches.length, processedBatches: [...processed], complete: processed.size === plan.batches.length };
   return true;
 }

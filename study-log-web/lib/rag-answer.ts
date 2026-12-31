@@ -1,4 +1,5 @@
-import type { RagAnswerMode, RagCitation, RagHistoryMessage, RagPromptMessage, RagRetrievedContext } from "./rag-types.ts";
+import { groundedProse, sectionAbsenceWarning, judgmentRules, checkQuotedEvidence, dateCitationWarning, type JudgmentSource } from "./rag-judgment.ts";
+import type { RagAnswerMode, RagEvidenceScope, RagCitation, RagHistoryMessage, RagPromptMessage, RagRetrievedContext } from "./rag-types.ts";
 import { isValidLogDate } from "./study-date.ts";
 import { RAG_MAX_SOURCES } from "./rag-types.ts";
 import { unified } from "unified";
@@ -79,6 +80,7 @@ export function buildRagMessages(
       content: [
         phase === "entry" ? "你负责回答用户关于其学习日志的问题。已有材料足够时用reply提交最终答复；确有必要缺口时用assess判断或搜索取证。不要先生成一份不会交付的完整答复。" : phase === "answer" ? "你是个人学习日志知识库问答助手。" : "你负责日志问答的取证与材料判断，通过可用工具归纳已有依据和需要补查的要点；面向用户的正文由后续阶段交付。",
         ...groundingRules,
+        ...judgmentRules,
         "只回答当前问题；检索到的证据不一定都相关，不要附带无关记录、逐条汇报来源或解释哪些来源与问题无关。",
         "具体项目的处理步骤和条件，必须由该项目记录或其明确指向的规则支持。规则名称不等于另一个项目名；项目记录明确指向该具名规则即可建立对应关系，不要求规则正文再次写项目名。仅主题相似而没有明确指向的其他规则不能当作本项目规定。原文的前后分片互相补充，不能因早期片段没给名称就否认后续片段的明确指向。记录未给出条件是否满足时，不要把条件本身说成已确定的失败原因。",
         ...(phase !== "evidence" ? [`没有相关依据时，日志部分只回答‘${NO_LOG_EVIDENCE}’。这句表示你选择不依据日志作答，系统将按无依据答复处理；有部分依据时不要用这句开头，而应回答能支持的部分并说明缺口。不要再介绍或引用无关材料来证明没有记录。局部检索不能证明‘知识库中没有’、‘从未记录’或‘没有发生’。`] : []),
@@ -94,7 +96,7 @@ export function buildRagMessages(
         ...(comparisonScopes.length > 1 ? ["这是多个独立日期范围的比较。证据中的“比较范围”由程序按日志日期计算；先分别概括每个范围内与问题相关的重点，再说明差异或转变。不得把一个范围的事实、状态或引用归入另一个范围。"] : []),
         "总结具体项目或任务的进展时，区分记录当时的状态与所问范围末的状态。早期的未开始、待做或待检查，不能直接列为范围末仍未解决；应核对后续记录是否已经开始、完成或更换方案。后续状态没有依据时明确限定为当时的记录，不推断至今仍然如此。这条时间规则只用于项目进展，不以记录新旧否定一般技术知识。",
         ...(verifyRangeStatus ? ["如果需要列出所问范围末仍未解决的事项，统一放在标题‘仍待解决’下，每个独立结论写成一条单行列表，合计不超过12条。已经解决的问题只写在进展中，不放入该列表；一般技术限制也不要放入该列表。"] : []),
-        phase === "entry" ? "reply中的最终答复使用简洁Markdown；工具外不输出正文。assess中的材料判断不是最终答复。" : phase === "answer" ? "使用简洁、结构清楚的Markdown回答，不要描述检索过程。" : "本阶段只通过工具提交材料判断或执行补查，不直接输出面向用户的正文。",
+        phase === "entry" ? "reply中的最终答复使用简洁Markdown，所引每个编号均须在evidence中给出该来源的逐字依据；工具外不输出正文。assess中的材料判断不是最终答复。" : phase === "answer" ? "使用简洁、结构清楚的Markdown回答，不要描述检索过程。" : "本阶段只通过工具提交材料判断或执行补查，不直接输出面向用户的正文。",
         ...(phase === "answer" && coverage ? [`程序计算的材料覆盖情况：${coverage}`] : [])
       ].join("\n")
     },
@@ -130,32 +132,18 @@ export function parseRagHistory(value: unknown, savedWorkspaceSources = false, t
   }).reverse();
 }
 
-function dateCitationWarning(answer: string, citations: RagCitation[]): string | undefined {
-  const dates = new Map(citations.map((citation) => [citation.sourceId, citation.date]));
-  let inCode = false;
-  for (const line of answer.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^(`{3,}|~{3,})/.test(trimmed)) { inCode = !inCode; continue; }
-    if (inCode) continue;
-    const tableDate = trimmed.startsWith("|") ? trimmed.split("|").map((cell) => cell.trim())
-      .find((cell) => /^\d{4}-\d{2}-\d{2}$/.test(cell)) : undefined;
-    const leading = trimmed.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, "").replace(/^\*\*/, "");
-    const leadingDate = leading.match(/^(\d{4}-\d{2}-\d{2})(?=\D|$)/)?.[1];
-    const chineseDate = leading.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日/);
-    const date = tableDate || leadingDate;
-    if (!date && !chineseDate) continue;
-    const cited = [...line.matchAll(/\[(S\d+)\]/g)].map((match) => dates.get(match[1])).filter((value): value is string => Boolean(value));
-    // Omitted years are ambiguous across years; compare month/day without inventing a year.
-    const matches = date ? cited.includes(date) : cited.some(value =>
-      (!chineseDate![1] || value.startsWith(`${chineseDate![1]}-`)) && value.slice(5) === `${chineseDate![2].padStart(2, "0")}-${chineseDate![3].padStart(2, "0")}`);
-    if (cited.length > 0 && !matches) return "这行日期与引用来源的日块日期不同，请核对是否为事后记录或错引。";
+export function supplementStart(answer: string, excluded?: [number, number][]): number {
+  for (const match of answer.matchAll(/^#{1,6}[ \t]+通用知识补充[ \t]*\r?$/gm)) {
+    excluded ??= excludedSourceLabelRanges(answer);
+    if (!excluded.some(([start, end]) => match.index >= start && match.index < end)) return match.index;
   }
-  return undefined;
+  return -1;
 }
 
 function groundingWarning(answer: string, citations: RagCitation[], mode: RagAnswerMode): string | undefined {
   const dateWarning = dateCitationWarning(answer, citations);
-  const groundedPart = mode === "logs_and_general" ? answer.split(/^#{1,6}\s*通用知识补充\s*$/m, 1)[0] : answer;
+  const split = mode === "logs_and_general" ? supplementStart(answer) : -1;
+  const groundedPart = split < 0 ? answer : answer.slice(0, split);
   // This exact abstention makes no factual claim about the contents of the library.
   if (!citations.length && groundedPart.trim() === NO_LOG_EVIDENCE) return undefined;
   const claims = groundedPart
@@ -200,14 +188,15 @@ export function stripRagCitationLabels(answer: string): string {
 export function normalizeRagAnswer(
   answer: string,
   sources: RagCitation[],
-  mode: RagAnswerMode = "logs_only"
+  mode: RagAnswerMode = "logs_only",
+  evidence?: JudgmentSource[],
+  coverage?: RagEvidenceScope["coverage"]
 ): { answer: string; citations: RagCitation[]; groundingWarning?: string } {
   const sourceById = new Map(sources.map((source) => [source.sourceId, source]));
   const usedIds = new Set<string>();
   let invalid = false;
-  const supplement = mode === "logs_and_general"
-    ? answer.search(/^#{1,6}\s*通用知识补充\s*$/m) : -1;
   const excluded = excludedSourceLabelRanges(answer);
+  const supplement = mode === "logs_and_general" ? supplementStart(answer, excluded) : -1;
   // Keep the identity supplied to the model, including labels retained in literal code.
   const labels = /[\[［【][ \t]*(?:(日志|[Ww]iki)[ \t]*)?([Ss]\d+)(?:[ \t]*[（(]([^\n\r()（）\[\]［］【】]{1,120})[）)])?[ \t]*[\]］】]|\b(S\d+)\b/g;
   const normalizedAnswer = answer.replace(labels, (full, kind: string | undefined, bracketed: string | undefined,
@@ -219,6 +208,8 @@ export function normalizeRagAnswer(
     const source = sourceById.get(sourceId);
     if (!source || (kind && kind !== "日志") || (detail && detail.trim() !== source.date)) {
       if (bracketed) invalid = true;
+      // Do not let a later valid marker take over a rejected quotation.
+      if (bracketed && evidence && /”[ \t]*$/.test(answer.slice(0, offset))) return "（引用无效）";
       return bracketed ? "" : full;
     }
     usedIds.add(sourceId);
@@ -228,6 +219,12 @@ export function normalizeRagAnswer(
   if (invalid && !citations.length && supplement < 0) {
     return { answer: "这次回答的引用无法对应到原文，暂时不能确认结论。", citations, groundingWarning: "请重新提问或查阅原文。" };
   }
-  return { answer: normalizedAnswer, citations, groundingWarning: invalid
-    ? "部分引用无法对应到原文，相关结论尚未核实。" : groundingWarning(normalizedAnswer, citations, mode) };
+  const prose = groundedProse(answer, excluded, supplement);
+  const limited = coverage && coverage !== "complete" ? sectionAbsenceWarning(prose) : undefined;
+  const checked = evidence && /原文|原话|专节/.test(normalizedAnswer)
+    ? checkQuotedEvidence(normalizedAnswer, citations, evidence, excludedSourceLabelRanges(normalizedAnswer))
+    : { text: normalizedAnswer, mismatch: false };
+  return { answer: checked.text, citations, groundingWarning: checked.mismatch
+    ? "部分引文或小节标题未在所引材料中找到，相关结论请核对原文。" : invalid
+    ? "部分引用无法对应到原文，相关结论尚未核实。" : limited || groundingWarning(normalizedAnswer, citations, mode) };
 }

@@ -2,6 +2,7 @@ export { AppFeedback, FEEDBACK_DURATION_MS, useFeedback, type FeedbackMessage, t
 export { Button, IconButton, Meter, PasswordInput, Segmented, StatusMark } from "./components/Controls";
 export { DiagnosticsExport } from "./components/DiagnosticsExport";
 export { Dialog, DialogFrame, DialogHeader, Sheet, type DialogHandle } from "./components/Dialog";
+export { LinkPicker, type LinkQuery, type LinkTarget } from "./components/LinkPicker";
 export { SettingsWindow } from "./components/SettingsWindow";
 export { useCompactLayout, useMobileViewport } from "./hooks/use-mobile-viewport";
 export { ConfirmDialog, type ConfirmationOptions } from "./components/ConfirmDialog";

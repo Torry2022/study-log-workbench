@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Info, Monitor, RefreshCw } from "lucide-react";
 import {
-  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, HighlightComparison, IconButton, InlineStatus, Meter, PasswordInput, Popover,
+  AppFeedback, Button, ConfirmDialog, DiagnosticsExport, Dialog, HighlightComparison, IconButton, InlineStatus, LinkPicker, Meter, PasswordInput, Popover,
   QuickSettingsSheet, SettingsWindow, StatusMark, ThemeOptions, ThemeMenu, WorkspaceState, useFeedback, useMobileViewport, useTheme,
   type DialogHandle,
 } from "@study-log/ui";
@@ -14,8 +14,12 @@ const sections = [
   { id: "about", label: "关于", Icon: Info },
 ] as const;
 const windows = { compact: "小型表单", form: "表单", detail: "详情", reading: "阅读", picker: "选择器", work: "工作窗口" } as const;
-type Surface = keyof typeof windows | "settings" | "sheet" | "about" | "help" | "comparison";
+type Surface = keyof typeof windows | "settings" | "sheet" | "about" | "help" | "comparison" | "links";
 const original = ("核对" + "没有空格的长段落".repeat(14) + "\n").repeat(32);
+const searchLinks = async () => ({ results: [
+  { kind: "heading" as const, date: "2026-03-23", heading: "检索练习", preview: "正文中的检索结果。", context: "展开前文。正文中的检索结果。查看后文。", targetVersion: "one" },
+  { kind: "heading" as const, date: "2026-03-23", heading: "同名", preview: "另一小节", ambiguous: true, targetVersion: "one" },
+] });
 const records = async () => JSON.stringify({ records: [{}] });
 const clear = async () => {};
 
@@ -76,9 +80,13 @@ function Preview() {
         <Button onClick={() => { select("menu"); open("settings"); }}>设置</Button>
         <Button onClick={returnToSheet}>快捷面板</Button>
         <Button onClick={() => open("comparison")}>重点标注</Button>
+        <Button onClick={() => open("links")}>内部链接</Button>
       </div>
     </section>
-    {surface === "sheet" ? <QuickSettingsSheet theme={theme} onTheme={changeTheme} onClose={close}
+    {surface === "links" ? <LinkPicker initialAlias="检索" search={searchLinks} verify={async () => true} onClose={close}
+      format={(target, alias) => (target.heading || target.date) + "显示为" + alias}
+      onInsert={message => { close(); notify({ tone: "success", message }); }} />
+    : surface === "sheet" ? <QuickSettingsSheet theme={theme} onTheme={changeTheme} onClose={close}
       onHelp={() => open("help")} onAbout={() => { select("about"); open("about"); }} onLogout={() => ask(true)} />
     : surface === "settings" || surface === "about" ?
       <SettingsWindow page={page} selected={selected} sections={sections} onSelect={select}

@@ -109,6 +109,26 @@ try {
         const dark = width === 390 || width === 1024;
         await button(dark ? '夜间' : '日间').click();
         await expect(page.locator('html')).toHaveAttribute('data-theme', dark ? 'dark' : 'light');
+        if (width === 320 || width === 1440) {
+          await button('内部链接').click();
+          await settled(overlay);
+          const search = overlay.getByRole('combobox');
+          const choices = overlay.getByRole('option');
+          await expect(search).toHaveValue('检索');
+          await expect(choices.first().locator('mark')).toHaveText('检索');
+          await button('展开上下文').click();
+          await expect(choices.first()).toContainText('查看后文');
+          await button('收起上下文').click();
+          await expect(choices.nth(1)).toBeDisabled();
+          await search.fill('换词');
+          await expect(choices.first()).toBeEnabled();
+          await search.press('ArrowDown');
+          await search.press('Enter');
+          await expect(toast).toHaveText('检索练习显示为检索');
+          await button('内部链接').click();
+          await button('链接整篇日志').click();
+          await expect(toast).toHaveText('2026-03-23显示为检索');
+        }
         await button('丢弃修改').click();
         const dialog = page.getByRole('alertdialog');
         await expect(dialog).toBeVisible();

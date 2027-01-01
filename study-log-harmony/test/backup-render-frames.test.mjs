@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/components/BackupPanel.ets', import.meta.url), 'utf8');
-const methods = ['aboutToAppear', 'aboutToDisappear', 'renderPreview', 'time', 'versionOrder', 'versionTime', 'selectVersion', 'requestBack'].map(name => {
+const methods = ['registerRevision', 'aboutToAppear', 'aboutToDisappear', 'renderPreview', 'time', 'versionOrder', 'versionTime', 'selectVersion', 'requestBack'].map(name => {
   const match = new RegExp(`^  (?:private )?(?:async )?${name}\\(`, 'm').exec(source);
   assert.ok(match);
   const end = source.slice(match.index + 1).search(/^  (?:private |aboutTo|@Builder|build\()/m);
@@ -14,7 +14,7 @@ function subject() {
   const module = { exports: {} }, frames = [], renders = [];
   runInNewContext(ts.transpileModule(`export class Panel { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-  }).outputText, { module, exports: module.exports });
+  }).outputText, { module, exports: module.exports, revisionBody: value => value });
   const panel = new module.exports.Panel();
   Object.assign(panel, { lifecycle: 0, listRevision: 0, previewRevision: 1, frameBridge: {},
     webPageReady: true, webContentReady: false, previewLoading: false, previewError: '', conflict: false,

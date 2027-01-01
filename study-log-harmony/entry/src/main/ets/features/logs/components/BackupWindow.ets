@@ -52,17 +52,18 @@ export struct BackupVersionGroup {
 @Component
 export struct BackupComparisonTabs {
   @Prop version: string;
+  @Prop hasUnsavedDraft: boolean = false;
   @Prop comparisonSide: string;
   onChoose: (side: string) => void = () => {};
 
   build() {
     Column({ space: 9 }) {
       Row({ space: 8 }) {
-        Text('备份时间').fontSize(12).fontColor($r('app.color.muted'))
+        Text('留档时间').fontSize(12).fontColor($r('app.color.muted'))
         Text(this.version).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.body'))
           .layoutWeight(1).textAlign(TextAlign.End)
       }.width('100%')
-      ComparisonTabs({ first: '当前内容', second: '历史内容',
+      ComparisonTabs({ first: this.hasUnsavedDraft ? '当前编辑稿' : '当前已保存', second: '历史内容',
         firstId: 'backup_side_current', secondId: 'backup_side_historical',
         selected: this.comparisonSide === 'current' ? 0 : 1,
         onChoose: (index: number) => this.onChoose(index === 0 ? 'current' : 'historical') })

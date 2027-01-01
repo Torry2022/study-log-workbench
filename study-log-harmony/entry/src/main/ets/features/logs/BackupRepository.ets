@@ -8,7 +8,7 @@ export class BackupRepository {
   constructor(transport: ApiClient) { this.transport = transport; }
 
   list(date: string, cursor: string = ''): Promise<BackupOverviewResponse> {
-    const query = `date=${encodeURIComponent(date)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+    const query = `date=${encodeURIComponent(date)}&history=1` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
     return this.transport.get<BackupOverviewResponse>(`/backups?${query}`);
   }
 

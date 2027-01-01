@@ -15,32 +15,3 @@
 .note-local-draft > svg { flex: none; color: var(--muted); }
 .note-local-draft-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; white-space: nowrap; }
 .note-local-draft small { color: var(--muted); white-space: nowrap; }
-
-.log-review {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px var(--gutter);
-  overflow: auto;
-}
-.log-review p { margin: 0; line-height: 1.6; }
-.log-review > .ui-segmented { flex: none; }
-.log-review pre {
-  margin: 0;
-  min-height: 5em;
-  height: clamp(10rem, 40dvh, 28rem);
-  padding: 14px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-  color: inherit;
-  font: inherit;
-  line-height: 1.7;
-}
-.log-review-actions > :first-child { margin-right: auto; }
-@media (max-width: 440px) {
-  .log-review-actions { gap: 6px; padding: 12px; }
-  .log-review-actions .button { flex: 1; padding-inline: 3px; }
-}

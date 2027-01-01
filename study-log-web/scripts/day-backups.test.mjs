@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { currentInstanceId } from "../lib/instance-id.ts";
 import { InvalidDayContentError } from "../lib/day-content.ts";
 import { deleteDay, getDay, saveDay, listMonths, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
-import { listDayBackups, previewDayBackup, restoreDayBackup, DayBackupChangedError, DayBackupInputError, DayBackupNotFoundError } from "../lib/day-backup-store.ts";
+import { listDayBackups, listDayHistory, previewDayBackup, restoreDayBackup, DayBackupChangedError, DayBackupInputError, DayBackupNotFoundError } from "../lib/day-backup-store.ts";
 import { dayBackupErrorResponse, dayBackupHeaders } from "../lib/day-backup-response.ts";
 import { randomUUID } from "node:crypto";
 import { getLogRoot, getBackupRoot, withWorkspace } from "../lib/config.ts";
@@ -289,6 +289,51 @@ test("delete and restore failures retain source bytes, existing backups and rele
   assert.equal((await restoreDayBackup(restoreInput(preview))).exists, true);
 });
 
+test("history compares only this day's body, keeps distinct indentation and binds cursors to the reviewed state", async t => {
+  const { data, backups } = await fixture(t);
+  const date = "2026-01-05";
+  const current = await create(date, "today");
+  const instanceId = randomUUID();
+  await fs.writeFile(path.join(data, ".instance.json"), JSON.stringify({ schemaVersion: 1, id: instanceId }));
+  const id = n => `${current.fileName}.20260105-1100${String(n).padStart(2, "0")}.bak`;
+  const archive = (n, text) => fs.writeFile(path.join(backups, id(n)), `## 2026-1-5\r\n\r\n${text}\r\n\r\n---\r\n\r\n## 2026-01-06\r\n\r\nneighbor ${n}`);
+  const invalid = "### Repeat\n\ntext\n\n### Repeat\n\nold";
+  await Promise.all([invalid, "older", "four", "three", "two", "one", "    today", "today", "today"].map((text, n) => archive(n, text)));
+  const page = await listDayHistory(date);
+  assert.equal(page.instanceId, instanceId);
+  assert.equal(page.unavailable, 0);
+  assert.deepEqual(page.versions.map(v => v.id), [id(6), id(5), id(4), id(3)]);
+  assert.deepEqual(page.write, page.versions);
+  assert.deepEqual(page.daily, []);
+  await archive(2, "one");
+  await archive(1, "ambiguous\n\n## 2026-01-05\n\ntwice");
+  const next = await listDayHistory(date, page.nextCursor);
+  assert.deepEqual(next.versions.map(v => v.id), [id(0)]);
+  assert.equal(next.unavailable, 1);
+  assert.equal(next.nextCursor, null);
+  const same = await previewDayBackup(date, "write", id(8));
+  assert.equal(same.currentExists, true);
+  assert.equal(same.dayVersion, current.version);
+  assert.equal(same.identical, true);
+  assert.equal(same.canRestore, false);
+  await assert.rejects(restoreDayBackup(restoreInput(same)), { code: "no_changes" });
+  const old = await previewDayBackup(date, "write", id(0));
+  assert.match(old.historicalContent, /Repeat/);
+  assert.equal(old.canRestore, false);
+  assert.match(old.restoreIssue, /重复/);
+  await assert.rejects(restoreDayBackup(restoreInput(old)), LogWriteInputError);
+  const preview = await previewDayBackup(date, "write", id(6));
+  const input = { ...restoreInput(preview), instanceId, dayVersion: preview.dayVersion, baseFileName: preview.currentFileName };
+  await assert.rejects(restoreDayBackup({ ...input, instanceId: randomUUID() }), { code: "instance_changed" });
+  await assert.rejects(restoreDayBackup({ ...input, dayVersion: null }), LogConflictError);
+  await assert.rejects(restoreDayBackup({ ...input, baseFileName: "other.md" }), LogConflictError);
+  assert.equal((await fs.readdir(backups)).length, 9);
+  const restored = await restoreDayBackup(input);
+  assert.match(restored.content, /\n    today/);
+  assert.equal((await fs.readdir(backups)).length, 10);
+  await assert.rejects(listDayHistory(date, page.nextCursor), { code: "history_changed" });
+});
+
 test("backup routes authenticate before parameters and bodies, preserve status and hide storage paths", async t => {
   const { root } = await fixture(t);
   let authorized = false;
@@ -299,7 +344,7 @@ test("backup routes authenticate before parameters and bodies, preserve status a
         exports: module.exports, Response,
         require(name) {
           if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
-          if (name === "@/lib/day-backup-store") return { listDayBackups, previewDayBackup, restoreDayBackup };
+          if (name === "@/lib/day-backup-store") return { listDayBackups, listDayHistory, previewDayBackup, restoreDayBackup };
           if (name === "@/lib/instance-id") return { currentInstanceId };
           if (name === "@/lib/day-backup-response") return { dayBackupErrorResponse, dayBackupHeaders };
           throw new Error(`unexpected ${name}`);
@@ -322,9 +367,14 @@ test("backup routes authenticate before parameters and bodies, preserve status a
   const listResponse = await list.GET({ nextUrl: new URL(`https://example.org?date=${old.date}`) });
   assert.equal(listResponse.status, 200);
   const id = (await listResponse.json()).backup.write[0].id;
+  const history = await list.GET({ nextUrl: new URL(`https://example.org?date=${old.date}&history=1`) });
+  assert.equal((await history.json()).backup.versions[0].id, id);
   const previewResponse = await preview.GET({ nextUrl: new URL(`https://example.org?date=${old.date}&kind=write&id=${encodeURIComponent(id)}`) });
   assert.equal(previewResponse.status, 200);
   const payload = (await previewResponse.json()).preview;
+  const changed = await restore.POST({ json: async () => ({ ...restoreInput(payload), instanceId: randomUUID() }) });
+  assert.equal(changed.status, 409);
+  assert.equal((await changed.json()).code, "instance_changed");
   const restored = await restore.POST({ json: async () => restoreInput(payload) });
   assert.equal(restored.status, 200); assert.match((await restored.json()).day.content, /historical/);
   assert.equal((await restore.POST({ json: async () => restoreInput(payload) })).status, 409);

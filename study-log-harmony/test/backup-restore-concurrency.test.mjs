@@ -134,3 +134,37 @@ test('an incomplete preview cannot restore the previously selected backup and ca
   assert.equal(panel.previewError, '');
   assert.equal(panel.preview.id, selected.id);
 });
+
+test('restore never accepts another instance with the same text or a missing identity', async () => {
+  for (const previewId of ['original', undefined]) {
+    for (const received of ['other', undefined, 'original']) {
+      for (const lost of [false, true]) {
+        const answer = { day: { ...day(historical), instanceId: received } };
+        const state = subject(async () => answer);
+        state.panel.instanceId = 'original';
+        state.panel.preview.instanceId = previewId;
+        if (!lost) state.panel.repository.restore = async request => { state.requests.push(request); return answer; };
+        await state.panel.restore();
+        assert.equal(state.applied.length, received === 'original' ? 1 : 0);
+        assert.equal(state.requests[0].instanceId, 'original');
+        assert.equal(state.panel.conflict, received !== 'original');
+      }
+    }
+  }
+});
+
+test('restore cannot switch workspaces during confirmation or verification', async () => {
+  const before = subject(async () => ({ day: day(historical) }));
+  before.panel.instanceId = 'original';
+  before.panel.onBeforeRestore = async () => { before.panel.instanceId = 'other'; return true; };
+  await before.panel.restore();
+  assert.equal(before.requests.length, 0);
+  const after = subject(async () => {
+    after.panel.instanceId = 'other';
+    return { day: { ...day(historical), instanceId: 'original' } };
+  });
+  after.panel.instanceId = 'original';
+  await after.panel.restore();
+  assert.equal(after.applied.length, 0);
+  assert.equal(after.panel.conflict, true);
+});

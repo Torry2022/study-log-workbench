@@ -30,25 +30,33 @@ export function writeLogDay(previous: DayEntry, content: string, baseVersion: st
 
 export interface BackupPreview {
   date: string;
-  kind: "write";
+  kind: "write" | "daily";
   id: string;
   historicalContent: string;
   currentContent: string;
   currentVersion: string | null;
   backupVersion: string;
+  instanceId?: string;
+  currentFileName: string;
+  dayVersion: string | null;
+  currentExists: boolean;
+  identical: boolean;
+  canRestore: boolean;
+  restoreIssue?: string;
 }
 
 export async function restoreLogDay(preview: BackupPreview, signal: AbortSignal): Promise<DayEntry> {
   const { date, kind, id } = preview;
   const expected = toEditableDayBody(date, normalizeDayContent(date, preview.historicalContent));
-  const matches = (day?: DayEntry) => Boolean(day?.date === date && day.exists && day.version &&
+  const matches = (day?: DayEntry) => Boolean(day?.date === date && day.instanceId === preview.instanceId && day.exists && day.version &&
     typeof day.content === "string" && toEditableDayBody(date, day.content) === expected);
   const deadline = AbortSignal.timeout(30_000);
   let failure: ApiRequestError | undefined;
   try {
     const payload = await requestJson<{ day: DayEntry }>("/api/backups/restore", {
       method: "POST", signal: AbortSignal.any([signal, deadline]),
-      body: JSON.stringify({ date, kind, id, baseVersion: preview.currentVersion, backupVersion: preview.backupVersion })
+      body: JSON.stringify({ date, kind, id, baseVersion: preview.currentVersion, backupVersion: preview.backupVersion,
+        instanceId: preview.instanceId, dayVersion: preview.dayVersion, baseFileName: preview.currentFileName })
     });
     if (matches(payload?.day)) return payload.day;
   } catch (error) {

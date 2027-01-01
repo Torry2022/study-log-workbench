@@ -9,11 +9,21 @@ export interface BackupVersion {
 }
 
 export interface BackupOverview {
+  versions?: BackupVersion[];
+  unavailable?: number;
+  instanceId?: string;
   write: BackupVersion[];
   nextCursor: string | null;
 }
 
 export interface BackupPreview {
+  instanceId?: string;
+  currentFileName?: string;
+  currentExists?: boolean;
+  dayVersion?: string | null;
+  identical?: boolean;
+  canRestore?: boolean;
+  restoreIssue?: string;
   date: string;
   kind: 'write';
   id: string;
@@ -29,6 +39,9 @@ export interface BackupPreviewResponse { preview: BackupPreview; }
 export interface BackupRestoreResponse { day: DayEntry; }
 
 export interface BackupRestoreRequest {
+  instanceId?: string;
+  baseFileName?: string;
+  dayVersion?: string | null;
   date: string;
   kind: 'write';
   id: string;

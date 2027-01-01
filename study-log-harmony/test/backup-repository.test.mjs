@@ -20,7 +20,7 @@ test('Harmony backup requests use the public paged and two-version restore contr
   const request = { date: '2026-09-24', kind: 'write', id: 'backup-id',
     baseVersion: null, backupVersion: 'a'.repeat(64) };
   await repo.restore(request);
-  assert.equal(calls[0][1], '/backups?date=2026-09-24&cursor=page%2B%2F%3D');
+  assert.equal(calls[0][1], '/backups?date=2026-09-24&history=1&cursor=page%2B%2F%3D');
   assert.equal(calls[1][1], '/backups/preview?date=2026-09-24&kind=write&id=2026-09_%E5%AD%A6%E4%B9%A0%E6%97%A5%E5%BF%97.md.1.bak');
   assert.equal(calls[2][0], 'POST');
   assert.equal(calls[2][1], '/backups/restore');

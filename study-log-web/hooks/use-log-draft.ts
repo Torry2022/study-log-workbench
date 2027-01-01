@@ -146,8 +146,15 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
     const reason = assessDay(baseDay, day);
     if (reason !== "unchanged") setError(reviewMessages[reason]);
   }
+  function editComparison(body: string, latest?: DayEntry) {
+    if (!current.current) return;
+    const next = { ...(latest ? fromDay(latest) : current.current), body };
+    current.current = next; setDraft(next); setSaved(false); setInFlight(undefined);
+    setReview(null); setError(""); setResetRevision(n => n + 1);
+    if (latest) onSaved(latest);
+  }
   function replaceBody(body: string) { change(body); setResetRevision(value => value + 1); }
   return { draft, dirty, busy, error, composition: capture.composition, review, closeReview: () => setReview(null), acceptSubmission,
     saved, resetRevision, whenSettled: capture.whenSettled, ensureStored: capture.ensureStored,
-    change, replaceBody, reset, acceptExternal, recover, save, reload, dismissError: () => setError("") };
+    change, replaceBody, editComparison, reset, acceptExternal, recover, save, reload, dismissError: () => setError("") };
 }

@@ -1,3 +1,4 @@
+import { RevisionBridge, RevisionSelection, revisionBody, leaveRevision } from '../RevisionSelection';
 import { InlineStatus, LoadFailure, ToolbarAction } from '@study-log/arkui';
 import { webview } from '@kit.ArkWeb';
 import { apiClient, ApiError } from '../../../common/network/ApiClient';
@@ -7,18 +8,59 @@ import { BackupRepository } from '../BackupRepository';
 import { editableDayBodyFromContent, matchesRestoredContent } from '../LogDayBody';
 import { DayEntry } from '../LogModels';
 
-class BackupFrameBridge {
-  onRendered: (revision: number) => void = () => {};
-
-  rendered(revision: number): void {
-    this.onRendered(revision);
-  }
-}
-
 @Component
 export struct BackupPanel {
   @StorageProp('systemTheme') @Watch('themeChanged') private systemTheme: string = 'light';
+  @Prop hasUnsavedDraft: boolean = false;
   @Prop date: string = '';
+  @Prop instanceId: string = '';
+  @Prop localText: string = '';
+  @State private resultOpen: boolean = false;
+  @State private transferError: string = '';
+  @State private unavailable: number = 0;
+  @State private resultDirty: boolean = false;
+  private renderedLocal: string = '';
+  onApply: (selection: RevisionSelection) => Promise<void> = async () => {};
+
+  private registerRevision(): void {
+    this.frameBridge.onModified = (revision: number, dirty: boolean, previewing: boolean) => {
+      if (revision !== this.previewRevision) return;
+      this.resultDirty = dirty;
+      this.onBusyChange(dirty);
+      this.resultOpen = previewing;
+    };
+    this.frameBridge.onApply = (revision: number, text: string) => this.applySelection(revision, text);
+  }
+
+  private leave(proceed: () => void): void {
+    if (this.busy()) return;
+    leaveRevision(this.resultDirty, () => {
+      this.resultDirty = false;
+      this.resultOpen = false;
+      this.transferError = '';
+      this.onBusyChange(false);
+      proceed();
+    });
+  }
+
+  private async applySelection(revision: number, text: string): Promise<void> {
+    const preview = this.preview;
+    if (!preview || revision !== this.previewRevision || this.busy() || !this.webContentReady || !this.resultOpen) return;
+    this.restoring = true;
+    this.onBusyChange(true);
+    this.transferError = '';
+    try {
+      await this.onApply(new RevisionSelection(text, this.renderedLocal, this.date, preview.currentContent,
+        preview.dayVersion, preview.currentFileName, preview.currentExists, preview.instanceId, false));
+    } catch (error) {
+      if (revision !== this.previewRevision) return;
+      this.transferError = error instanceof Error ? error.message : '未能带回编辑，请重试。';
+      this.controller.runJavaScript('window.revisionIdle()').catch(() => {});
+    } finally {
+      if (revision === this.previewRevision) { this.restoring = false; this.onBusyChange(false); }
+    }
+  }
+
   onRegisterBack: (back: () => void) => void = () => {};
   @State private comparisonSide: string = 'historical';
   @Prop @Watch('themeChanged') themePreference: string = 'system';
@@ -43,7 +85,7 @@ export struct BackupPanel {
   @State private split: boolean = false;
   private repository: BackupRepository = new BackupRepository(apiClient);
   private controller: webview.WebviewController = new webview.WebviewController();
-  private frameBridge: BackupFrameBridge = new BackupFrameBridge();
+  private frameBridge: RevisionBridge = new RevisionBridge();
   private webPageReady: boolean = false;
   private lifecycle: number = 0;
   private listRevision: number = 0;
@@ -57,6 +99,7 @@ export struct BackupPanel {
         this.webContentReady = true;
       }
     };
+    this.registerRevision();
     this.loadVersions();
   }
 
@@ -72,6 +115,7 @@ export struct BackupPanel {
 
   private requestBack(): void {
     if (this.busy()) return;
+    if (this.resultDirty) { this.leave(() => this.requestBack()); return; }
     if (!this.split && this.selected) {
       this.previewRevision++;
       this.selected = undefined;
@@ -122,10 +166,19 @@ export struct BackupPanel {
     else { this.loading = true; this.versions = []; this.nextCursor = null; }
     this.listError = '';
     try {
-      const response = await this.repository.list(this.date, cursor);
+      let response = await this.repository.list(this.date, cursor);
+      let failed = response.backup?.unavailable ?? 0;
+      while (response.backup?.versions?.length === 0 && response.backup.nextCursor) {
+        if (lifecycle !== this.lifecycle || revision !== this.listRevision) return;
+        response = await this.repository.list(this.date, response.backup.nextCursor);
+        failed += response.backup?.unavailable ?? 0;
+      }
       if (lifecycle !== this.lifecycle || revision !== this.listRevision) return;
       if (!response.backup || !Array.isArray(response.backup.write)) throw new Error('历史版本列表格式异常');
-      this.versions = more ? [...this.versions, ...response.backup.write] : response.backup.write;
+      if (response.backup.instanceId && response.backup.instanceId !== this.instanceId) throw new Error('工作空间已变化，请重新连接。');
+      this.unavailable = (more ? this.unavailable : 0) + failed;
+      const batch = response.backup.versions ?? response.backup.write;
+      this.versions = more ? [...this.versions, ...batch] : batch;
       this.nextCursor = response.backup.nextCursor;
     } catch (error) {
       if (lifecycle === this.lifecycle && revision === this.listRevision) {
@@ -140,6 +193,7 @@ export struct BackupPanel {
   }
 
   private async selectVersion(version: BackupVersion): Promise<void> {
+    if (this.resultDirty) { this.leave(() => this.selectVersion(version)); return; }
     if (this.busy()) return;
     if (this.selected?.id === version.id && this.previewLoading) return;
     if (this.selected?.id === version.id && this.preview?.id === version.id &&
@@ -157,7 +211,7 @@ export struct BackupPanel {
       const response = await this.repository.preview(this.date, version.id);
       if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
       const preview = response.preview;
-      if (!preview || preview.date !== this.date || preview.kind !== 'write' || preview.id !== version.id ||
+      if (!preview || (preview.instanceId && preview.instanceId !== this.instanceId) || preview.date !== this.date || preview.kind !== 'write' || preview.id !== version.id ||
         typeof preview.currentContent !== 'string' || typeof preview.historicalContent !== 'string' ||
         !/^[a-f0-9]{64}$/.test(preview.backupVersion)) throw new Error('历史版本响应格式异常');
       this.preview = preview;
@@ -176,9 +230,12 @@ export struct BackupPanel {
     const preview = this.preview;
     const revision = this.previewRevision;
     const label = this.selected ? this.versionTime(this.selected) : '';
+    this.renderedLocal = this.localText;
+    const current = this.hasUnsavedDraft ? this.localText : revisionBody(preview.currentContent, this.date);
+    const incoming = revisionBody(preview.historicalContent, this.date);
     try {
-      await this.controller.runJavaScript(`document.documentElement.dataset.backupSide = ${JSON.stringify(this.comparisonSide)};document.documentElement.classList.toggle('single-column',${!this.split});window.renderBackup(${JSON.stringify(preview.currentContent)},` +
-        `${JSON.stringify(preview.historicalContent)},${this.darkTheme()},${JSON.stringify(label)});` +
+      await this.controller.runJavaScript(`document.documentElement.dataset.backupSide = ${JSON.stringify(this.comparisonSide)};document.documentElement.classList.toggle('single-column',${!this.split});window.renderBackup(${JSON.stringify(current)},` +
+        `${JSON.stringify(incoming)},${this.darkTheme()},${JSON.stringify(label)},{revision:${revision},draft:${this.hasUnsavedDraft}});` +
         `requestAnimationFrame(() => requestAnimationFrame(() => window.backupFrames.rendered(${revision})));`);
     } catch (_) {
       if (revision === this.previewRevision) this.previewError = '历史版本显示失败，请重新选择版本';
@@ -203,9 +260,19 @@ export struct BackupPanel {
   private async restore(): Promise<void> {
     const preview = this.preview;
     if (!preview || !this.selected || this.busy() || this.previewLoading || this.previewError ||
-      !this.webContentReady || this.conflict || this.matchesCurrent()) return;
+      !this.webContentReady || this.conflict || preview.canRestore === false || this.matchesCurrent()) return;
     const lifecycle = this.lifecycle;
     const revision = this.previewRevision;
+    const instanceId = this.instanceId || undefined;
+    const workspaceChanged = (day?: DayEntry): boolean => {
+      if ((this.instanceId || undefined) === instanceId &&
+        (preview.instanceId === undefined || preview.instanceId === instanceId) &&
+        (!day || day.instanceId === instanceId)) return false;
+      this.conflict = true;
+      this.restoreError = '无法确认恢复结果所属的工作空间，原草稿已保留。请重新连接。';
+      return true;
+    };
+    if (workspaceChanged()) return;
     this.confirming = true;
     this.onBusyChange(true);
     let approved = false;
@@ -213,7 +280,7 @@ export struct BackupPanel {
     catch (error) { this.restoreError = error instanceof Error ? error.message : '无法确认恢复'; }
     if (lifecycle !== this.lifecycle) return;
     this.confirming = false;
-    if (!approved || revision !== this.previewRevision || this.preview !== preview) {
+    if (!approved || revision !== this.previewRevision || this.preview !== preview || workspaceChanged()) {
       this.onBusyChange(false);
       return;
     }
@@ -223,8 +290,10 @@ export struct BackupPanel {
     try {
       try {
         const response = await this.repository.restore({ date: preview.date, kind: 'write', id: preview.id,
-          baseVersion: preview.currentVersion, backupVersion: preview.backupVersion });
+          baseVersion: preview.currentVersion, backupVersion: preview.backupVersion,
+          dayVersion: preview.dayVersion, baseFileName: preview.currentFileName, instanceId: instanceId });
         if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
+        if (workspaceChanged(response.day)) return;
         if (!response.day || typeof response.day.content !== 'string' ||
           !matchesRestoredContent(response.day, preview.date, preview.historicalContent)) {
           throw new Error('恢复响应格式异常');
@@ -241,6 +310,7 @@ export struct BackupPanel {
           try {
             const current = await this.repository.day(preview.date);
             if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;
+            if (workspaceChanged(current.day)) return;
             if (current.day && matchesRestoredContent(current.day, preview.date, preview.historicalContent)) {
               restoredDay = current.day;
             } else if (current.day && current.day.version !== preview.currentVersion) {
@@ -277,15 +347,18 @@ export struct BackupPanel {
   }
 
   private matchesCurrent(): boolean {
-    return !!this.preview && this.preview.currentContent === this.preview.historicalContent;
+    return !!this.preview && (this.preview.identical || this.preview.currentContent === this.preview.historicalContent);
   }
 
   @Builder
   private versionList() {
+    if (this.unavailable > 0) {
+      InlineStatus({ text: '部分留档无法读取，已显示其余版本。', error: true })
+    }
     if (this.versions.length > 0) {
-      BackupVersionGroup({ title: '保存前版本' }) {
+      BackupVersionGroup({ title: '留档时间' }) {
         ForEach(this.versions, (version: BackupVersion) => {
-          BackupVersionRow({ timestamp: this.time(version.createdAt), order: this.versionOrder(version),
+          BackupVersionRow({ timestamp: this.versionTime(version), order: '保存前快照',
             sizeLabel: this.formatSize(version.sizeBytes), sidebar: !!this.selected,
             active: this.selected?.id === version.id, busy: this.busy(), onSelect: () => this.selectVersion(version) })
         }, (version: BackupVersion) => version.id)
@@ -320,8 +393,8 @@ export struct BackupPanel {
         LoadFailure({ title: '历史版本读取失败', message: this.previewError,
           onRetry: () => { if (this.selected) this.selectVersion(this.selected); } })
       } else if (this.preview) {
-        if (!this.split && this.selected) {
-          BackupComparisonTabs({ version: this.versionTime(this.selected), comparisonSide: this.comparisonSide,
+        if (!this.resultOpen && !this.split && this.selected) {
+          BackupComparisonTabs({ hasUnsavedDraft: this.hasUnsavedDraft, version: this.versionTime(this.selected), comparisonSide: this.comparisonSide,
             onChoose: (side: string) => this.selectComparisonSide(side) })
         }
         Stack() {
@@ -329,7 +402,7 @@ export struct BackupPanel {
             .id('backup_comparison_web').width('100%').height('100%')
             .opacity(this.webContentReady ? 1 : 0)
             .javaScriptAccess(true).domStorageAccess(false).onlineImageAccess(false)
-            .javaScriptProxy({ object: this.frameBridge, name: 'backupFrames', methodList: ['rendered'], controller: this.controller })
+            .javaScriptProxy({ object: this.frameBridge, name: 'backupFrames', methodList: ['rendered', 'modified', 'apply'], controller: this.controller })
             .backgroundColor($r('app.color.canvas')).monopolizeEvents(true)
             .onOverrideUrlLoading(() => true)
             .onPageBegin(() => { this.webPageReady = false; this.webContentReady = false; })
@@ -347,30 +420,37 @@ export struct BackupPanel {
         if (this.restoreError) {
           InlineStatus({ text: this.restoreError, error: true })
         }
-        Flex({ direction: FlexDirection.Row,
-          wrap: this.split ? FlexWrap.NoWrap : FlexWrap.Wrap,
-          justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
-          Text(this.matchesCurrent() ? '此版本与当前已保存的内容相同，无需恢复。' :
-            this.conflict ? '重新预览只会更新对比内容，不会修改日志。' : '只恢复 ' + this.date + ' 的日志，恢复前会备份当前内容。')
-            .fontSize(12).fontColor($r('app.color.muted'))
-            .width(this.split ? undefined : '100%')
-            .layoutWeight(this.split ? 1 : 0)
-            .margin(this.split ? { right: 16 } : { bottom: this.matchesCurrent() ? 0 : 12 })
-          if (this.conflict) {
-            Button('重新预览', { type: ButtonType.Normal }).fontSize(13)
-              .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
-              .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
-              .onClick(() => { if (this.selected) this.selectVersion(this.selected); })
-          } else if (!this.matchesCurrent()) {
-            ToolbarAction({ label: this.restoring ? '恢复中' : '恢复此版本',
-              icon: $r('app.media.archive_restore'), primary: true, busy: this.restoring,
-              available: this.webContentReady && !this.previewLoading && !this.previewError && !this.busy(),
-              onAction: () => this.restore() })
-          }
-        }.id('backup_restore_footer').width('100%').flexShrink(0)
-          .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-          .backgroundColor($r('app.color.surface_soft'))
-          .border({ width: { top: 1 }, color: $r('app.color.hairline') })
+        if (this.transferError) {
+          InlineStatus({ text: this.transferError, error: true })
+        }
+        if (!this.resultOpen && !this.resultDirty) {
+          Flex({ direction: FlexDirection.Row,
+            wrap: this.split ? FlexWrap.NoWrap : FlexWrap.Wrap,
+            justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
+            Text(this.preview?.canRestore === false && !this.matchesCurrent() ? (this.preview?.restoreIssue || '请选取需要的内容，带回编辑区修正。') :
+              this.matchesCurrent() ? '此版本与当前已保存的内容相同，无需恢复。' :
+              this.conflict ? '重新预览只会更新对比内容，不会修改日志。' :
+              this.hasUnsavedDraft ? '整日恢复会放弃当前草稿。选取部分修改可保留其他编辑。' : '只恢复 ' + this.date + ' 的日志，恢复前会备份当前内容。')
+              .fontSize(12).fontColor($r('app.color.muted'))
+              .width(this.split ? undefined : '100%')
+              .layoutWeight(this.split ? 1 : 0)
+              .margin(this.split ? { right: 16 } : { bottom: this.matchesCurrent() ? 0 : 12 })
+            if (this.conflict) {
+              Button('重新预览', { type: ButtonType.Normal }).fontSize(13)
+                .fontColor($r('app.color.body')).backgroundColor($r('app.color.canvas'))
+                .border({ width: 1, color: $r('app.color.hairline') }).borderRadius(8)
+                .onClick(() => { if (this.selected) this.selectVersion(this.selected); })
+            } else if (!this.matchesCurrent() && this.preview?.canRestore !== false) {
+              ToolbarAction({ label: this.restoring ? '恢复中' : '恢复整日',
+                icon: $r('app.media.archive_restore'), primary: true, busy: this.restoring,
+                available: this.webContentReady && !this.previewLoading && !this.previewError && !this.busy(),
+                onAction: () => this.restore() })
+            }
+          }.id('backup_restore_footer').width('100%').flexShrink(0)
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+            .backgroundColor($r('app.color.surface_soft'))
+            .border({ width: { top: 1 }, color: $r('app.color.hairline') })
+        }
       }
     }.width('100%').height('100%')
   }
@@ -382,7 +462,7 @@ export struct BackupPanel {
       listError: this.versions.length || this.nextCursor ? '' : this.listError,
       onRetry: () => this.loadVersions(),
       onLayoutChange: () => { if (this.webPageReady && this.preview) this.selectComparisonSide(this.comparisonSide); },
-      onBack: () => this.requestBack(), onClose: this.onClose,
+      onBack: () => this.requestBack(), onClose: () => this.leave(this.onClose),
       versions: (): void => this.versionList(), comparison: (): void => this.comparison()
     })
   }

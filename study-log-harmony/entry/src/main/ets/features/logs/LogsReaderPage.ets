@@ -41,6 +41,7 @@ import { WorkspaceSearchController } from '../../app/WorkspaceSearchController';
 import { LogAiController } from './LogAiController';
 import { LogAiMaterialImport } from './LogAiMaterialImport';
 import { LogAiPanel } from './components/LogAiPanel';
+import { RevisionSelection, revisionBody } from './RevisionSelection';
 import { LogDraftReview } from './components/LogDraftReview';
 import { LogHighlightReview } from './components/LogHighlightReview';
 import { QaNavigationController } from '../qa/QaNavigationController';
@@ -311,7 +312,7 @@ export struct LogsReaderPage {
 
   private bindDocuments(): void {
     this.documents.bind({
-      locked: () => !this.editorReady || this.deleting || this.backupOpen || this.linkOpen || this.imageBusy,
+      locked: () => !this.editorReady || !!this.session.reviewMessage || this.deleting || this.backupOpen || this.linkOpen || this.imageBusy,
       lifecycle: () => this.lifecycle,
       flushEditor: () => this.editor.command('snapshot'),
       locateError: (submitted: EditorSnapshot, line: number) => {
@@ -394,7 +395,7 @@ export struct LogsReaderPage {
         .some((entry: DesktopMenuEntry) => entry.id === id && entry.enabled)) return;
       if (id === 'newLog') this.requestModule(0, false, false, () => this.openCalendar('create'));
       else if (id.startsWith('export-')) this.exportLogs(id.slice('export-'.length));
-      else if (id === 'backup') this.backupOpen = true;
+      else if (id === 'backup') this.openBackups();
       else if (id === 'save') this.save();
       else if (id === 'undo' || id === 'redo') {
         this.editor.command(id).catch((error: Error) => this.saveError = error.message);
@@ -1111,8 +1112,71 @@ export struct LogsReaderPage {
     }
   }
 
+  private checkRevisionAccess(): void {
+    if (this.session.editorPending || this.session.submitted !== undefined) {
+      throw new Error('请先完成当前输入或核对保存结果。');
+    }
+    if (!this.session.isDirty() && editorDrafts.list(activeInstance.namespace).some(
+      (draft: EditorDraft) => draft.kind === 'log' && draft.target === this.session.selectedDate)) {
+      throw new Error('当天有保留的本机草稿，请先回到编辑区核对。');
+    }
+  }
+
+  private async applyRevision(selection: RevisionSelection): Promise<void> {
+    this.checkRevisionAccess();
+    const original = this.session.day;
+    const date = selection.date;
+    if (!original || date !== original.date || this.documents.saving) throw new Error('日志已变化，请重新核对。');
+    const latest = (await this.reads.day(date)).day;
+    if (original !== this.session.day || !(selection.conflict ? this.session.reviewMessage : this.backupOpen)) {
+      throw new Error('日志已变化，请重新核对。');
+    }
+    selection.verify(this.session, latest);
+    if (this.editor.ready) {
+      const snapshot = await this.editor.command('snapshot');
+      if (snapshot.documentKey !== this.session.selectedDate || snapshot.text !== selection.local || original !== this.session.day ||
+        this.session.editorPending) throw new Error('编辑内容已变化，请重新核对。');
+      await this.editor.replace(selection.text);
+      if (original !== this.session.day) return;
+    }
+    this.session.day = latest;
+    this.session.baseline = revisionBody(latest.content, date);
+    this.session.useVersion(latest);
+    this.session.text = selection.text;
+    this.session.editorInitialText = selection.text;
+    this.session.editorPending = false;
+    this.backupOpen = false;
+    this.sourceMode = true;
+    this.splitMode = false;
+    this.modeLayoutRevision++;
+    this.previewText = selection.text;
+    this.saveError = '';
+    this.reads.invalidate();
+    this.reportDraft();
+    appFeedback.show('已带回编辑区，请核对后保存。', 'success');
+  }
+
+  private async openBackups(): Promise<void> {
+    if (!this.session.day || this.backupOpen || this.documents.saving) return;
+    const original = this.session.day;
+    try {
+      if (this.editorReady) {
+        const snapshot = await this.editor.command('snapshot');
+        if (this.session.day !== original || snapshot.documentKey !== original.date) return;
+        this.session.text = snapshot.text;
+        this.session.editorPending = false;
+        if (this.session.isDirty()) this.reportDraft();
+      }
+      this.checkRevisionAccess();
+      this.backupOpen = true;
+    } catch (error) {
+      appFeedback.show(error instanceof Error ? error.message : '请先完成当前输入', 'error');
+    }
+  }
+
   private async beforeRestore(version: string): Promise<boolean> {
     if (!this.session.day || !this.backupOpen) return false;
+    this.checkRevisionAccess();
     if (this.editorReady) {
       const snapshot = await this.editor.command('snapshot');
       if (snapshot.documentKey !== this.session.selectedDate) return false;
@@ -1121,11 +1185,11 @@ export struct LogsReaderPage {
       this.reportDraft();
     }
     return new Promise<boolean>((resolve) => {
-      AlertDialog.show({ title: '恢复此版本', autoCancel: false,
+      AlertDialog.show({ title: '恢复整日', autoCancel: false,
         message: '将 ' + this.session.selectedDate + ' 的日志恢复到 ' + version + '。恢复前会先备份当前内容。' +
           (this.session.isDirty() ? '\n当前编辑器有未保存修改，恢复会放弃这些修改。' : ''),
         primaryButton: { value: '取消', action: () => resolve(false) },
-        secondaryButton: { value: '恢复', action: () => resolve(true) },
+        secondaryButton: { value: this.session.isDirty() ? '放弃草稿并恢复' : '恢复整日', action: () => resolve(true) },
         cancel: () => resolve(false) });
     });
   }
@@ -1809,7 +1873,7 @@ export struct LogsReaderPage {
         }
         if (!this.documentActionsInHeader('backup')) {
           this.desktopMoreItem($r('app.media.database_backup'), '历史版本', !!this.session.day && !this.documents.saving,
-            () => this.backupOpen = true)
+            () => this.openBackups())
         }
         if (!this.documentActionsInHeader('delete')) {
           this.desktopMoreItem($r('app.media.trash_2'), '删除日志', !!this.session.day?.exists && !this.deleting,
@@ -1932,7 +1996,7 @@ export struct LogsReaderPage {
         this.moreAction($r('app.media.eye'), '放弃修改', this.editorReady && this.session.isDirty(),
           () => this.discardDraft())
         this.moreAction($r('app.media.database_backup'), '历史版本', !!this.session.day && !this.documents.saving,
-          () => this.backupOpen = true)
+          () => this.openBackups())
       }.width('100%')
       Button({ type: ButtonType.Normal }) {
         Row({ space: 7 }) {
@@ -2048,7 +2112,7 @@ export struct LogsReaderPage {
         ToolbarAction({ label: '历史版本', icon: $r('app.media.database_backup'), iconSize: 15,
           showLabel: this.showToolbarLabels('backup'),
           available: !!this.session.day && !this.documents.saving && !this.deleting,
-          onAction: () => this.backupOpen = true })
+          onAction: () => this.openBackups() })
       }.width(this.desktopActionSlotWidth('backup', '历史版本')).clip(true)
         .margin({ left: (this.headerWidth < 440 ? 4 : 8) *
           (this.desktopActionSlotPresence('backup', '历史版本') - 1) })
@@ -2100,7 +2164,9 @@ export struct LogsReaderPage {
   @Builder
   private backupDialogContent(registerBack: (back: () => void) => void = () => {}) {
     BackupPanel({ onRegisterBack: registerBack, date: this.session.day?.date || '', themePreference: this.themePreference,
-      onClose: () => this.closeBackup(),
+      onClose: () => this.closeBackup(), hasUnsavedDraft: this.session.isDirty(),
+      instanceId: this.session.day?.instanceId ?? activeInstance.capabilities?.instanceId ?? '',
+      localText: this.session.text, onApply: (selection: RevisionSelection) => this.applyRevision(selection),
       onBeforeRestore: (version: string) => this.beforeRestore(version),
       onRestored: (day: DayEntry) => this.applyRestoredDay(day),
       onBusyChange: (busy: boolean) => this.backupBusy = busy })
@@ -2889,7 +2955,8 @@ export struct LogsReaderPage {
   @Builder
   private highlightOverlay() {
       if (this.session.reviewMessage) {
-        LogDraftReview({ session: this.session, onCheck: () => this.documents.recheck() })
+        LogDraftReview({ session: this.session, themePreference: this.themePreference,
+          onApply: (selection: RevisionSelection) => this.applyRevision(selection), onCheck: () => this.documents.recheck() })
           .zIndex(32).transition(floatingSurfaceTransition())
       }
 

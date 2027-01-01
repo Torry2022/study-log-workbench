@@ -286,17 +286,55 @@ async function verifyLogWrites(page) {
   assert.deepEqual(writes, [200, 409, 200, 409]);
   assert.match((await read(first)).content, /另一处修改了当天/);
   const review = page.locator(".log-review");
-  await expect(review.locator("pre")).toContainText("另一处修改了当天");
-  await review.getByRole("button", { name: "本机草稿" }).click();
-  await expect(review.locator("pre")).toContainText("本机的新修改");
-  await review.getByRole("button", { name: "编辑前" }).click();
-  await expect(review.locator("pre")).toContainText("当天的第二次编辑");
-  await expect(review.locator("pre")).not.toContainText("本机的新修改");
+  await expect(review.locator(".revision-pair .current").first()).toContainText("另一处修改了当天");
+  await expect(review.locator(".revision-pair .historical").first()).toContainText("本机的新修改");
+  await review.getByRole("button", { name: "编辑前", exact: true }).filter({ visible: true }).click();
+  await expect(review.locator(".revision-original")).toContainText("当天的第二次编辑");
+  await expect(review.locator(".revision-original")).not.toContainText("本机的新修改");
+  await review.getByRole("button", { name: "返回对比" }).click();
+  await review.getByRole("checkbox").first().check();
+  await review.getByRole("button", { name: /^预览结果/ }).click();
+  await expect(review.getByLabel("编辑结果")).toHaveValue(/本机的新修改/);
+  assert.equal(writes.length, 4);
+  await review.getByRole("button", { name: "返回对比" }).click();
   await button("重新核对").click();
   await expect(button("重新核对")).toBeEnabled();
   await button("继续编辑").click();
   await expect(editor).toContainText("本机的新修改");
   assert.equal(writes.length, 4);
+  await expect(review).toBeHidden();
+  await save.click();
+  await review.getByRole("checkbox").first().check();
+  await review.getByRole("button", { name: /^预览结果/ }).click();
+  const preview = review.getByLabel("编辑结果");
+  const chosen = (await preview.inputValue()).trimEnd();
+  await preview.fill(chosen + "\n\n### 后补小节\n\n保留这一段");
+  await review.getByRole("button", { name: "带回编辑" }).click();
+  await expect(review).toBeHidden();
+  await expect(editor).toContainText("保留这一段");
+  assert.match((await read(first)).content, /另一处修改了当天/);
+  await save.click();
+  await expect(save).toBeDisabled();
+  const written = (await read(first)).content;
+  assert.match(written, /保留这一段/);
+
+  // Take only the old paragraph into the working copy. The added section and
+  // the unsaved edit at the end must survive until the user decides to save.
+  await append("手工补记");
+  await page.getByRole("button", { name: /历史版本/ }).filter({ visible: true }).first().click();
+  const history = page.locator(".backup-dialog");
+  await expect(history.getByRole("checkbox")).toHaveCount(2);
+  await history.getByRole("checkbox").first().check();
+  await history.getByRole("button", { name: /^预览结果/ }).click();
+  await expect(history.getByLabel("编辑结果")).toHaveValue("另一处修改了当天\n\n### 后补小节\n\n保留这一段手工补记");
+  await history.getByRole("button", { name: "带回编辑" }).click();
+  await expect(history).toBeHidden();
+  await expect(editor).toContainText("另一处修改了当天");
+  assert.equal((await read(first)).content, written);
+  await save.click();
+  await expect(save).toBeDisabled();
+  assert.match((await read(first)).content, /另一处修改了当天\n\n### 后补小节\n\n保留这一段手工补记/);
+  assert.match((await read(second)).content, /另一处修改了次日/);
 }
 
 async function verifyLoginExpiry(page) {

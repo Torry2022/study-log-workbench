@@ -240,7 +240,7 @@ export async function getDay(date: string): Promise<DayEntry> {
 
 export class LogWriteInputError extends Error {}
 
-function assertUniqueDaySections(content: string): void {
+export function assertUniqueDaySections(content: string): void {
   const seen = new Set<string>();
   for (const heading of buildMarkdownOutline(content)) {
     if (heading.level !== 3) continue;

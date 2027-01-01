@@ -288,6 +288,10 @@ export function Workspace() {
     setSessionError("");
     try { await logout(); clearSearchSessionHistory(); } catch { setSessionError("退出失败，请重试"); }
   };
+  function editComparison(value: string, latest?: DayEntry) {
+    draft.editComparison(value, latest);
+    setOperationError(""); setMode("source"); setReading(false);
+  }
   const acceptExternal = (day: DayEntry) => { draft.acceptExternal(day); acceptSaved(day); setOperationError(""); };
   const deleteCurrent = async () => {
     if (!active || draft.busy || deleting || !logs.day?.exists || !draft.draft) return;
@@ -440,8 +444,9 @@ export function Workspace() {
       extraction={extraction.open ? <NoteCandidateExtractor extraction={extraction} /> : undefined}
       extractAction={<button type="button" aria-label="AI提取" title="AI提取" className={`button secondary notes-ai-extract${extraction.open ? " active" : ""}`} disabled={!active || notes.busy || extraction.busy === "save"} onClick={async () => { if (extraction.open) await extraction.beforeLeave(); else if (await notes.beforeLeave()) extraction.begin(); }}><WandSparkles size={15} /><span>AI提取</span></button>}
       exportAction={<ExportMenu scopes={[{ scope: "notes", label: "全部随记", disabled: !notes.notes.length }]} onExport={exporting.run} busy={exporting.busy} disabled={!active || !notes.notes.length} />} /></div>
-  </WorkspaceChrome>{backupOpen && active && <BackupDialog date={logs.selection.date} onClose={() => setBackupOpen(false)} onRestored={acceptExternal}
-    beforeRestore={() => confirm({ title: "恢复此版本？", message: draft.dirty ? "恢复将替换所选日期的内容，并放弃未保存修改。" : "恢复将替换所选日期的内容，其他日期保持不变。", confirmLabel: "恢复", tone: "danger" })} />}
+  </WorkspaceChrome>{backupOpen && active && <BackupDialog key={JSON.stringify([draftScope, logs.selection.date])}
+    date={logs.selection.date} scope={draftScope} instanceId={logs.day?.instanceId} draft={draft.dirty ? draft.draft?.body : undefined}
+    confirm={confirm} onEdit={editComparison} onClose={() => setBackupOpen(false)} onRestored={acceptExternal} />}
     {guideOpen && active && <GettingStartedDialog onClose={closeGuide} onStart={() => { closeGuide(); void logs.selectDate(todayInShanghai()).then(accepted => { if (accepted) { setMode("source"); setReading(false); } }); }} onQuestion={() => { closeGuide(); void logs.selectView("qa"); }} />}
     {serviceInformationOpen && active && <ServiceInformationDialog onClose={() => setServiceInformationOpen(false)} />}
     <HighlightReviewDialog highlighting={highlighting} />
@@ -449,7 +454,7 @@ export function Workspace() {
     {!confirmation && !guideOpen && !serviceInformationOpen && recovery.drafts.length > 0 && <DraftRecoveryDialog drafts={recovery.drafts} onKeep={recovery.dismiss} onDiscard={recovery.discard} onResume={continueDraft} />}
     {evidence.prompt}
     {targets.picker}
-    {active && draft.review && draft.draft?.date === draft.review.date && <LogReviewDialog review={draft.review}
+    {active && draft.review && draft.draft?.date === draft.review.date && <LogReviewDialog review={draft.review} confirm={confirm} onEdit={editComparison}
       body={draft.draft.body} onClose={draft.closeReview} onConfirmed={day => draft.acceptSubmission(day, draft.review!.submitted)} />}
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

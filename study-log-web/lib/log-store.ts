@@ -320,22 +320,23 @@ export async function saveDay(input: SaveDayInput, missingDaySourceFileName?: st
   return mutateDay(input.date, input.baseVersion, current => {
     if (input.mode !== "append" || !current) return normalized;
     return appendDayContent(input.date, current.content, normalized);
-  }, missingDaySourceFileName);
+  }, missingDaySourceFileName, input.baseFileName);
 }
 
 export async function deleteDay(input: DeleteDayInput): Promise<DayEntry> {
   assertMutationVersion(input);
   if (input.baseVersion === null) throw new LogWriteInputError("无法确认要删除日志的当前版本，请重新打开后重试");
-  return mutateDay(input.date, input.baseVersion, () => null);
+  return mutateDay(input.date, input.baseVersion, () => null, undefined, input.baseFileName);
 }
 
-async function mutateDay(date: string, baseVersion: string | null, replacement: (current: ParsedBlock | undefined) => string | null, missingDaySourceFileName?: string): Promise<DayEntry> {
+async function mutateDay(date: string, baseVersion: string | null, replacement: (current: ParsedBlock | undefined) => string | null, missingDaySourceFileName?: string, baseFileName?: string): Promise<DayEntry> {
   const root = getLogRoot();
   const backupRoot = getBackupRoot();
   return withWriteQueue(root, async () => {
     await assertUnlinkedPath(root);
     const blocks = await readBlocks(toMonth(date));
     const existing = blocks.find(block => block.date === date);
+    if (baseFileName !== undefined && existing?.fileName !== baseFileName) throw new LogConflictError();
     const monthlyName = `${toMonth(date)}_学习日志.md`;
     const yearlyName = `${date.slice(0, 4)}_学习日志.md`;
     const fileName = existing?.fileName || missingDaySourceFileName ||

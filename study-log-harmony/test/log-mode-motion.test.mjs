@@ -41,7 +41,8 @@ async function fixture(from = 'source', wide = true, options = {}) {
   });
   const page = new Page(), day = { date: '2026-08-01' };
   const session = { day, selectedDate: day.date, baseline: '原合成正文', text: '原合成正文', editorDocumentKey: 'editor:1',
-    editorPending: false, isDirty() { return this.text !== this.baseline; }, resetEditor(body) { this.text = body; } };
+    editorPending: false, isDirty() { return this.text !== this.baseline; }, resetEditor(body) { this.text = body; },
+    restoreDraft(body, baseVersion) { this.resetEditor(body); this.baseVersion = baseVersion; return true; } };
   Object.assign(page, {
     sourceMode: from === 'source', splitMode: from === 'split', modeRequestRevision: 0, modeLayoutRevision: 0,
     editorLifecycleRevision: 0, continuation: { continuationBusy: false }, logSession: session, session,

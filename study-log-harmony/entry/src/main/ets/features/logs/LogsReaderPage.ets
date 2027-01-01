@@ -41,11 +41,12 @@ import { WorkspaceSearchController } from '../../app/WorkspaceSearchController';
 import { LogAiController } from './LogAiController';
 import { LogAiMaterialImport } from './LogAiMaterialImport';
 import { LogAiPanel } from './components/LogAiPanel';
+import { LogDraftReview } from './components/LogDraftReview';
 import { LogHighlightReview } from './components/LogHighlightReview';
 import { QaNavigationController } from '../qa/QaNavigationController';
 import { WorkspaceNavigationView, WorkspaceNavigationCommands } from '../../app/WorkspaceNavigationBridge';
 import { WorkspaceModuleState } from '../../app/WorkspaceModuleState';
-import { PreservedLogDraft, restoredLogDraft } from './LogDraftPolicy';
+import { PreservedLogDraft } from './LogDraftPolicy';
 
 export { PreservedLogDraft } from './LogDraftPolicy';
 
@@ -63,6 +64,7 @@ export struct LogsReaderPage {
   @Consume('workspaceBreakpoint') @Watch('workspaceBreakpointChanged')
   private workspaceBreakpoint: WorkspaceBreakpoint;
   @StorageLink('themePreference') private themePreference: string = 'system';
+  onKeepDraft: (namespace: string, date: string) => boolean = () => false;
   onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined, date: string) => void = () => {};
   onCaptureDraft: (capture: (strict?: boolean) => Promise<PreservedLogDraft | undefined>) => void = () => {};
   onRegisterDesktopCommands: (commands: DesktopLogCommands) => void = () => {};
@@ -75,7 +77,8 @@ export struct LogsReaderPage {
     const draft = this.recoveryDraft;
     if (!draft || draft.scope !== activeInstance.namespace) return;
     const recovery: PreservedLogDraft = {
-      namespace: draft.scope, date: draft.target, text: draft.body, baseVersion: draft.baseVersion
+      namespace: draft.scope, date: draft.target, text: draft.body, baseVersion: draft.baseVersion,
+      origin: draft.origin, submitted: draft.submitted
     };
     this.pendingEditorRecovery = recovery;
     await this.openDate(draft.target, true);
@@ -930,8 +933,9 @@ export struct LogsReaderPage {
   private reportDraft(): void {
     const namespace = activeInstance.namespace;
     if (this.session.editorPending && this.session.text === this.session.baseline) return;
-    this.onDraftChange(namespace, this.session.text !== this.session.baseline && this.session.selectedDate ? {
-      namespace, date: this.session.selectedDate, text: this.session.text, baseVersion: this.session.baseVersion
+    this.onDraftChange(namespace, this.session.needsDraft(this.session.text) && this.session.selectedDate ? {
+      namespace, date: this.session.selectedDate, text: this.session.text, baseVersion: this.session.baseVersion,
+      origin: this.session.origin, submitted: this.session.submitted
     } : undefined, this.session.selectedDate);
   }
 
@@ -954,8 +958,8 @@ export struct LogsReaderPage {
         // Session expiry retains the last observed draft if the editor is closing.
       }
     }
-    return text !== this.session.baseline ? { namespace, date,
-      text, baseVersion: this.session.baseVersion } : undefined;
+    return this.session.needsDraft(text) ? { namespace, date, text, baseVersion: this.session.baseVersion,
+      origin: this.session.origin, submitted: this.session.submitted } : undefined;
   }
 
   private bodyFromDay(day: DayEntry): string {
@@ -987,13 +991,30 @@ export struct LogsReaderPage {
     }
     if (!this.session.isDirty()) { next(); return; }
     if (!this.editorReady) { this.saveError = '编辑器尚未就绪，请稍后重试'; return; }
-    AlertDialog.show({ message: '当前日志修改尚未保存，是否放弃修改？', autoCancel: false,
-      primaryButton: { value: '继续编辑', action: () => {} },
-      secondaryButton: { value: '放弃修改', fontColor: $r('app.color.error'), action: () => {
-        if (refreshing) next();
-        else this.discardDraft().then(() => { if (!this.session.isDirty()) next(); });
-      } }
-    });
+    const day = this.session.day;
+    if (!day) return;
+    const scope = activeInstance.namespace;
+    const buttons: AlertDialogButtonOptions[] = [{ value: '继续编辑', action: () => {} }];
+    if (!refreshing) buttons.push({ value: '保留草稿并离开', action: () => {
+      if (day !== this.session.day || scope !== activeInstance.namespace || this.session.editorPending ||
+        !this.onKeepDraft(scope, day.date)) {
+        this.saveError = '未能保留最新草稿，请继续编辑或复制正文。';
+        return;
+      }
+      this.session.useVersion(day);
+      this.session.resetEditor(this.session.baseline);
+      this.previewText = this.session.baseline;
+      this.sourceMode = false;
+      this.splitMode = false;
+      next();
+    } });
+    buttons.push({ value: '放弃修改', fontColor: $r('app.color.error'), action: () => {
+      if (day !== this.session.day || scope !== activeInstance.namespace) return;
+      if (refreshing) next();
+      else this.discardDraft().then(() => { if (!this.session.isDirty()) next(); });
+    } });
+    AlertDialog.show({ title: '日志尚未保存', autoCancel: false, buttons: buttons,
+      message: refreshing ? '刷新会放弃当前修改。' : '保留后，再次编辑 ' + day.date + ' 的日志时会恢复草稿。' });
   }
 
   private async switchMode(source: boolean, split: boolean = false): Promise<void> {
@@ -1035,14 +1056,9 @@ export struct LogsReaderPage {
     if ((source || split) && !this.sourceMode && !this.splitMode && !this.session.isDirty() &&
       this.session.day?.date === date) {
       const saved = editorDrafts.find(scope, 'log', date);
-      if (saved && saved.body !== this.session.baseline) {
-        this.session.resetEditor(saved.body);
-        this.session.baseVersion = saved.baseVersion;
+      if (saved && this.session.restoreDraft(saved.body, saved.baseVersion, saved.origin, saved.submitted)) {
         this.previewText = this.session.text;
         this.reportDraft();
-        if (saved.baseVersion !== this.session.day?.version) {
-          this.saveError = '服务器版本已变化，请复制草稿后刷新核对';
-        }
       } else if (saved) {
         try { editorDrafts.remove(scope, 'log', date); }
         catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
@@ -1478,7 +1494,8 @@ export struct LogsReaderPage {
     this.deleting = true;
     this.saveError = '';
     try {
-      const response = await this.writes.delete({ date, baseVersion: version });
+      const response = await this.writes.delete({ date, baseVersion: version,
+        baseFileName: this.session.day?.exists ? this.session.day.fileName : undefined });
       if (lifecycle !== this.lifecycle || revision !== this.documents.dayLoadRevision || this.session.day?.date !== date) return;
       if (!response.day || !matchesDeletedDay(response.day, date)) throw new Error('删除响应格式异常');
       await this.acceptDeletedDay(response.day, date);
@@ -1519,14 +1536,20 @@ export struct LogsReaderPage {
     if (!recovery && !heading && this.session.selectedDate && this.session.selectedDate !== date &&
       (this.sourceMode || this.splitMode)) {
       const saved = editorDrafts.find(activeInstance.namespace, 'log', date);
-      if (saved) recovery = { namespace: saved.scope, date, text: saved.body, baseVersion: saved.baseVersion };
+      if (saved) recovery = { namespace: saved.scope, date, text: saved.body, baseVersion: saved.baseVersion,
+        origin: saved.origin, submitted: saved.submitted };
     }
-    const restore = restoredLogDraft(recovery,
-      activeInstance.namespace, date, body, day.version);
-    const nextText = restore ? restore.text : body;
-    const changed = this.session.day?.date !== date || this.previewText !== nextText;
-    if (this.pendingImageDate && this.pendingImageDate !== date) this.cancelPendingImages();
+    const switched = this.session.day?.date !== date;
     this.session.commitDocument(day, body);
+    if (recovery?.namespace === activeInstance.namespace && recovery.date === date) {
+      this.pendingEditorRecovery = undefined;
+      if (!this.session.restoreDraft(recovery.text, recovery.baseVersion, recovery.origin, recovery.submitted)) {
+        try { editorDrafts.remove(recovery.namespace, 'log', date); }
+        catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
+      }
+    }
+    const changed = switched || this.previewText !== this.session.text;
+    if (this.pendingImageDate && this.pendingImageDate !== date) this.cancelPendingImages();
     if (changed) {
       this.readerReady = false;
       this.renderedPreviewDate = '';
@@ -1534,22 +1557,10 @@ export struct LogsReaderPage {
     }
     this.previewRestoreOffset = this.previewScrollOffsets[date] || 0;
     this.previewOffset = this.previewRestoreOffset;
-    if (recovery?.namespace === activeInstance.namespace && recovery.date === date) {
-      this.pendingEditorRecovery = undefined;
-      if (!restore) {
-        try { editorDrafts.remove(recovery.namespace, 'log', date); }
-        catch (_) { appFeedback.show('本机草稿清理失败', 'error'); }
-      }
-    }
-    if (restore) {
-      this.session.resetEditor(nextText);
-      this.session.baseVersion = recovery!.baseVersion;
-    }
     this.previewText = this.session.text;
     this.activeOutlineId = this.outlineHeadings()[Math.max(0, headingIndex)]?.id || '';
     this.reportDraft();
-    this.saveError = restore?.conflict ?
-      '已恢复本机草稿，但服务器版本已变化。请核对后复制草稿并刷新，保存不会覆盖新版本。' : '';
+    this.saveError = '';
     this.searchLocation = new SearchLocation();
     this.targetHeading = heading;
     this.targetHeadingIndex = headingIndex;
@@ -1854,7 +1865,7 @@ export struct LogsReaderPage {
     try {
       await this.editor.replace(this.session.baseline, true);
       if (day !== this.session.day) return;
-      this.session.baseVersion = day.version;
+      this.session.useVersion(day);
       this.session.text = this.session.baseline;
       this.previewText = this.session.baseline;
       this.session.editorPending = false;
@@ -2877,6 +2888,11 @@ export struct LogsReaderPage {
 
   @Builder
   private highlightOverlay() {
+      if (this.session.reviewMessage) {
+        LogDraftReview({ session: this.session, onCheck: () => this.documents.recheck() })
+          .zIndex(32).transition(floatingSurfaceTransition())
+      }
+
       if (this.ai.reviewOpen) {
         LogHighlightReview({ original: this.ai.originalDraft, highlighted: this.ai.highlighted,
           themePreference: this.themePreference,

@@ -40,9 +40,10 @@ type ReadingDocument = Document & { startViewTransition?: (update: () => void) =
 
 export type WorkspaceMode = "preview" | "source" | "split";
 interface Editing {
+  composition: { onCompositionStartCapture: () => void; onCompositionEndCapture: () => void };
   editorView: { current: EditorView | null };
   mode: WorkspaceMode; onMode: (value: WorkspaceMode) => void;
-  documentDate: string; body: string; dirty: boolean; busy: boolean; saved: boolean; error: string; conflict: boolean;
+  documentDate: string; body: string; dirty: boolean; busy: boolean; saved: boolean; error: string;
   resetRevision: number;
   locked: boolean;
   onChange: (value: string) => void; onSave: () => void; onReload: () => void; onDiscard: () => void; onDismissError: () => void;
@@ -584,7 +585,7 @@ export function LogReader({ answerHit, captureReader, restored, onOpenLink, onHe
     <InlineStatus show={Boolean(missingHeading)}><div className="editor-navigation-status" role="status">未找到目标小节，已打开该日日志。<button className="button secondary" type="button" onClick={() => setMissingHeading(false)}>关闭</button></div></InlineStatus>
     <input ref={imageInput} type="file" multiple accept={IMAGE_ACCEPT} hidden aria-label="选择日志图片" onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ""; void attachments.upload(files); }} />
     <InlineStatus show={Boolean(attachments.status)}><div className="editor-attachment-status" role={attachments.failed ? "alert" : "status"}>{attachments.status}</div></InlineStatus>
-    <AppFeedback feedback={editing.error ? { message: editing.error, tone: "error", action: editing.conflict ? { label: "重新读取", onClick: editing.onReload } : undefined } : null} onDismiss={editing.onDismissError} />
+    <AppFeedback feedback={editing.error ? { message: editing.error, tone: "error" } : null} onDismiss={editing.onDismissError} />
     <AppFeedback feedback={error && hasSettledDay && !loadErrorDismissed ? { message: error, tone: "error", action: { label: "重试", onClick: onRetry } } : null} onDismiss={() => setLoadErrorDismissed(true)} />
     <AppFeedback feedback={active && editing.saved && !editing.dirty && !editing.error ? { message: "已保存", tone: "success" } : null} onDismiss={() => {}} />
     <div className="reader-preview-pane" ref={previewPane} onClick={handlePreviewClick} style={{ display: mode === "source" ? "none" : undefined }}>
@@ -597,7 +598,7 @@ export function LogReader({ answerHit, captureReader, restored, onOpenLink, onHe
       </div>{headings.length > 0 && mode === "preview" && renderOutline(false)}
     </div>}
     </div>
-    <div className="source-workspace" style={{ display: mode === "preview" ? "none" : undefined }} inert={!active || mode === "preview"}
+    <div className="source-workspace" {...editing.composition} style={{ display: mode === "preview" ? "none" : undefined }} inert={!active || mode === "preview"}
       onPasteCapture={event => { const files = imageFiles(event.clipboardData.files); if (files.length) { event.preventDefault(); void attachments.upload(files); } }}
       onDropCapture={event => { const files = imageFiles(event.dataTransfer.files); if (files.length) { event.preventDefault(); void attachments.upload(files); } }}
       onDragOver={event => { if (Array.from(event.dataTransfer.items).some(item => item.type.startsWith("image/"))) event.preventDefault(); }}>

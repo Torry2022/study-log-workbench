@@ -6,6 +6,8 @@ export type LocalDraft = {
   target: string;
   label: string;
   baseVersion: string | null;
+  submitted?: string;
+  baseDay?: { file: string; exists: boolean; body: string };
   body: string;
   updatedAt: number;
 };
@@ -16,7 +18,7 @@ declare global {
     studyLogDrafts?: {
       list(scope: string): Promise<LocalDraft[]>;
       write(draft: LocalDraft): Promise<void>;
-      remove(scope: string, id: string, updatedAt?: number): Promise<void>;
+      remove(scope: string, id: string, updatedAt: number): Promise<void>;
     };
   }
 }
@@ -58,32 +60,41 @@ export function observeDrafts(scope: string, refresh: () => void) {
   return () => changes.removeEventListener(scope, refresh);
 }
 
+// Each editor starts with a fresh id, including when it takes over a recovered
+// draft. A different window must never turn its first write into an overwrite.
+const written = new Map<string, number>();
+
 export async function putDraft(draft: LocalDraft): Promise<void> {
+  const key = JSON.stringify([draft.scope, draft.id]);
+  const previous = written.get(key);
+  if (previous !== undefined && draft.updatedAt <= previous) throw Error("草稿版本已变化");
   if (window.studyLogDrafts) await window.studyLogDrafts.write(draft);
-  else await transaction("readwrite", store => store.put(draft));
+  else await transaction("readwrite", store => previous === undefined ? store.add(draft) : store.put(draft));
+  written.set(key, draft.updatedAt);
   changes.dispatchEvent(new Event(draft.scope));
 }
 
-export async function removeDraft(scope: string, id: string, updatedAt?: number): Promise<void> {
-  if (window.studyLogDrafts) {
-    await window.studyLogDrafts.remove(scope, id, updatedAt);
-    changes.dispatchEvent(new Event(scope));
-    return;
-  }
+export async function removeDraft(scope: string, id: string, updatedAt: number): Promise<void> {
+  if (!Number.isSafeInteger(updatedAt) || updatedAt <= 0) throw Error("无法确认草稿版本");
+  if (window.studyLogDrafts) await window.studyLogDrafts.remove(scope, id, updatedAt);
+  else await removeStoredDraft(scope, id, updatedAt);
+  const key = JSON.stringify([scope, id]);
+  if (written.get(key) === updatedAt) written.delete(key);
+  changes.dispatchEvent(new Event(scope));
+}
+
+async function removeStoredDraft(scope: string, id: string, updatedAt: number) {
   const db = await database();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("drafts", "readwrite");
     const store = tx.objectStore("drafts");
     const key = [scope, id];
-    const remove = () => { store.delete(key); tx.commit?.(); };
-    if (updatedAt === undefined) remove();
-    else {
-      const request = store.get(key);
-      request.onsuccess = () => { if (request.result?.updatedAt === updatedAt) remove(); };
-    }
+    const request = store.get(key);
+    request.onsuccess = () => {
+      if (request.result?.updatedAt === updatedAt) { store.delete(key); tx.commit?.(); }
+    };
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
     tx.onerror = () => reject(tx.error);
   });
-  changes.dispatchEvent(new Event(scope));
 }

@@ -40,7 +40,26 @@ for (const event of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
 }
 const snapshot = () => ({ documentKey, revision, text: view.state.doc.toString(),
   from: view.state.selection.main.from, to: view.state.selection.main.to });
+let lastEditPublished = 0;
+// WebKit can clear CodeMirror's composing flag before the browser commits the candidate.
+let preedit = false;
+const composing = () => preedit || view?.compositionStarted;
 const publish = () => { clearTimeout(timer); pending = false; send({ type:'change', ...snapshot() }); };
+function publishCommittedEdit() {
+  if (!pending || composing()) return;
+  lastEditPublished = Date.now();
+  publish();
+}
+window.addEventListener('pagehide', publishCommittedEdit);
+window.addEventListener('blur', publishCommittedEdit, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) publishCommittedEdit(); });
+document.addEventListener('compositionstart', event => {
+  if (view?.contentDOM.contains(event.target)) preedit = true;
+}, true);
+document.addEventListener('compositionend', () => {
+  preedit = false;
+  setTimeout(publishCommittedEdit, 0);
+}, true);
 const action = command => { send({ type:'command', command }); return true; };
 function captureTarget(from = view.state.selection.main.from, to = view.state.selection.main.to) {
   const bookmark = String(++bookmarkSequence);
@@ -161,11 +180,14 @@ function extensions() {
       }
       revision++;
       if (!pending) { pending = true; send({ type:'dirty' }); }
-      clearTimeout(timer); timer = setTimeout(publish, 80);
+      // Publish the first committed edit immediately, including during sustained typing.
+      clearTimeout(timer);
+      if (Date.now() - lastEditPublished >= 300) publishCommittedEdit();
+      else timer = setTimeout(publishCommittedEdit, 80);
     })];
 }
 async function settleInput() {
-  if (!view?.composing) return;
+  if (!composing()) return;
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => { view.contentDOM.removeEventListener('compositionend', ended); reject(new Error('请先完成当前中文输入')); }, 10000);
     function ended() { clearTimeout(timeout); setTimeout(resolve, 0); }
@@ -181,7 +203,7 @@ window.editorRequest = async request => {
       if (request.action === 'locateError') {
         const selection = view.state.selection.main;
         if (Number.isInteger(request.line) && request.line > 0 && request.line <= view.state.doc.lines &&
-          request.expectedRevision === revision && !pending && !view.compositionStarted && !transferringImages &&
+          request.expectedRevision === revision && !pending && !composing() && !transferringImages &&
           !bookmarks.size && selection.from === request.from && selection.to === request.to) {
           const anchor = view.state.doc.line(request.line).from;
           view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
@@ -225,7 +247,7 @@ window.editorRequest = async request => {
       if (request.documentKey !== documentKey || revision !== restoredRevision || view.state !== restored.state)
         throw new Error('恢复期间编辑已变化，请重新确认');
     } else if (request.action === 'load') {
-      clearTimeout(timer); pending = false; documentKey = request.documentKey; revision = 0; bookmarks.clear();
+      clearTimeout(timer); pending = false; preedit = false; lastEditPublished = 0; documentKey = request.documentKey; revision = 0; bookmarks.clear();
       const state = EditorState.create({ doc:request.text || '', extensions:extensions() });
       if (view) view.setState(state); else view = new EditorView({ state, parent:document.querySelector('#editor') });
       const date = document.querySelector('#date');

@@ -261,8 +261,15 @@ async function verifyLogWrites(page) {
     });
     assert.equal(response.status(), 200);
   };
-  await replace(second, "另一处修改了次日");
+  // Leave on purpose, then return after a different day in the same file changed.
   await append("当天的第二次编辑");
+  await page.getByRole("button", { name: /^01-16/ }).first().click();
+  await button("保留草稿并离开").click();
+  await expect(editor).toContainText("次日的正文");
+  await replace(second, "另一处修改了次日");
+  await page.getByRole("button", { name: /^01-15/ }).first().click();
+  await expect(editor).toContainText("当天的第二次编辑");
+  assert.equal(writes.length, 1);
   await save.click();
   await expect.poll(() => writes.length).toBe(3);
   await expect(save).toBeDisabled();
@@ -270,13 +277,26 @@ async function verifyLogWrites(page) {
   assert.match((await read(first)).content, /当天的第二次编辑/);
   assert.match((await read(second)).content, /另一处修改了次日/);
 
-  await replace(first, "另一处修改了当天");
+  // Start editing before the peer write. The previous save can still be refreshing the day.
   await append("本机的新修改");
+  await replace(first, "另一处修改了当天");
+  await expect(editor).not.toContainText("另一处修改了当天");
   await save.click();
   await expect(page.getByText(/这篇日志已在别处修改/).first()).toBeVisible();
   assert.deepEqual(writes, [200, 409, 200, 409]);
   assert.match((await read(first)).content, /另一处修改了当天/);
+  const review = page.locator(".log-review");
+  await expect(review.locator("pre")).toContainText("另一处修改了当天");
+  await review.getByRole("button", { name: "本机草稿" }).click();
+  await expect(review.locator("pre")).toContainText("本机的新修改");
+  await review.getByRole("button", { name: "编辑前" }).click();
+  await expect(review.locator("pre")).toContainText("当天的第二次编辑");
+  await expect(review.locator("pre")).not.toContainText("本机的新修改");
+  await button("重新核对").click();
+  await expect(button("重新核对")).toBeEnabled();
+  await button("继续编辑").click();
   await expect(editor).toContainText("本机的新修改");
+  assert.equal(writes.length, 4);
 }
 
 async function verifyLoginExpiry(page) {

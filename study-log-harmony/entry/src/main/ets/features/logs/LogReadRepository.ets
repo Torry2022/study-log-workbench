@@ -1,4 +1,4 @@
-import { ApiClient } from '../../common/network/ApiClient';
+import { ApiClient, ApiError } from '../../common/network/ApiClient';
 import { activeInstance } from '../../common/network/InstanceConfig';
 import { DayResponse, DaysResponse, MonthsResponse } from './LogModels';
 
@@ -45,9 +45,17 @@ export class LogReadRepository {
     return request;
   }
 
-  day(date: string): Promise<DayResponse> {
+  async day(date: string): Promise<DayResponse> {
     this.currentInstance();
-    return this.transport.get<DayResponse>(`/logs/day?date=${encodeURIComponent(date)}`);
+    const instanceId = activeInstance.capabilities?.instanceId;
+    const revision = activeInstance.revision;
+    const session = this.transport.getSessionRevision();
+    const response = await this.transport.get<DayResponse>(`/logs/day?date=${encodeURIComponent(date)}`);
+    if (revision !== activeInstance.revision || session !== this.transport.getSessionRevision() ||
+      (response.day?.instanceId !== undefined && response.day.instanceId !== instanceId)) {
+      throw new ApiError('工作空间已变化，请重新连接', 409, 'instance_changed');
+    }
+    return response;
   }
 
   invalidate(): void {

@@ -149,7 +149,7 @@ registerDiagnosticHandlers(ipcMain, diagnostics, trusted);
 const editorDrafts = createEditorDraftStore(path.join(app.getPath('userData'), 'editor-drafts'), { atomicPrivateFile, privateDirectory, assertNoLinks });
 function draftOwner(event) {
   if (!trusted(event)) throw Error('无效窗口');
-  return active.mode === 'remote' ? active.origin : 'local';
+  return active.mode === 'remote' ? active.origin : active.draftOwner;
 }
 const lastVerifiedDraftScope = new WeakMap();
 async function verifyDraftScope(event, scope) {
@@ -631,6 +631,15 @@ async function openWorkspace(root, createDefault = false, remote = null, initial
     const inspected = await manager.inspect(root); performance.mark('desktop:instance-inspected');
     if (inspected.kind === 'new' && !createDefault) throw Error('没有找到上次使用的学习记录，请检查文件夹是否被移动或删除。');
     await manager.select({ root, create: createDefault && inspected.kind === 'new', password: crypto.randomBytes(24).toString('base64url') });
+    const previous = savedPreferences.root || path.join(app.getPath('userData'), 'instance');
+    active.draftOwner = await editorDrafts.localOwner(manager.root, previous, async () => {
+      const choice = await dialog.showMessageBox({
+        type: 'question', title: '确认旧草稿归属', message: '这台电脑上有旧版留下的草稿。它们属于这个文件夹吗？',
+        detail: manager.root + '\n\n如果这里是恢复的副本，请选择“单独使用”。旧草稿将保留，打开原文件夹时可以找回。',
+        buttons: ['单独使用', '关联旧草稿'], defaultId: 0, cancelId: 0
+      });
+      return choice.response === 1;
+    });
     if (initialAi && (createDefault && inspected.kind === 'new' || createdByAttempt && inspected.kind === 'existing')) {
       const current = await manager.configuration();
       await manager.configure({ ...initialAi, expectedRevision: current.revision, expectedInstanceId: current.instanceId, operationId: crypto.randomUUID() });
@@ -669,6 +678,16 @@ async function openWorkspace(root, createDefault = false, remote = null, initial
     partition: remote ? remotePartition(remote) : `persist:workbench-${crypto.createHash('sha256').update(manager.root).digest('hex').slice(0, 24)}`
   } });
   const content = workspaceView.webContents;
+  if (remote) {
+    const cookies = content.session.cookies;
+    const onCookieChange = (_event, cookie) => {
+      if (['study_log_session', 'study_log_workspace_session', 'study_log_workspace_app_session'].includes(cookie.name)) {
+        lastVerifiedDraftScope.delete(content);
+      }
+    };
+    cookies.on('changed', onCookieChange);
+    content.once('destroyed', () => cookies.removeListener('changed', onCookieChange));
+  }
   current.contentView.addChildView(workspaceView);
   const layout = () => { const [width, height] = current.getContentSize(); workspaceView.setBounds({ x: 0, y: 36, width, height: Math.max(0, height - 36) }); };
   current.on('resize', layout); layout();

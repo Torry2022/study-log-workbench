@@ -1,8 +1,11 @@
+import type { LogDraftOrigin } from '../../common/storage/LogDraftOrigin';
 export interface PreservedLogDraft {
   namespace: string;
   date: string;
   text: string;
   baseVersion: string | null;
+  origin?: LogDraftOrigin;
+  submitted?: string;
 }
 
 export function parseLogDraft(raw: string, namespace: string): PreservedLogDraft | undefined {

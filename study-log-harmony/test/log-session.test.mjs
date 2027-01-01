@@ -48,7 +48,7 @@ function subject() {
   return { session, page, ApiError, editorDrafts };
 }
 function day(version, content = 'baseline', date = '2026-02-05') {
-  return { date, version, content, exists: true };
+  return { date, version, content, exists: true, fileName: 'month.md' };
 }
 
 test('server heading validation keeps the native draft and displays its message without retry reads', async () => {
@@ -145,7 +145,7 @@ test('restored local draft based on an older version never reaches the write API
   page.editor = { command: async () => ({ documentKey: session.selectedDate, text: 'draft' }) };
   page.writes.save = () => assert.fail('must not overwrite a newer server version');
   await page.save();
-  assert.match(page.saveError, /旧版本/);
+  assert.match(session.reviewMessage, /没有编辑前的记录/);
   assert.equal(session.text, 'draft');
   assert.equal(session.isDirty(), true);
 });
@@ -245,7 +245,7 @@ test('document loading preserves the local draft version separately from the ser
   assert.equal(session.text, 'local draft');
   assert.equal(session.editorInitialText, 'local draft');
   assert.equal(session.isDirty(), true);
-  assert.match(page.saveError, /服务器版本已变化/);
+  assert.match(session.reviewMessage, /没有编辑前的记录/);
   assert.equal(page.pendingEditorRecovery, undefined);
 });
 
@@ -275,7 +275,7 @@ test('lost save replies are reconciled only for the exact submitted content', as
     assert.equal(session.baseVersion, matches ? 'v2' : 'v1');
     assert.equal(session.text, 'submitted');
     assert.equal(session.isDirty(), !matches);
-    if (!matches) assert.match(page.saveError, /未覆盖/);
+    if (!matches) assert.match(session.reviewMessage, /已在别处修改/);
   }
 });
 

@@ -6,7 +6,8 @@ import os from "node:os";
 import ts from "typescript";
 import { runInNewContext } from "node:vm";
 import { getDay, saveDay, deleteDay, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
-import { getBackupRoot } from "../lib/config.ts";
+import { getBackupRoot, withWorkspace } from "../lib/config.ts";
+import { currentInstanceId } from "../lib/instance-id.ts";
 import { InvalidDayContentError } from "../lib/day-content.ts";
 import { FutureLogDateError } from "../lib/study-date.ts";
 
@@ -222,15 +223,16 @@ test("linked backup roots cannot write into another instance", async t => {
 });
 
 test("PUT authenticates before reading body and returns stable 400/409/500 without leaking paths", async t => {
-  const { root } = await fixture(t);
+  const { root, data } = await fixture(t);
   const source = await fs.readFile(new URL("../app/api/logs/day/route.ts", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const module = { exports: {} };
   let authorized = false, operation = saveDay;
   runInNewContext(code, { exports: module.exports, Response, require(name) {
     if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
-    if (name === "@/lib/log-store") return { getDay, saveDay: (...args) => operation(...args), LogWriteInputError, LogConflictError };
-    if (name === "@/lib/log-read-response") return { logReadResponse: () => assert.fail("PUT used read helper") };
+    if (name === "@/lib/log-store") return { getDay, deleteDay, saveDay: (...args) => operation(...args), LogWriteInputError, LogConflictError };
+    if (name === "@/lib/instance-id") return { currentInstanceId };
+    if (name === "@/lib/log-read-response") return { logReadResponse: async (_, read) => Response.json(await read()) };
     if (name === "@/lib/day-content") return { InvalidDayContentError };
     if (name === "@/lib/study-date") return { FutureLogDateError };
     throw new Error(`Unexpected dependency ${name}`);
@@ -240,13 +242,30 @@ test("PUT authenticates before reading body and returns stable 400/409/500 witho
   assert.equal((await module.exports.PUT({ json: async () => { throw new SyntaxError(); } })).status, 400);
   assert.equal((await module.exports.PUT({ json: async () => ({ date: "2026-01-01", content: "x" }) })).status, 400);
   const request = { json: async () => ({ date: "2026-01-01", content: "x", baseVersion: null }) };
+  const instanceId = crypto.randomUUID(), other = crypto.randomUUID();
+  const wrong = { json: async () => ({ ...await request.json(), instanceId: other }) };
+  assert.equal((await module.exports.PUT(wrong)).status, 409);
+  await fs.writeFile(path.join(data, ".instance.json"), JSON.stringify({ schemaVersion: 1, id: instanceId }));
+  assert.equal(await withWorkspace(other, currentInstanceId), other);
+  const read = async () => (await (await module.exports.GET({ nextUrl: new URL("https://example.org?date=2026-01-01") })).json()).day;
+  assert.equal((await read()).instanceId, instanceId);
+  const mismatch = await module.exports.PUT(wrong);
+  assert.equal(mismatch.status, 409); assert.equal((await mismatch.json()).code, "instance_changed");
+  assert.equal((await read()).exists, false);
   const saved = await module.exports.PUT(request);
-  assert.equal(saved.status, 200); assert.ok((await saved.json()).day.version);
+  const { day } = await saved.json();
+  assert.equal(saved.status, 200); assert.ok(day.version); assert.equal(day.instanceId, instanceId);
+  const remove = id => module.exports.DELETE({ json: async () => ({ date: day.date, instanceId: id, baseVersion: day.version, baseFileName: day.fileName }) });
+  const denied = await remove(other);
+  assert.equal(denied.status, 409); assert.equal((await denied.json()).code, "instance_changed");
+  assert.equal((await read()).version, day.version);
   const conflict = await module.exports.PUT(request);
   assert.equal(conflict.status, 409); assert.equal((await conflict.json()).code, "LOG_CONFLICT");
   operation = async () => { throw new Error(`synthetic error at ${root}`); };
   const failed = await module.exports.PUT(request);
   assert.equal(failed.status, 500); assert.ok(!(await failed.text()).includes(root));
+  assert.equal((await (await remove(instanceId)).json()).day.instanceId, instanceId);
+  assert.equal((await read()).exists, false);
 });
 
 test("edits cannot swallow adjacent dates, even when inserting before a day or writing at EOF", async t => {

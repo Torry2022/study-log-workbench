@@ -166,11 +166,11 @@ try {
           await page.getByRole('button',{name:'源码',exact:true}).click();
           assert.ok((await editor.innerText()).includes('NAVIGATION_SYNTHETIC_DRAFT'));
           await page.getByRole('button',{name:'随记',exact:true}).click();
-          const dialog=page.getByRole('alertdialog');await dialog.getByRole('button',{name:'取消',exact:true}).click();
+          const dialog=page.getByRole('alertdialog');await dialog.getByRole('button',{name:'继续编辑',exact:true}).click();
           await dialog.waitFor({state:'hidden'});
           assert.ok((await editor.innerText()).includes('NAVIGATION_SYNTHETIC_DRAFT'));
           await page.getByRole('button',{name:'随记',exact:true}).click();
-          await dialog.getByRole('button',{name:'放弃修改',exact:true}).click();
+          await dialog.getByRole('button',{name:'丢弃修改',exact:true}).click();
           await page.waitForTimeout(180);
           await page.screenshot({path:path.join(output,`${prefix}-module-middle.png`)});
           const moduleClip=await page.evaluate(()=>({

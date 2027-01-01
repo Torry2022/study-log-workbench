@@ -1,7 +1,6 @@
 import { workspaceTasksConfigured } from "@/lib/workspace-task-execution";
 import packageInfo from "../../../package.json";
-import fs from "node:fs/promises";
-import path from "node:path";
+import { readInstanceId } from "@/lib/instance-id";
 import { NextRequest, NextResponse } from "next/server";
 import { workspaceRoute } from "@/lib/auth";
 import { currentWorkspace, getLogRoot } from "@/lib/config";
@@ -30,8 +29,8 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
         rag: { supported: true, configured: ready } } }, { headers: { "Cache-Control": "no-store" } });
   }
   try {
-    const instance = JSON.parse(await fs.readFile(path.join(getLogRoot(), ".instance.json"), "utf8"));
-    if (instance.schemaVersion !== 1 || typeof instance.id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(instance.id)) throw new Error("Invalid identity");
+    const instanceId = await readInstanceId(getLogRoot());
+    if (!instanceId) throw new Error("Missing identity");
     let provider: ReturnType<typeof inspectChatConfig>, ragProvider: ReturnType<typeof inspectRagChatConfig>;
     try {
       const env = snapshotAiEnvironment();
@@ -46,7 +45,7 @@ export const GET = workspaceRoute(async (request: NextRequest) => {
     try { const targets = JSON.parse(process.env.AI_SETTINGS_ALLOWED_ENDPOINTS || "[]"); targetsConfigured = Array.isArray(targets) && targets.some(value => typeof value === "string" && remoteEndpointAllowed(value)); } catch { /* Invalid policy keeps settings read-only. */ }
     const settingsWritable = settingsReadable && Boolean(process.env.AI_SETTINGS_ROOT) && process.env.AI_SETTINGS_REMOTE_WRITE_ENABLED === "true" && targetsConfigured;
     return NextResponse.json({
-      instanceId: instance.id,
+      instanceId,
       apiContractVersion: 1,
       serverVersion: packageInfo.version,
       settings: { ai: { protocolVersion: 1, readable: settingsReadable, writable: settingsWritable,

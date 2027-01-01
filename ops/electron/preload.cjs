@@ -4,10 +4,20 @@ contextBridge.exposeInMainWorld('studyLogDesktop', Object.freeze({ close: () => 
   context: () => ipcRenderer.invoke('workbench:context'), configuration: () => ipcRenderer.invoke('workbench:configuration'),
   configure: value => ipcRenderer.invoke('workbench:configure', value), probe: value => ipcRenderer.invoke('workbench:probe', value), deploymentPreview: () => ipcRenderer.invoke('workbench:deployment-preview'), deploymentRestore: value => ipcRenderer.invoke('workbench:deployment-restore', value), settingsAction: action => ipcRenderer.invoke('workbench:settings-action', action) }));
 
+const draftWrites = new Map();
 contextBridge.exposeInMainWorld('studyLogDrafts', Object.freeze({
   list: scope => ipcRenderer.invoke('drafts:list', scope),
-  write: draft => ipcRenderer.invoke('drafts:write', draft),
-  remove: (scope, id, updatedAt) => ipcRenderer.invoke('drafts:remove', scope, id, updatedAt)
+  write: async draft => {
+    await ipcRenderer.invoke('drafts:write', draft);
+    draftWrites.set(JSON.stringify([draft.scope, draft.id]), draft.updatedAt);
+  },
+  remove: async (scope, id, updatedAt) => {
+    // Older servers omit the timestamp for a draft written by this page.
+    const key = JSON.stringify([scope, id]);
+    const version = updatedAt ?? draftWrites.get(key);
+    await ipcRenderer.invoke('drafts:remove', scope, id, version);
+    if (draftWrites.get(key) === version) draftWrites.delete(key);
+  }
 }));
 
 window.addEventListener('DOMContentLoaded', () => {

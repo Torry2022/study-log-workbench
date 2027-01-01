@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as config from '../lib/ai-config.ts';
 import * as outbound from '../lib/ai-outbound.ts';
+import { readInstanceId } from '../lib/instance-id.ts';
 const require=createRequire(import.meta.url);
 
 test('actual capabilities handler disables only RAG for invalid thinking and reports safe diagnostics',async t=>{
@@ -22,6 +23,7 @@ test('actual capabilities handler disables only RAG for invalid thinking and rep
   const exports={};
   runInNewContext(code,{exports,process,require:name=>{
     if(name==='@/lib/ai-config')return config;
+    if(name==='@/lib/instance-id')return {readInstanceId};
     if(name==='@/lib/ai-outbound')return outbound;
     if(name==='@/lib/auth')return {workspaceRoute:handler=>handler};
     if(name==='@/lib/workspace-task-execution')return {workspaceTasksConfigured:()=>false};

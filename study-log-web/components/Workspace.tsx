@@ -16,6 +16,7 @@ import { AiSettingsAction } from "./FeatureAvailability";
 import { useLogWorkspace } from "@/hooks/use-log-workspace";
 import { useTheme } from "@study-log/ui";
 import { useLogDraft } from "@/hooks/use-log-draft";
+import { LogReviewDialog } from "@/components/LogReviewDialog";
 import { useConfirmation } from "@/hooks/use-confirmation";
 import { DraftRecoveryDialog } from "./DraftRecoveryDialog";
 import { useDraftRecovery, useLogDraftOnEntry } from "@/hooks/use-draft-recovery";
@@ -66,20 +67,11 @@ import { GettingStartedDialog } from "./GettingStartedDialog";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
 
 export function Workspace() {
-  const { active, hosted, onboardingPending, finishOnboarding, logout } = useSession();
-  const [draftScope, setDraftScope] = useState("");
+  const { active, hosted, instanceId, onboardingPending, finishOnboarding, logout } = useSession();
+  const draftScope = !active ? "" : hosted ? workspaceStorageKey("hosted") : instanceId ? "instance:" + instanceId : "";
   const [draftStorageError, setDraftStorageError] = useState(false);
   const scopeRef = useRef(draftScope);
-  scopeRef.current = active ? draftScope : "";
-  useEffect(() => {
-    if (!active) { setDraftScope(""); return; }
-    if (hosted) { setDraftScope(workspaceStorageKey("hosted")); return; }
-    const controller = new AbortController();
-    requestLogJson<{ instanceId: string }>("/api/capabilities", controller.signal).then(({ instanceId }) => {
-      if (!controller.signal.aborted && instanceId) setDraftScope("instance:" + instanceId);
-    }).catch(() => { if (!controller.signal.aborted) setDraftStorageError(true); });
-    return () => controller.abort();
-  }, [active, hosted]);
+  scopeRef.current = draftScope;
   const [guideOpen, setGuideOpen] = useState(false), [serviceInformationOpen, setServiceInformationOpen] = useState(false);
   const guidePresented = useRef(false);
   const beforeLeave = useRef<() => Promise<boolean>>(async () => true);
@@ -92,7 +84,7 @@ export function Workspace() {
       setGuideOpen(true);
     }
   }, [active, hosted, onboardingPending, logs.loading, logs.navigationLoading, logs.monthsLoading, logs.day, logs.error, logs.months.length]);
-  const { confirmation, confirm, resolveConfirmation } = useConfirmation();
+  const { confirmation, confirm, resolveConfirmation, confirmLogLeave } = useConfirmation();
   const [feedback, setFeedback] = useFeedback();
   const rag = useRag({ active, hosted, visible: logs.selection.view === "qa", routeSessionId: logs.selection.sessionId, routeToken: logs.navigationRevision, onConfirm: confirm, onFeedback: setFeedback, onRoute: logs.replaceRagSession });
   const recovery = useDraftRecovery(draftScope, active && !onboardingPending && !logs.monthsLoading && !logs.navigationLoading && !logs.loading);
@@ -144,7 +136,8 @@ export function Workspace() {
     if (saved.scope !== scopeRef.current) return false;
     if (saved.kind === "log") {
       const { day } = await requestLogJson<{ day: DayEntry }>(`/api/logs/day?date=${encodeURIComponent(saved.target)}`);
-      if (saved.scope !== scopeRef.current || !(await logs.selectDate(day.date)) || saved.scope !== scopeRef.current) return false;
+      if (saved.scope !== scopeRef.current || !hosted && day.instanceId !== instanceId ||
+          !(await logs.selectDate(day.date)) || saved.scope !== scopeRef.current) return false;
       await draft.recover(day, saved);
       setMode("source"); setReading(false);
     } else {
@@ -246,8 +239,18 @@ export function Workspace() {
     if (logs.selection.view === "stats") return stats.beforeLeave();
     if (draft.busy || deleting || backupOpen) return false;
     if (!draft.dirty && !writing.dirty && !writing.busy) return true;
-    const accepted = await confirm({ title: "放弃未保存修改？", message: writing.dirty || writing.busy ? "离开将丢弃当前未保存的日志修改、AI材料与生成草稿，并取消进行中的操作。" : "当前日志有未保存修改，离开后将丢弃这些修改。", confirmLabel: "放弃修改", tone: "danger" });
-    if (accepted && active) { draft.reset(); writing.discard(); }
+    if (draft.dirty && draft.draft) {
+      const action = await confirmLogLeave(draft.draft.date, writing.dirty || writing.busy ? "离开将丢弃 AI 材料与生成草稿，并取消进行中的操作。" : undefined);
+      if (action === "cancel" || !active) return false;
+      if (action === "keep" && !(await draft.ensureStored())) {
+        setOperationError("未能暂存最新修改，请留在当前页重试或复制正文。"); return false;
+      }
+      draft.reset(action === "keep");
+      writing.discard();
+      return true;
+    }
+    const accepted = await confirm({ title: "放弃未保存修改？", message: "离开将丢弃 AI 材料与生成草稿，并取消进行中的操作。", confirmLabel: "放弃修改", tone: "danger" });
+    if (accepted && active) writing.discard();
     return accepted;
   };
   const confirmDiscardLog = async (reload = false) => {
@@ -290,10 +293,14 @@ export function Workspace() {
     if (!active || draft.busy || deleting || !logs.day?.exists || !draft.draft) return;
     const date = logs.day.date;
     const version = draft.draft.version;
+    const { instanceId: originalId, fileName: baseFileName } = logs.day;
     if (!(await confirm({ title: "删除当前日志？", message: draft.dirty ? "当前有未保存修改。删除会移除这一天的日志，如需留存，请先导出当前内容。" : "删除会移除这一天的日志，如需留存，请先导出当前内容。", confirmLabel: "删除", tone: "danger" }))) return;
     setDeleting(true); setOperationError("");
     try {
-      const { day } = await requestJson<{ day: DayEntry }>("/api/logs/day", { method: "DELETE", body: JSON.stringify({ date, baseVersion: version }) });
+      const { day } = await requestJson<{ day: DayEntry }>("/api/logs/day", {
+        method: "DELETE", body: JSON.stringify({ date, baseVersion: version, instanceId: originalId, baseFileName })
+      });
+      if (day?.instanceId !== originalId || day.date !== date || day.exists !== false) throw Error("无法确认删除结果，请重新核对日志。");
       draft.acceptExternal(day); logs.acceptDeleted(day); void favorites.reload(); setMode("preview");
     } catch (error) { if (!(error instanceof Error && error.name === "AbortError")) setOperationError(error instanceof Error ? error.message : "删除失败，请重试"); }
     finally { setDeleting(false); }
@@ -423,8 +430,8 @@ export function Workspace() {
       reading={reading} onReading={value => { if (value) setMode("preview"); setReading(value); }} onRetry={logs.retry} onNavigate={selectDate}
       onSearchLocated={searchLocated} onClearSearch={clearSearch}
       search={searchSelection?.date === logs.selection.date ? searchSelection : null}
-      editing={{ mode, editorView, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
-        busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error, conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,
+      editing={{ mode, editorView, composition: draft.composition, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
+        busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error, saved: draft.saved, resetRevision: draft.resetRevision,
         onChange: draft.change, onSave: () => { if (!deleting && !backupOpen) void draft.save(); }, onReload: () => void reload(), onDismissError: () => { setOperationError(""); draft.dismissError(); },
         onDiscard: async () => { if (await confirmDiscardLog()) draft.reset(); }, onDelete: () => void deleteCurrent(), onBackups: () => { if (!draft.busy && !deleting) setBackupOpen(true); } }} /></div>
     <div className="workspace-view" hidden={logs.selection.view !== "favorites"}><FavoritesModule onOpenLog={openLog} favorites={favorites} active={active && logs.selection.view === "favorites"} onOpen={(date, id, title) => openSource("favorites", date, { id, title })} /></div>
@@ -438,9 +445,11 @@ export function Workspace() {
     {guideOpen && active && <GettingStartedDialog onClose={closeGuide} onStart={() => { closeGuide(); void logs.selectDate(todayInShanghai()).then(accepted => { if (accepted) { setMode("source"); setReading(false); } }); }} onQuestion={() => { closeGuide(); void logs.selectView("qa"); }} />}
     {serviceInformationOpen && active && <ServiceInformationDialog onClose={() => setServiceInformationOpen(false)} />}
     <HighlightReviewDialog highlighting={highlighting} />
-    {draftStorageError && (draft.dirty || notes.dirty) && <InlineStatus show><p className="status-line warning" role="status">本机草稿暂存不可用，请及时保存</p></InlineStatus>}
+    {(draftStorageError || instanceId === "") && (draft.dirty || notes.dirty) && <InlineStatus show><p className="status-line warning" role="status">本机草稿暂存不可用，请及时保存</p></InlineStatus>}
     {!confirmation && !guideOpen && !serviceInformationOpen && recovery.drafts.length > 0 && <DraftRecoveryDialog drafts={recovery.drafts} onKeep={recovery.dismiss} onDiscard={recovery.discard} onResume={continueDraft} />}
     {evidence.prompt}
     {targets.picker}
+    {active && draft.review && draft.draft?.date === draft.review.date && <LogReviewDialog review={draft.review}
+      body={draft.draft.body} onClose={draft.closeReview} onConfirmed={day => draft.acceptSubmission(day, draft.review!.submitted)} />}
     {confirmation && active && <ConfirmDialog {...confirmation} onConfirm={() => resolveConfirmation(true)} onCancel={() => resolveConfirmation(false)} />}</>;
 }

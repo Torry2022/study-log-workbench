@@ -24,7 +24,7 @@ test('a lost day-write response is accepted only for the exact saved body', asyn
   assert.equal(matchesSubmittedDay(day, `${body}\n另一个客户端的文字`), false);
   assert.equal(matchesSubmittedDay({ ...day, exists: false }, body), false);
   assert.equal(matchesSubmittedDay({ ...day, version: null }, body), false);
-  assert.equal(matchesSubmittedDay(day, `${body}\n`), false);
+  assert.equal(matchesSubmittedDay(day, `${body}\n`), true);
 });
 
 test('legacy headings are structural only on the first line for this date', async () => {

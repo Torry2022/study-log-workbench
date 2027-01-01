@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import ts from "typescript";
 import { runInNewContext } from "node:vm";
+import { currentInstanceId } from "../lib/instance-id.ts";
 import { InvalidDayContentError } from "../lib/day-content.ts";
 import { deleteDay, getDay, saveDay, listMonths, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
 import { listDayBackups, previewDayBackup, restoreDayBackup, DayBackupChangedError, DayBackupInputError, DayBackupNotFoundError } from "../lib/day-backup-store.ts";
@@ -299,6 +300,7 @@ test("backup routes authenticate before parameters and bodies, preserve status a
         require(name) {
           if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
           if (name === "@/lib/day-backup-store") return { listDayBackups, previewDayBackup, restoreDayBackup };
+          if (name === "@/lib/instance-id") return { currentInstanceId };
           if (name === "@/lib/day-backup-response") return { dayBackupErrorResponse, dayBackupHeaders };
           throw new Error(`unexpected ${name}`);
         }
@@ -342,6 +344,7 @@ test("DELETE authenticates before the body and exposes version conflicts without
     exports: module.exports, Response, require(name) {
       if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
       if (name === "@/lib/log-store") return { getDay, saveDay, deleteDay: (...args) => operation(...args), LogConflictError, LogWriteInputError };
+      if (name === "@/lib/instance-id") return { currentInstanceId };
       if (name === "@/lib/day-content") return { InvalidDayContentError };
       if (["@/lib/log-read-response", "@/lib/study-date"].includes(name)) return {};
       throw new Error(`unexpected ${name}`);

@@ -8,13 +8,20 @@ import { setClientWorkspace, workspaceHeaders } from "@/lib/client-workspace";
 import { Button, WorkspaceState } from "@study-log/ui";
 import { LoginScreen } from "./LoginScreen";
 
-const SessionContext = createContext({ active: false, hosted: false, username: "", onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
+const SessionContext = createContext({ active: false, hosted: false, instanceId: null as string | null, username: "", onboardingPending: false, finishOnboarding: async () => {}, logout: async () => {} });
 export const useSession = () => useContext(SessionContext);
+
+async function readInstance(signal?: AbortSignal): Promise<string> {
+  const result = await requestJson<{ instanceId?: string; authentication?: { accounts?: boolean } }>("/api/capabilities", { signal });
+  if (!result?.instanceId || result.authentication?.accounts) throw Error("无法确认工作台");
+  return result.instanceId;
+}
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [accounts, setAccounts] = useState(false);
+  const [instanceId, setInstanceId] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [onboardingPending, setOnboardingPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -62,6 +69,33 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => { controller.abort(); window.removeEventListener(AUTH_EXPIRED_EVENT, expire); };
   }, [attempt]);
 
+  // A password session may expire with the editor still mounted. Keep its
+  // identity until a successful re-login or an explicit sign-out.
+  useEffect(() => {
+    if (!authenticated || accounts || instanceId !== null) return;
+    const controller = new AbortController();
+    readInstance(controller.signal).then(id => {
+      if (!controller.signal.aborted) setInstanceId(id);
+    }).catch(() => { if (!controller.signal.aborted) setInstanceId(""); });
+    return () => controller.abort();
+  }, [authenticated, accounts, instanceId]);
+
+  async function resume() {
+    if (accounts) { window.location.reload(); return; }
+    if (hasWorkspace) {
+      const current = await readInstance().catch(() => "");
+      if (!current || !instanceId) {
+        setNotice("无法确认原工作台，请检查连接后重试。未保存的内容仍留在本页。");
+        return;
+      }
+      if (current !== instanceId) {
+        setNotice("工作台已更换。请切回原工作台找回未保存的内容，或刷新页面进入新工作台。");
+        return;
+      }
+    }
+    cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");
+  }
+
   const sessionEvents = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     if (!hasWorkspace || typeof BroadcastChannel !== "function") return;
@@ -78,6 +112,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     recordDiagnostic("auth.logout");
     setAuthenticated(false);
     setHasWorkspace(false);
+    setInstanceId(null);
     setNotice(message);
   }
 
@@ -99,11 +134,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       description={connectionError || undefined} layout="fullscreen"
       actions={connectionError ? <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试连接</Button> : undefined} /></main>;
   }
-  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, username: authenticated ? username : "", onboardingPending, finishOnboarding, logout }}>
-    {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={() => {
-      if (accounts) { window.location.reload(); return; }
-      cancelWorkspaceRequests(); setHasWorkspace(true); setAuthenticated(true); setNotice("");
-    }} />}
+  return <SessionContext.Provider value={{ active: authenticated, hosted: accounts, instanceId, username: authenticated ? username : "", onboardingPending, finishOnboarding, logout }}>
+    {!authenticated && <LoginScreen accounts={accounts} notice={notice} onAuthenticated={resume} />}
     {hasWorkspace && <div hidden={!authenticated}>{children}</div>}
   </SessionContext.Provider>;
 }

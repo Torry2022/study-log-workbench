@@ -296,7 +296,11 @@ export class DesktopManager {
   async verify(archive) { const result = await verifyArchive(archive); return { verified: true, files: result.manifest.entries.length, archive: result.archive }; }
   async restore(archive, root) {
     await this.stop(); root = await this.rootPath(root);
-    const result = await restoreInstance(archive, root, { onReserved: privateDirectory });
+    const result = await restoreInstance(archive, root, { onReserved: async directory => {
+      await privateDirectory(directory);
+      // The server instance id travels with the backup. Device drafts must not.
+      await atomicPrivateFile(path.join(directory, ".desktop-draft-id"), crypto.randomUUID());
+    } });
     await this.select({ root }); return { ...result, ...this.status() };
   }
 }

@@ -417,7 +417,7 @@ test('actual log snapshot fails strictly for connection but keeps expiry fallbac
   activeInstance.activate('https://a.example', first, capabilities(first));
   const log = await host('features/logs/LogsReaderPage', ['captureDraft'], { activeInstance });
   log.documents = {}; log.editorReady = true;
-  log.session = { selectedDate: '2026-01-02', text: 'last observed', baseline: 'saved', baseVersion: 'v1', isDirty: () => true };
+  log.session = { selectedDate: '2026-01-02', text: 'last observed', baseline: 'saved', baseVersion: 'v1', isDirty: () => true, needsDraft: text => text !== 'saved' };
   log.editor = { command: async () => { throw Error('synthetic snapshot error'); } };
   await assert.rejects(log.captureDraft(true), /snapshot error/);
   assert.equal((await log.captureDraft()).text, 'last observed');

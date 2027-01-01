@@ -1,7 +1,6 @@
 import { ApiError } from '../../common/network/ApiClient';
 import { EditorSnapshot } from '../../common/editor/SourceEditor';
 import { DayEntry } from './LogModels';
-import { matchesSubmittedDay } from './LogDayBody';
 import { LogSession } from './LogSession';
 import { LogReadRepository } from './LogReadRepository';
 import { LogWriteRepository } from './LogWriteRepository';
@@ -80,6 +79,37 @@ export class LogDocumentController {
     }
   }
 
+  private async readForReview(date: string): Promise<DayEntry | undefined> {
+    try {
+      const day = (await this.reads.day(date)).day;
+      if (day?.date === date && typeof day.content === 'string' && day.fileName &&
+        (day.exists === true ? !!day.version : day.exists === false && day.version === null)) return day;
+    } catch (_) { /* A missing response does not tell us whether the write committed. */ }
+    return undefined;
+  }
+
+  async recheck(): Promise<void> {
+    const view = this.view;
+    const original = this.session.day;
+    if (!view || !original) return;
+    const revision = this.dayLoadRevision;
+    const submitted = this.session.submitted;
+    const latest = await this.readForReview(original.date);
+    if (view !== this.view || revision !== this.dayLoadRevision || original !== this.session.day ||
+      submitted !== this.session.submitted) return;
+    if (!latest) { this.session.unavailable(); return; }
+    if (submitted !== undefined && this.session.matches(latest, submitted)) {
+      view.saved(latest, submitted, original.date);
+      return;
+    }
+    this.session.reviewDay = latest;
+    if (!this.session.checkSource()) return;
+    this.session.day = latest;
+    this.session.useVersion(latest);
+    view.draftChanged();
+    view.notice('当天的原文没有变化，可以继续编辑并保存。');
+  }
+
   async save(): Promise<void> {
     const view = this.view;
     if (!view || !this.session.day || this.saving || view.locked()) return;
@@ -98,43 +128,54 @@ export class LogDocumentController {
       this.session.editorPending = false;
       view.draftChanged();
       if (!this.session.isDirty()) return;
-      if (this.session.baseVersion !== this.session.day.version) {
-        view.notice('恢复的草稿基于旧版本，服务器内容已变化。请复制草稿并刷新核对，未覆盖服务器。');
+      if (!this.session.checkSource()) return;
+      if (this.session.submitted !== undefined) {
+        await this.recheck();
         return;
       }
-      let version = original.version;
+      this.session.submitted = snapshot.text;
+      view.draftChanged();
+      let version = this.session.baseVersion;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const response = await this.writes.save({ date, content: snapshot.text, baseVersion: version });
+          const response = await this.writes.save({ date, content: snapshot.text, baseVersion: version,
+            baseFileName: this.session.origin?.exists ? this.session.origin.fileName : undefined });
           if (!current()) return;
           if (!response.day || response.day.date !== date || !response.day.exists || !response.day.version ||
-            typeof response.day.content !== 'string') throw new Error('保存响应格式异常');
+            typeof response.day.content !== 'string' || !this.session.matches(response.day, snapshot.text)) throw new Error('保存响应格式异常');
           view.saved(response.day, snapshot.text, date);
           return;
         } catch (error) {
           if (!current()) return;
+          if (error instanceof ApiError && error.code === 'instance_changed') {
+            this.session.instanceChanged();
+            return;
+          }
           const conflict = error instanceof ApiError && error.statusCode === 409;
           if (error instanceof ApiError && error.statusCode === 400 && error.line !== undefined &&
             !this.session.editorPending && this.session.text === snapshot.text && !view.locked()) {
             view.locateError(snapshot, error.line);
           }
           if (error instanceof ApiError && !conflict && error.statusCode > 0 && error.statusCode < 500 &&
-            error.code !== 'INVALID_RESPONSE') throw error;
-          const latest = (await this.reads.day(date)).day;
+            error.code !== 'INVALID_RESPONSE') {
+            this.session.submitted = undefined;
+            view.draftChanged();
+            throw error;
+          }
+          const latest = await this.readForReview(date);
           if (!current()) return;
-          if (!latest || latest.date !== date || typeof latest.content !== 'string') throw new Error('无法确认保存结果，当前草稿已保留');
-          if (matchesSubmittedDay(latest, snapshot.text)) {
-            view.saved(latest, snapshot.text, date);
-            return;
-          }
-          if (conflict && attempt === 0 && original.exists && latest.exists && latest.version &&
-            latest.version !== version && original.fileName === latest.fileName && original.content === latest.content) {
-            version = latest.version;
-            continue;
-          }
-          view.notice(conflict || latest.version !== original.version ?
-            '日志已在别处修改，未覆盖原文。请复制当前草稿后刷新核对。' :
-            '无法确认保存结果，当前草稿已保留，请重试');
+          if (latest) {
+            const decision = this.session.compareAfterSave(latest, snapshot.text, version, conflict, attempt);
+            if (decision === 'saved') {
+              view.saved(latest, snapshot.text, date);
+              return;
+            }
+            if (decision === 'retry') {
+              version = latest.version;
+              continue;
+            }
+          } else this.session.unavailable();
+          view.draftChanged();
           return;
         }
       }

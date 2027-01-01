@@ -16,7 +16,8 @@ export function editableDayBodyFromContent(content: string, date: string): strin
 export function editableDayBody(day: DayEntry): string { return editableDayBodyFromContent(day.content, day.date); }
 
 export function matchesSubmittedDay(day: DayEntry, submittedText: string): boolean {
-  return day.exists && !!day.version && editableDayBody(day) === submittedText;
+  return day.exists && !!day.version && editableDayBody(day) ===
+    submittedText.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
 }
 
 export function matchesDeletedDay(day: DayEntry, date: string): boolean {

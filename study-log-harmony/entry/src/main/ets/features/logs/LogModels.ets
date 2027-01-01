@@ -15,6 +15,7 @@ export interface DaySummary {
 }
 
 export interface DayEntry extends DaySummary {
+  instanceId?: string;
   exists: boolean;
   content: string;
   version: string | null;
@@ -26,12 +27,16 @@ export interface DaysResponse { days: DaySummary[]; }
 export interface DayResponse { day: DayEntry; }
 
 export interface SaveDayRequest {
+  baseFileName?: string;
+  instanceId?: string;
   date: string;
   content: string;
   baseVersion: string | null;
 }
 
 export interface DeleteDayRequest {
+  baseFileName?: string;
+  instanceId?: string;
   date: string;
   baseVersion: string;
 }

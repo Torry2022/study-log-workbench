@@ -13,6 +13,7 @@ async function loadRepository() {
   runInNewContext(code, { module, exports: module.exports, Map, encodeURIComponent,
     require(name) {
       if (name === '../../common/network/InstanceConfig') return { activeInstance };
+      if (name === '../../common/network/ApiClient') return { ApiError: Error };
       throw new Error(`Unexpected dependency: ${name}`);
     }
   });
@@ -69,4 +70,18 @@ test('month lists share in-flight reads and day details use the selected date', 
   await repo.days('2026-09');
   await repo.day('2026-09-24');
   assert.deepEqual(calls, ['/logs?month=2026-09', '/logs?month=2026-09', '/logs/day?date=2026-09-24']);
+});
+
+test('a library replacement or login transition cannot return a day for draft verification', async () => {
+  const LogReadRepository = await loadRepository();
+  let session = 0;
+  const repo = new LogReadRepository({ getSessionRevision: () => session,
+    get: async () => ({ day: { instanceId: 'second' } }) });
+  activeInstance.activate('https://one.example', 'one', { instanceId: 'first' });
+  await assert.rejects(repo.day('2026-01-01'), /工作空间已变化/);
+  activeInstance.activate('https://one.example', 'two', { instanceId: 'second' });
+  const pending = repo.day('2026-01-01');
+  session++;
+  await assert.rejects(pending, /工作空间已变化/);
+  assert.equal((await repo.day('2026-01-01')).day.instanceId, 'second');
 });

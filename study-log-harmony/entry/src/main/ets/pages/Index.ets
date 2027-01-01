@@ -900,7 +900,7 @@ struct Index {
 
   private logRecoverySnapshot(draft: PreservedLogDraft, updatedAt: number = Date.now()): EditorDraft {
     return { scope: draft.namespace, kind: 'log', target: draft.date, label: '日志 ' + draft.date,
-      body: draft.text, baseVersion: draft.baseVersion, updatedAt: updatedAt };
+      body: draft.text, baseVersion: draft.baseVersion, origin: draft.origin, submitted: draft.submitted, updatedAt: updatedAt };
   }
 
   private readEditorRecovery(scope: string): void {
@@ -915,7 +915,8 @@ struct Index {
     if (draft.kind === 'log') {
       this.requestModule(0, false, false, () => {
         this.recoveryLog = { scope: draft.scope, kind: draft.kind, target: draft.target, label: draft.label,
-          body: draft.body, baseVersion: draft.baseVersion, updatedAt: Date.now() };
+          body: draft.body, baseVersion: draft.baseVersion, origin: draft.origin, submitted: draft.submitted,
+          updatedAt: Date.now() };
       });
     } else {
       this.requestModule(1, false, false, () => {
@@ -1462,6 +1463,7 @@ struct Index {
           favoritesData: this.favoritesData, qaNavigation: this.qaNavigation,
           onRegisterDesktopCommands: (commands: DesktopLogCommands) => this.desktopCommands = commands,
           recoveryDraft: this.recoveryLog,
+          onKeepDraft: (namespace: string, date: string) => this.recoveryCapture.keep(namespace, date),
           onDraftChange: (namespace: string, draft: PreservedLogDraft | undefined, date: string) =>
             this.recordDraft(namespace, draft, date),
           onCaptureDraft: (capture: (strict?: boolean) => Promise<PreservedLogDraft | undefined>) => this.captureDraft = capture })

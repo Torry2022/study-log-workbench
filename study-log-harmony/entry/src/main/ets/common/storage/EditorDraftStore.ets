@@ -1,3 +1,4 @@
+import { LogDraftOrigin } from './LogDraftOrigin';
 import { appFeedback } from '@study-log/arkui';
 import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
@@ -9,6 +10,8 @@ export interface EditorDraft {
   label: string;
   body: string;
   baseVersion: string | null;
+  origin?: LogDraftOrigin;
+  submitted?: string;
   updatedAt: number;
 }
 
@@ -16,6 +19,7 @@ class PendingDraft {
   draft: EditorDraft;
   idle: number = -1;
   maximum: number = -1;
+  retries: number = 0;
 
   constructor(draft: EditorDraft) { this.draft = draft; }
 }
@@ -89,32 +93,48 @@ class EditorDraftStore {
     if (isNewNote) this.noteListChanged();
   }
 
-  schedule(draft: EditorDraft): void {
+  schedule(draft: EditorDraft, immediate: boolean = false): void {
     const path = this.path(draft.scope, draft.kind, draft.target);
     let entry = this.pending.get(path);
     if (!entry) {
       entry = new PendingDraft(draft);
       this.pending.set(path, entry);
-      entry.maximum = setTimeout((): void => { this.flushPath(path); }, 1000);
     }
     clearTimeout(entry.idle);
     entry.draft = draft;
+    entry.retries = 0;
+    if (immediate) { this.flushPath(path); return; }
+    if (entry.maximum < 0) entry.maximum = setTimeout((): void => { this.flushPath(path); }, 1000);
     entry.idle = setTimeout((): void => { this.flushPath(path); }, 300);
   }
 
-  private flushPath(path: string): void {
+  keep(draft: EditorDraft): boolean {
+    const path = this.path(draft.scope, draft.kind, draft.target);
+    const pending = this.pending.get(path);
+    if (pending && pending.draft !== draft) return false;
+    if (!pending) this.pending.set(path, new PendingDraft(draft));
+    return this.flushPath(path);
+  }
+
+  private flushPath(path: string): boolean {
     const entry = this.pending.get(path);
-    if (!entry) return;
+    if (!entry) return true;
     clearTimeout(entry.idle);
     clearTimeout(entry.maximum);
+    entry.maximum = -1;
     try {
       this.write(entry.draft);
       this.pending.delete(path);
       this.warned = false;
+      return true;
     } catch (_) {
       if (!this.warned) appFeedback.show('本机草稿暂存失败，请及时保存或复制当前内容', 'error');
       this.warned = true;
-      this.pending.delete(path);
+      if (entry.retries < 2) {
+        entry.retries++;
+        entry.idle = setTimeout((): void => { this.flushPath(path); }, 1500 * entry.retries);
+      }
+      return false;
     }
   }
 
@@ -144,10 +164,25 @@ export class EditorDraftCapture {
 
   update(draft: EditorDraft): void {
     try {
-      if (this.active && (this.active.scope !== draft.scope || this.active.target !== draft.target)) editorDrafts.flush();
+      const previous = this.active;
+      const same = previous && previous.scope === draft.scope && previous.kind === draft.kind &&
+        previous.target === draft.target;
+      if (previous && !same) editorDrafts.flush();
       this.active = draft;
-      editorDrafts.schedule(draft);
+      // Persist the first committed edit and changes of write identity before waiting for idle.
+      editorDrafts.schedule(draft, draft.kind === 'log' && (!same || previous?.submitted !== draft.submitted ||
+        previous?.baseVersion !== draft.baseVersion));
     } catch (_) { appFeedback.show('本机草稿暂存失败，请及时保存或复制当前内容', 'error'); }
+  }
+
+  keep(scope: string, target: string): boolean {
+    const draft = this.active;
+    if (!draft || draft.scope !== scope || draft.target !== target) return false;
+    try {
+      if (!editorDrafts.keep(draft)) return false;
+      this.active = undefined;
+      return true;
+    } catch (_) { return false; }
   }
 
   clear(scope: string, target: string): void {

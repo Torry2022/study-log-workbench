@@ -1,39 +1,31 @@
 import { ApiRequestError, requestJson, requestLogJson } from "./client-http";
 import { normalizeDayContent, toEditableDayBody } from "./day-content";
 import type { DayEntry } from "./types";
+import { checkWrite, validDay, type DayBasis } from "./log-revision";
 
-export async function writeLogDay(previous: DayEntry, content: string, baseVersion: string | null,
-  write: (version: string | null) => Promise<DayEntry>): Promise<DayEntry> {
-  const date = previous.date;
-  for (let attempt = 0; ; attempt++) {
-    let conflict: ApiRequestError | undefined;
-    try {
-      const saved = await write(baseVersion);
-      if (saved?.date === date && saved.exists && saved.version && typeof saved.content === "string") return saved;
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 409 && error.code === "LOG_CONFLICT") conflict = error;
-      else if (!(error instanceof TypeError || error instanceof ApiRequestError &&
-        (error.status >= 500 || error.code === "INVALID_RESPONSE"))) throw error;
-    }
-
-    const latest = await requestLogJson<{ day: DayEntry }>("/api/logs/day?date=" + encodeURIComponent(date))
-      .then(result => result?.day).catch(error => {
-        if (error instanceof Error && error.name === "AbortError" || error instanceof ApiRequestError && error.status === 401) throw error;
-        return null;
-      });
-    if (latest?.date === date && latest.exists && latest.version && typeof latest.content === "string") {
-      // The response can be lost after the server has already committed this edit.
-      if (toEditableDayBody(date, latest.content) === toEditableDayBody(date, normalizeDayContent(date, content))) return latest;
-      // A different day in the same Markdown file can change its version. Retry once
-      // only with an unchanged original day and the version from that exact read.
-      if (!attempt && conflict && previous.exists && previous.version === baseVersion &&
-          latest.version !== baseVersion && previous.fileName === latest.fileName && previous.content === latest.content) {
-        baseVersion = latest.version;
-        continue;
-      }
-    }
-    throw conflict ?? new Error("无法确认日志是否已保存，当前修改已保留，请重试");
+export async function readForReview(date: string, instanceId: string | undefined): Promise<DayEntry | null> {
+  try {
+    const { day } = await requestJson<{ day: DayEntry }>("/api/logs/day?date=" + encodeURIComponent(date), { cache: "no-store" });
+    return validDay(day, date) && day.instanceId === instanceId ? day : null;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError" || error instanceof ApiRequestError && error.status === 401) throw error;
+    return null;
   }
+}
+
+export function writeLogDay(previous: DayEntry, content: string, baseVersion: string | null,
+  write: (version: string | null) => Promise<DayEntry>, base: DayBasis | undefined): Promise<DayEntry> {
+  const date = previous.date;
+  return checkWrite(date, content, base, baseVersion, async version => {
+    try {
+      return await write(version);
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409 && error.code === "LOG_CONFLICT") return "conflict";
+      if (error instanceof TypeError || error instanceof ApiRequestError &&
+        (error.status >= 500 || error.code === "INVALID_RESPONSE")) return "uncertain";
+      throw error;
+    }
+  }, () => readForReview(date, previous.instanceId));
 }
 
 export interface BackupPreview {

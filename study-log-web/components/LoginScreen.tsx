@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import { CircleAlert } from "lucide-react";
 import { ServiceInformationDialog } from "./ServiceInformationDialog";
 
-type LoginProps = { onAuthenticated: () => void; notice?: string; accounts?: boolean };
+type LoginProps = { onAuthenticated: () => Promise<void>; notice?: string; accounts?: boolean };
 
 function subscribeToInvite(change: () => void) {
   window.addEventListener("hashchange", change);
@@ -69,7 +69,7 @@ function LoginForm({ onAuthenticated, notice = "", accounts = false, token }: Lo
       if (token) history.replaceState(null, "", window.location.pathname + window.location.search);
       setPassword("");
       await recordLogin();
-      onAuthenticated();
+      await onAuthenticated();
     } catch { setStatus(token ? interrupted : "无法连接工作台，请检查网络后重试"); }
     finally { setBusy(false); }
   }

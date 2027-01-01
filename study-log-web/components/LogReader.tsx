@@ -40,6 +40,7 @@ type ReadingDocument = Document & { startViewTransition?: (update: () => void) =
 
 export type WorkspaceMode = "preview" | "source" | "split";
 interface Editing {
+  editorView: { current: EditorView | null };
   mode: WorkspaceMode; onMode: (value: WorkspaceMode) => void;
   documentDate: string; body: string; dirty: boolean; busy: boolean; saved: boolean; error: string; conflict: boolean;
   resetRevision: number;
@@ -127,7 +128,7 @@ export function LogReader({ answerHit, captureReader, restored, onOpenLink, onHe
   const outline = useRef<HTMLElement>(null);
   const inlineOutline = useRef<HTMLElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
-  const editorView = useRef<EditorView | null>(null);
+  const { editorView } = editing;
   const imageInput = useRef<HTMLInputElement>(null);
   const [linkSelection, setLinkSelection] = useState<{
     view: EditorView; range: InsertionRange; alias: string; document: EditorView["state"]["doc"];

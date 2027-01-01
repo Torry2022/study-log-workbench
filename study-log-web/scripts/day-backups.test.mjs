@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import ts from "typescript";
 import { runInNewContext } from "node:vm";
+import { InvalidDayContentError } from "../lib/day-content.ts";
 import { deleteDay, getDay, saveDay, listMonths, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
 import { listDayBackups, previewDayBackup, restoreDayBackup, DayBackupChangedError, DayBackupInputError, DayBackupNotFoundError } from "../lib/day-backup-store.ts";
 import { dayBackupErrorResponse, dayBackupHeaders } from "../lib/day-backup-response.ts";
@@ -341,7 +342,8 @@ test("DELETE authenticates before the body and exposes version conflicts without
     exports: module.exports, Response, require(name) {
       if (name === "@/lib/auth") return { workspaceRoute: action => request => authorized ? action(request) : Response.json({ error: "Unauthorized" }, { status: 401 }) };
       if (name === "@/lib/log-store") return { getDay, saveDay, deleteDay: (...args) => operation(...args), LogConflictError, LogWriteInputError };
-      if (["@/lib/log-read-response", "@/lib/day-content", "@/lib/study-date"].includes(name)) return {};
+      if (name === "@/lib/day-content") return { InvalidDayContentError };
+      if (["@/lib/log-read-response", "@/lib/study-date"].includes(name)) return {};
       throw new Error(`unexpected ${name}`);
     }
   });
@@ -355,7 +357,22 @@ test("DELETE authenticates before the body and exposes version conflicts without
   assert.equal(deleted.status, 200); assert.equal((await deleted.json()).day.exists, false);
   const stale = await module.exports.DELETE(request);
   assert.equal(stale.status, 409); assert.equal((await stale.json()).code, "LOG_CONFLICT");
+  operation = async () => { throw new InvalidDayContentError("日期分界异常"); };
+  assert.equal((await module.exports.DELETE(request)).status, 400);
   operation = async () => { throw new Error(`sensitive storage ${root}`); };
   const failed = await module.exports.DELETE(request);
   assert.equal(failed.status, 500); assert.ok(!(await failed.text()).includes(root));
+});
+
+test("restore refuses a historical code fence that would absorb the next date", async t => {
+  const { data, backups } = await fixture(t);
+  const file = "2024-04_学习日志.md";
+  const id = file + ".20240410-120000.bak";
+  const source = "## 2024-04-14\n\noriginal\n\n---\n\n## 2024-04-15\n\nnext";
+  await fs.writeFile(path.join(data, file), source);
+  await fs.writeFile(path.join(backups, id), "## 2024-04-14\n\n~~~js\nunfinished");
+  const preview = await previewDayBackup("2024-04-14", "write", id);
+  await assert.rejects(restoreDayBackup(restoreInput(preview)), InvalidDayContentError);
+  assert.equal(await fs.readFile(path.join(data, file), "utf8"), source);
+  assert.deepEqual(await fs.readdir(backups), [id]);
 });

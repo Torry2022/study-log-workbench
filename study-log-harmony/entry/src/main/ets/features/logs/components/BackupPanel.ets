@@ -236,7 +236,8 @@ export struct BackupPanel {
           error.statusCode >= 500 || error.code === 'INVALID_RESPONSE';
         let verificationFailed = false;
         // Neither an explicit rejection nor an already matching day proves that our request wrote the backup.
-        if (uncertain && editableDayBodyFromContent(preview.currentContent) !== editableDayBodyFromContent(preview.historicalContent)) {
+        if (uncertain && editableDayBodyFromContent(preview.currentContent, preview.date) !==
+          editableDayBodyFromContent(preview.historicalContent, preview.date)) {
           try {
             const current = await this.repository.day(preview.date);
             if (lifecycle !== this.lifecycle || revision !== this.previewRevision) return;

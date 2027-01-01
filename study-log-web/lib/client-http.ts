@@ -16,12 +16,14 @@ export function cancelWorkspaceRequests(): void {
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly code: string | null;
+  readonly line?: number;
 
-  constructor(message: string, status: number, code: string | null = null) {
+  constructor(message: string, status: number, code: string | null = null, line?: number) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.code = code;
+    if (typeof line === "number" && Number.isSafeInteger(line) && line > 0) this.line = line;
   }
 }
 
@@ -77,7 +79,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
         headers: workspaceHeaders(init?.headers, !(init?.body instanceof FormData))
       });
       combined.throwIfAborted();
-      let payload: { error?: string; code?: string };
+      let payload: { error?: string; code?: string; line?: number };
       try { payload = await response.json(); }
       catch (failure) {
         combined.throwIfAborted();
@@ -91,7 +93,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
           window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
           throw new ApiRequestError("登录已过期，请重新登录", 401, payload?.code || null);
         }
-        throw new ApiRequestError(message, response.status, payload?.code || null);
+        throw new ApiRequestError(message, response.status, payload?.code || null, payload?.line);
       }
       return payload as T;
     } catch (failure) {

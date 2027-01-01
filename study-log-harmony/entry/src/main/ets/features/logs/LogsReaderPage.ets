@@ -311,6 +311,9 @@ export struct LogsReaderPage {
       locked: () => !this.editorReady || this.deleting || this.backupOpen || this.linkOpen || this.imageBusy,
       lifecycle: () => this.lifecycle,
       flushEditor: () => this.editor.command('snapshot'),
+      locateError: (submitted: EditorSnapshot, line: number) => {
+        if (this.selectedTab() === 0 && (this.sourceMode || this.splitMode)) this.editor.locateError(submitted, line);
+      },
       draftChanged: () => this.reportDraft(),
       saved: (day: DayEntry, text: string, date: string) => this.acceptSavedDay(day, text, date),
       notice: (message: string) => this.saveError = message,

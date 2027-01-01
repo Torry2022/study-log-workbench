@@ -111,3 +111,12 @@ test("allows short records, H3-H6, rules and nested heading examples unchanged",
     assert.equal(normalizeDayContent("2026-05-29", `## 2026-05-29\n\n${body}`), `## 2026-05-29\n\n${body}`);
   }
 });
+
+test("report the opening line in the editable body before trimming blank lines", () => {
+  for (const prefix of ["", "## 2024-1-3\r\n\r\n"]) {
+    const body = "\r\n  \r\nline\r\n\r\n~~~~js\r\n~~~";
+    assert.throws(() => normalizeDayContent("2024-01-03", prefix + body), { name: "InvalidDayContentError", line: 5 });
+    assert.equal(normalizeDayContent("2024-01-03", prefix + body + "\r\n~~~~"),
+      "## 2024-01-03\n\nline\r\n\r\n~~~~js\r\n~~~\r\n~~~~");
+  }
+});

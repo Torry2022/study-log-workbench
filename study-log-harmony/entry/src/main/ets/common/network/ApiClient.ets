@@ -6,7 +6,7 @@ import { util } from '@kit.ArkTS';
 import { activeInstance } from './InstanceConfig';
 import { ReadCancellation } from './ReadCancellation';
 
-interface ApiErrorPayload { error?: string; code?: string; }
+interface ApiErrorPayload { error?: string; code?: string; line?: number; }
 
 export interface ApiUploadFile { path: string; name: string; contentType: string; }
 export interface AiOperationHeaders { id: string; model: string; }
@@ -26,12 +26,14 @@ class MultipartUploadFile implements rcp.FormFieldFileValue {
 export class ApiError extends Error {
   statusCode: number;
   code: string;
+  line?: number;
 
-  constructor(message: string, statusCode: number, code: string = '') {
+  constructor(message: string, statusCode: number, code: string = '', line?: number) {
     super(message);
     this.name = 'ApiError';
     this.statusCode = statusCode;
     this.code = code;
+    this.line = line;
   }
 }
 
@@ -328,7 +330,7 @@ export class ApiClient {
         if (response.statusCode === 401 && requestToken) this.onUnauthorized();
         let payload: ApiErrorPayload = {};
         try { payload = JSON.parse(raw) as ApiErrorPayload; } catch (_) { payload = {}; }
-        throw new ApiError(payload.error || `请求失败（${response.statusCode}）`, response.statusCode, payload.code || '');
+        throw new ApiError(payload.error || `请求失败（${response.statusCode}）`, response.statusCode, payload.code || '', payload.line);
       }
       try { return JSON.parse(raw) as T; }
       catch (_) { throw new ApiError('服务器响应格式异常', response.statusCode, 'INVALID_RESPONSE'); }

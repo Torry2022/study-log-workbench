@@ -22,7 +22,7 @@ export const PUT = workspaceRoute(async (request: NextRequest) => {
   catch (error) {
     if (error instanceof LogConflictError) return Response.json({ error: error.message, code: "LOG_CONFLICT" }, { status: 409, headers });
     if (error instanceof LogWriteInputError || error instanceof InvalidDayContentError || error instanceof FutureLogDateError) {
-      return Response.json({ error: error.message }, { status: 400, headers });
+      return Response.json({ error: error.message, line: error instanceof InvalidDayContentError ? error.line : undefined }, { status: 400, headers });
     }
     const failure = error as NodeJS.ErrnoException | null;
     const code = ["EACCES","EPERM","EBUSY","ENOENT","EEXIST","ENOSPC","EIO","EROFS"].find(value => value === failure?.code);
@@ -40,7 +40,7 @@ export const DELETE = workspaceRoute(async (request: NextRequest) => {
   try { return Response.json({ day: await deleteDay(body) }, { headers }); }
   catch (error) {
     if (error instanceof LogConflictError) return Response.json({ error: error.message, code: "LOG_CONFLICT" }, { status: 409, headers });
-    if (error instanceof LogWriteInputError) return Response.json({ error: error.message }, { status: 400, headers });
+    if (error instanceof LogWriteInputError || error instanceof InvalidDayContentError) return Response.json({ error: error.message }, { status: 400, headers });
     return Response.json({ error: "日志删除失败，请检查存储状态后重试" }, { status: 500, headers });
   }
 });

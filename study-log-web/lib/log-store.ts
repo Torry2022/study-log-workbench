@@ -1,5 +1,6 @@
 import { prebuildIndexedLogs, readIndexedLogs, updateIndexedLog, type LogIndexTarget } from "./log-full-text.ts";
 import { pendingLogPrebuild } from "./log-prebuild.ts";
+import { appendDayContent, prepareDayWrite } from "./day-write.ts";
 import { dayHeadings, indexLogFile, type RootHeadings } from "./log-index.ts";
 import { logHistoryPolicy, expireLogHistory } from "./log-history-policy.ts";
 import crypto from "node:crypto";
@@ -289,32 +290,6 @@ async function existingRegularFile(file: string): Promise<boolean> {
   return Boolean(stat);
 }
 
-function boundaryAfter(prefix: string, newline: string): string {
-  if (!prefix) return "";
-  return prefix.endsWith(newline + newline) ? "" : prefix.endsWith(newline) ? newline : newline + newline;
-}
-
-function replaceOrInsert(source: string, file: LogFile, date: string, normalized: string): string {
-  const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  const block = `${normalized.replace(/\r?\n/g, newline).trimEnd()}${newline}${newline}---`;
-  const blocks = parseBlocks(source, file);
-  const existing = blocks.find(item => item.date === date);
-  if (existing) {
-    const suffix = source.slice(existing.end);
-    // The unedited prefix and following day blocks remain byte-for-byte intact.
-    return source.slice(0, existing.start) + block + newline + (suffix ? newline : "") + suffix;
-  }
-  const next = blocks.find(item => item.date > date);
-  const at = next?.start ?? source.length;
-  const prefix = source.slice(0, at);
-  const suffix = source.slice(at);
-  let boundary = boundaryAfter(prefix, newline);
-  if (blocks.some(item => item.start < at) && !/(?:^|\r?\n)[ \t]*---[ \t]*$/.test(prefix.trimEnd())) {
-    boundary += `---${newline}${newline}`;
-  }
-  return prefix + boundary + block + newline + (suffix ? newline : "") + suffix;
-}
-
 async function sourceVersion(file: string): Promise<string | null> {
   if (!(await existingRegularFile(file))) return null;
   const content = await readText(file);
@@ -344,8 +319,7 @@ export async function saveDay(input: SaveDayInput, missingDaySourceFileName?: st
   const normalized = normalizeDayContent(input.date, input.content);
   return mutateDay(input.date, input.baseVersion, current => {
     if (input.mode !== "append" || !current) return normalized;
-    const incoming = normalized.replace(/^##\s+\d{4}-\d{2}-\d{2}[^\S\r\n]*\r?\n/, "").trim();
-    return incoming ? `${current.content.trimEnd()}\n\n${incoming}` : current.content;
+    return appendDayContent(input.date, current.content, normalized);
   }, missingDaySourceFileName);
 }
 
@@ -380,14 +354,7 @@ async function mutateDay(date: string, baseVersion: string | null, replacement: 
     }
     const normalized = replacement(currentDay);
     if (normalized !== null) assertUniqueDaySections(normalized);
-    const next = normalized === null
-      ? source.slice(0, currentDay!.start) + source.slice(currentDay!.end)
-      : replaceOrInsert(source, file, date, normalized);
-    const nextBlocks = parseBlocks(next, file);
-    const updated = nextBlocks.find(block => block.date === date);
-    if ((normalized === null ? Boolean(updated) : !updated) || new Set(nextBlocks.map(block => block.date)).size !== nextBlocks.length) {
-      throw new LogWriteInputError("日志结构无效，未写入源文件");
-    }
+    const { next, updated } = prepareDayWrite(source, currentBlocks, date, normalized, text => parseBlocks(text, file));
     if (present && logHistoryPolicy().enabled) {
       await assertUnlinkedPath(backupRoot);
       await fs.mkdir(backupRoot, { recursive: true, mode: 0o700 });

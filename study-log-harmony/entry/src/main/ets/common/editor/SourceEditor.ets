@@ -43,6 +43,7 @@ interface EditorRequest {
   from?: number;
   to?: number;
   expectedRevision?: number;
+  line?: number;
   bookmark?: string;
 }
 
@@ -183,6 +184,13 @@ export class SourceEditorSession {
 
   command(action: string): Promise<EditorSnapshot> {
     return this.request({ action: action, documentKey: this.documentKey, requestId: 0 });
+  }
+
+  locateError(target: EditorSnapshot, line: number): void {
+    if (target.documentKey !== this.loadedDocumentKey || !Number.isInteger(line) || line < 1) return;
+    this.request({ action: 'locateError', documentKey: target.documentKey, requestId: 0, line: line,
+      expectedRevision: target.revision, from: target.from, to: target.to })
+      .catch(() => { /* Keep the save error visible if the editor has already gone away. */ });
   }
 
   replace(text: string, resetHistory: boolean = false): Promise<EditorSnapshot> {

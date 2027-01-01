@@ -19,6 +19,8 @@ const data = path.join(root, "data");
 await fs.mkdir(data);
 await fs.writeFile(path.join(data, "2026-01_学习日志.md"),
   "## 2026-01-15\n\n当天的正文\n\n---\n\n## 2026-01-16\n\n次日的正文\n");
+await fs.writeFile(path.join(data, "2025-12_学习日志.md"),
+  "## 2025-12-6\n\n当天记录\n\n---\n\n## 2025-12-07\n\n次日正文\n");
 await fs.writeFile(path.join(data, ".instance.json"), JSON.stringify({ schemaVersion: 1, id: randomUUID() }));
 const password = randomUUID();
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
@@ -30,7 +32,7 @@ let browser;
 try {
   await expect.poll(async () => (await fetch(url).catch(() => null))?.status, { timeout: 20000 }).toBe(200);
   browser = await chromium.launch();
-  for (const verify of [verifyNoteWrites, verifyNoteImages, verifyLogWrites, verifyLoginExpiry, verifyPeerLogout]) {
+  for (const verify of [verifyNoteWrites, verifyNoteImages, verifyLogWrites, verifyDayBoundary, verifyLoginExpiry, verifyPeerLogout]) {
     const context = await browser.newContext();
     const page = await context.newPage();
     const login = await page.request.post(url + "/api/auth/login", { data: { password } });
@@ -147,6 +149,60 @@ async function verifyNoteImages(page) {
   assert.equal(saved.body.match(/assets\/notes\//g).length, 1);
   assert.match(saved.insight, /编辑时切换输入框/);
   assert.match(saved.insight, /assets\/notes\//);
+}
+
+async function verifyDayBoundary(page) {
+  const date = "2025-12-06";
+  const read = async date => (await (await page.request.get(url + "/api/logs/day?date=" + date)).json()).day.content;
+  const original = await read(date);
+  const nextDate = "2025-12-07";
+  const next = await read(nextDate);
+  assert.match(next, /次日正文/);
+  const editor = page.locator(".cm-content:visible").last();
+  const save = page.getByRole("button", { name: "保存", exact: true }).first();
+  await page.goto(url + "?view=log&date=" + date);
+  await page.getByRole("button", { name: "源码", exact: true }).first().click();
+  await expect(editor).toContainText("当天记录");
+  const writes = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/logs/day") && request.method() !== "GET") writes.push(request.method());
+  });
+  await editor.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("\n\n" + "补写内容\n".repeat(80) + "~~~js\nconst value = 1;");
+  await save.click();
+  const feedback = page.getByText(/正文第 83 行.*代码块/).first();
+  await expect(feedback).toBeVisible();
+  await expect.poll(async () => {
+    const line = await editor.locator(".cm-activeLine").boundingBox();
+    const toast = await feedback.boundingBox();
+    return line && toast && line.y + line.height < toast.y;
+  }).toBe(true);
+  await expect(editor.locator(".cm-activeLine")).toContainText("~~~js");
+  await expect(editor).toBeFocused();
+  assert.equal(writes.length, 0);
+  assert.equal(await read(date), original);
+  assert.equal(await read(nextDate), next);
+
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("\n~~~");
+  await page.route("**/api/logs/day", route => route.fulfill({
+    status: 400, json: { error: "请核对正文", line: 84 }
+  }), { times: 1 });
+  await save.click();
+  await expect(page.getByText("请核对正文", { exact: true }).first()).toBeVisible();
+  await expect(editor.locator(".cm-activeLine")).toContainText("const value");
+  await expect.poll(async () => {
+    const { origins } = await page.context().storageState({ indexedDB: true });
+    return origins.some(origin => origin.indexedDB?.some(db => db.stores.some(store =>
+      store.name === "drafts" && store.records.some(row => row.value.body.endsWith("const value = 1;\n~~~")))));
+  }).toBe(true);
+  assert.equal(await read(date), original);
+  await save.click();
+  await expect(save).toBeDisabled();
+  assert.equal(writes.length, 2);
+  assert.match(await read(date), /const value = 1;/);
+  assert.equal(await read(nextDate), next);
 }
 
 async function verifyLogWrites(page) {

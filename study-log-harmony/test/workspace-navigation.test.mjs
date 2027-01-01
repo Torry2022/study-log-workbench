@@ -6,7 +6,9 @@ import ts from 'typescript';
 
 // Execute the component's actual event handlers; native dialogs and frame scheduling are controlled here.
 const source = await readFile(new URL('../entry/src/main/ets/features/logs/LogsReaderPage.ets', import.meta.url), 'utf8');
-const sectionSource = await readFile(new URL('../entry/src/main/ets/features/logs/SearchSection.ets', import.meta.url), 'utf8');
+const sectionSource = (await Promise.all(['LogDayBody', 'SearchSection'].map(async file =>
+  (await readFile(new URL('../entry/src/main/ets/features/logs/' + file + '.ets', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '')
+))).join('\n');
 const stateSource = (await readFile(new URL('../entry/src/main/ets/app/WorkspaceModuleState.ets', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '').replace('@Observed', '');
 const rootSource = await readFile(new URL('../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 const notesSource = await readFile(new URL('../entry/src/main/ets/features/notes/NotesPage.ets', import.meta.url), 'utf8');
@@ -580,6 +582,11 @@ test('same-day search keeps the chosen section, even for duplicate headings and 
   assert.equal(again.hitLine, 2);
   assert.equal(again.sourceOnly, true);
   assert.equal(open({ ...result, sectionIndex: -1, hitLine: 1 }).hitLine, -1);
+  session.day.content = content.replace('2026-03-30', '2026-3-30');
+  const unpadded = open({ ...result, dayFingerprint: undefined });
+  assert.equal(unpadded.hitLine, 4);
+  assert.equal(unpadded.dateLine, '## 2026-3-30');
+  session.day.content = content;
   dirty = true;
   assert.equal(open(result).changed, true);
   dirty = false;

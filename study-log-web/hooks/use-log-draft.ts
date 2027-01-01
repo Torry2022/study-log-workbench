@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FEEDBACK_DURATION_MS } from "@study-log/ui";
 import { writeLogDay } from "@/lib/log-writes";
 import { ApiRequestError, requestJson, requestLogJson } from "@/lib/client-http";
-import { assertEditableDayBody, toEditableDayBody } from "@/lib/day-content";
+import { assertEditableDayBody, InvalidDayContentError, toEditableDayBody } from "@/lib/day-content";
 import type { DayEntry } from "@/lib/types";
 import { useDraftCapture } from "./use-draft-recovery";
 import { removeDraft, type LocalDraft } from "@/lib/local-drafts";
@@ -15,7 +15,7 @@ const fromDay = (day: DayEntry): Draft => {
   return { date: day.date, body, savedBody: body, version: day.version };
 };
 
-export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day: DayEntry) => void, scope: string) {
+export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day: DayEntry) => void, scope: string, onInvalidLine: (line: number) => void) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const current = useRef(draft);
   current.current = draft;
@@ -63,7 +63,11 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
     const submitted = current.current;
     if (!active || saving.current || !submitted || day?.date !== submitted.date) return;
     try { assertEditableDayBody(submitted.body); }
-    catch (error) { setError(error instanceof Error ? error.message : "正文格式无效"); return; }
+    catch (error) {
+      setError(error instanceof Error ? error.message : "正文格式无效");
+      if (error instanceof InvalidDayContentError && error.line) onInvalidLine(error.line);
+      return;
+    }
     saving.current = true; setBusy(true); setError(""); setConflict(false); setSaved(false);
     try {
       const savedDay = await writeLogDay(day, submitted.body, submitted.version, async baseVersion => {
@@ -81,6 +85,9 @@ export function useLogDraft(day: DayEntry | null, active: boolean, onSaved: (day
       setSaved(next.body === next.savedBody); onSaved(savedDay);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
+      if (error instanceof ApiRequestError && error.status === 400 && error.line && current.current === submitted) {
+        onInvalidLine(error.line);
+      }
       const changed = error instanceof ApiRequestError && error.code === "LOG_CONFLICT";
       setConflict(changed);
       setError(changed ? "这篇日志已在别处修改，当前草稿尚未保存" : error instanceof Error ? error.message : "保存失败，请重试");

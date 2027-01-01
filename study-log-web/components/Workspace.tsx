@@ -3,6 +3,7 @@
 import { InlineStatus, ConfirmDialog, AppFeedback, useFeedback } from "@study-log/ui";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EditorView } from "@codemirror/view";
 import { CircleAlert } from "lucide-react";
 import { useSession } from "./AuthGate";
 import { closeDesktopWindow } from "@/lib/desktop-client";
@@ -117,7 +118,14 @@ export function Workspace() {
   const stats = useStats({ active, visible: logs.selection.view === "stats", onConfirm: confirm, routeMonth: logs.selection.statsMonth, onRouteMonthChange: logs.selectStatsMonth, onDefaultMonth: logs.replaceDefaultStatsMonth });
   const favorites = useFavorites(active);
   const acceptSaved = useCallback((day: DayEntry) => { logs.acceptSaved(day); void favorites.reload(); }, [logs.acceptSaved, favorites.reload]);
-  const draft = useLogDraft(logs.day, active, acceptSaved, draftScope);
+  const editorView = useRef<EditorView | null>(null);
+  const draft = useLogDraft(logs.day, active, acceptSaved, draftScope, line => {
+    const view = editorView.current;
+    if (!view?.dom.isConnected || view.dom.closest("[hidden],[inert],[aria-hidden=true]") || view.composing || line > view.state.doc.lines) return;
+    const anchor = view.state.doc.line(line).from;
+    view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+    view.focus();
+  });
 
   const logView = logs.selection.view === "log";
   const exporting = useExport({ active, contextKey: logs.selection.view, date: logs.selection.date, logDirty: draft.dirty, notesDirty: notes.dirty, onConfirm: confirm });
@@ -415,7 +423,7 @@ export function Workspace() {
       reading={reading} onReading={value => { if (value) setMode("preview"); setReading(value); }} onRetry={logs.retry} onNavigate={selectDate}
       onSearchLocated={searchLocated} onClearSearch={clearSearch}
       search={searchSelection?.date === logs.selection.date ? searchSelection : null}
-      editing={{ mode, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
+      editing={{ mode, editorView, onMode: changeMode, documentDate: draft.draft?.date || "", body: draft.draft?.body || "", dirty: draft.dirty,
         busy: draft.busy || deleting, locked: deleting, error: operationError || draft.error, conflict: !operationError && draft.conflict, saved: draft.saved, resetRevision: draft.resetRevision,
         onChange: draft.change, onSave: () => { if (!deleting && !backupOpen) void draft.save(); }, onReload: () => void reload(), onDismissError: () => { setOperationError(""); draft.dismissError(); },
         onDiscard: async () => { if (await confirmDiscardLog()) draft.reset(); }, onDelete: () => void deleteCurrent(), onBackups: () => { if (!draft.busy && !deleting) setBackupOpen(true); } }} /></div>

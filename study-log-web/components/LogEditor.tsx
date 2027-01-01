@@ -52,7 +52,8 @@ const markdownEditorTheme = EditorView.theme(
       lineHeight: "1.65"
     },
     ".cm-content": {
-      padding: "12px 0",
+      // Allow the last lines to scroll clear of the save feedback.
+      padding: "12px 0 4lh",
       caretColor: "var(--on-dark)"
     },
     ".cm-line": {

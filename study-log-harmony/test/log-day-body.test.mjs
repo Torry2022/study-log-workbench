@@ -27,6 +27,19 @@ test('a lost day-write response is accepted only for the exact saved body', asyn
   assert.equal(matchesSubmittedDay(day, `${body}\n`), false);
 });
 
+test('legacy headings are structural only on the first line for this date', async () => {
+  const { editableDayBody } = await loadBody();
+  const date = '2026-02-05';
+  const body = '    ## 2026-2-5\n    ---\n\n> ## 2026-02-05\n\n~~~md\n## 2026-2-5\n~~~\n\n    ---';
+  for (const heading of ['## 2026-2-5', '  ##\t2026-02-5  ###', '## 2026-2-05', '## 2026-02-05']) {
+    assert.equal(editableDayBody({ date, content: (heading + '\n \n' + body).replaceAll('\n', '\r\n') }), body);
+    assert.equal(editableDayBody({ date, content: heading }), '');
+  }
+  for (const text of ['## 2026-02-06', '## 2026-02-05 计划', '## 2026-02-050', body]) {
+    assert.equal(editableDayBody({ date, content: text }), text);
+  }
+});
+
 test('a lost delete response is accepted only when the selected day is absent', async () => {
   const { matchesDeletedDay } = await loadBody();
   const day = { date: '2026-02-05', exists: false, version: null, content: '' };

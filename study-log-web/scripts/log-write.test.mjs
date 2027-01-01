@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import ts from "typescript";
 import { runInNewContext } from "node:vm";
-import { getDay, saveDay, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
+import { getDay, saveDay, deleteDay, LogConflictError, LogWriteInputError } from "../lib/log-store.ts";
 import { getBackupRoot } from "../lib/config.ts";
 import { InvalidDayContentError } from "../lib/day-content.ts";
 import { FutureLogDateError } from "../lib/study-date.ts";
@@ -247,4 +247,56 @@ test("PUT authenticates before reading body and returns stable 400/409/500 witho
   operation = async () => { throw new Error(`synthetic error at ${root}`); };
   const failed = await module.exports.PUT(request);
   assert.equal(failed.status, 500); assert.ok(!(await failed.text()).includes(root));
+});
+
+test("edits cannot swallow adjacent dates, even when inserting before a day or writing at EOF", async t => {
+  const { data, backups } = await fixture(t);
+  const file = path.join(data, "2024_学习日志.md");
+  const original = "## 2024-1-3\r\n\r\nfirst\r\n\r\n  ## 2024-1-5\r\n\r\nnext\r\n";
+  await fs.writeFile(file, original);
+  const current = await getDay("2024-01-03");
+  for (const opening of ["\x60\x60\x60js", "~~~~", "<!--", "<pre>"]) {
+    for (const [date, mode] of [["2024-01-03", "replace"], ["2024-01-03", "append"],
+      ["2024-01-04", "replace"], ["2024-01-06", "replace"]]) {
+      const baseVersion = date === current.date ? current.version : null;
+      await assert.rejects(saveDay({ date, mode, baseVersion, content: "intro\n\n" + opening + "\nbody" }),
+        { name: "InvalidDayContentError", line: 3 });
+      assert.equal(await fs.readFile(file, "utf8"), original);
+    }
+  }
+  assert.deepEqual(await fs.readdir(backups).catch(err => err.code === "ENOENT" ? [] : Promise.reject(err)), []);
+  const code = "    ## 2024-01-02\n\n~~~~md\n## 2024-01-08\n~~~\n~~~~";
+  await saveDay({ date: current.date, mode: "append", baseVersion: current.version, content: code });
+  const saved = await getDay(current.date);
+  assert.ok(saved.content.replace(/\r\n/g, "\n").endsWith(code));
+  assert.equal((await getDay("2024-01-02")).exists, false);
+  assert.ok((await fs.readFile(file, "utf8")).endsWith(original.slice(original.indexOf("  ##"))));
+  await deleteDay({ date: current.date, baseVersion: saved.version });
+  assert.equal(await fs.readFile(file, "utf8"), original.slice(original.indexOf("  ##")));
+});
+
+test("a damaged day cannot be replaced or deleted while it contains a hidden date", async t => {
+  const { data } = await fixture(t);
+  const file = path.join(data, "2024_学习日志.md");
+  const original = "## 2024-01-03\n\n~~~\nexample\n\n---\n\n## 2024-01-05\n\nhidden";
+  await fs.writeFile(file, original);
+  const { date, version: baseVersion } = await getDay("2024-01-03");
+  for (const action of [
+    () => saveDay({ date, baseVersion, content: "fixed" }),
+    () => deleteDay({ date, baseVersion }),
+    () => saveDay({ date: "2024-01-05", baseVersion: null, content: "again" })
+  ]) {
+    await assert.rejects(action(), { name: "InvalidDayContentError" });
+    assert.equal(await fs.readFile(file, "utf8"), original);
+  }
+});
+
+test("the assembled file must expose a new day even if its preamble has no previous dates", async t => {
+  const { data } = await fixture(t);
+  const file = path.join(data, "2024_学习日志.md");
+  const preamble = "# 2024\n\n<!-- unfinished";
+  await fs.writeFile(file, preamble);
+  await assert.rejects(saveDay({ date: "2024-01-03", baseVersion: null, content: "hello" }),
+    { name: "InvalidDayContentError" });
+  assert.equal(await fs.readFile(file, "utf8"), preamble);
 });

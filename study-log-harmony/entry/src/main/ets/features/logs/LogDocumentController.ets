@@ -10,6 +10,7 @@ export interface LogDocumentView {
   locked: () => boolean;
   lifecycle: () => number;
   flushEditor: () => Promise<EditorSnapshot>;
+  locateError: (submitted: EditorSnapshot, line: number) => void;
   draftChanged: () => void;
   saved: (day: DayEntry, text: string, date: string) => void;
   notice: (message: string) => void;
@@ -113,6 +114,10 @@ export class LogDocumentController {
         } catch (error) {
           if (!current()) return;
           const conflict = error instanceof ApiError && error.statusCode === 409;
+          if (error instanceof ApiError && error.statusCode === 400 && error.line !== undefined &&
+            !this.session.editorPending && this.session.text === snapshot.text && !view.locked()) {
+            view.locateError(snapshot, error.line);
+          }
           if (error instanceof ApiError && !conflict && error.statusCode > 0 && error.statusCode < 500 &&
             error.code !== 'INVALID_RESPONSE') throw error;
           const latest = (await this.reads.day(date)).day;

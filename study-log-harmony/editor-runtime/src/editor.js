@@ -178,6 +178,17 @@ window.editorRequest = async request => {
       throw new Error('正在接续，请先确认接续结果');
     if (request.action !== 'load') {
       if (!view || request.documentKey !== documentKey) throw new Error('编辑文档已变化');
+      if (request.action === 'locateError') {
+        const selection = view.state.selection.main;
+        if (Number.isInteger(request.line) && request.line > 0 && request.line <= view.state.doc.lines &&
+          request.expectedRevision === revision && !pending && !view.compositionStarted && !transferringImages &&
+          !bookmarks.size && selection.from === request.from && selection.to === request.to) {
+          const anchor = view.state.doc.line(request.line).from;
+          view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
+        }
+        send({ type:'result', requestId:request.requestId, ...snapshot() });
+        return;
+      }
       await settleInput();
       if (request.documentKey !== documentKey) throw new Error('编辑文档已变化');
       if (continuationLease && !['snapshot', 'resumeContinuation', 'blur'].includes(request.action))

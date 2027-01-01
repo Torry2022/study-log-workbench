@@ -83,6 +83,45 @@ test('session keeps pending editor changes dirty even before a snapshot arrives'
   assert.equal(session.isDirty(), true);
 });
 
+test('save keeps an unclosed fence editable after a validation error and accepts the correction', async () => {
+  const { session, page, ApiError } = subject();
+  const text = '### 示例\n\n~~~md\n## 2026-02-06';
+  const message = '正文第 3 行的代码块未闭合，请补上结束标记。';
+  const located = [];
+  page.selectedTab = () => 0;
+  page.sourceMode = true;
+  page.editor = {
+    command: async () => ({ documentKey: session.selectedDate, text: session.text, revision: 5 }),
+    locateError: (snapshot, line) => located.push([snapshot.revision, line])
+  };
+  page.reads.day = () => assert.fail('validation must not reload');
+  session.text = text;
+  page.writes.save = async () => { throw Object.assign(new ApiError(message, 400), { line: 3 }); };
+  await page.save();
+  assert.equal(page.saveError, message);
+  assert.equal(session.text, text);
+  assert.equal(session.isDirty(), true);
+  assert.deepEqual(located, [[5, 3]]);
+  page.writes.save = async () => {
+    session.text += '\n后续输入';
+    throw Object.assign(new ApiError(message, 400), { line: 3 });
+  };
+  await page.save();
+  assert.deepEqual(located, [[5, 3]], 'do not move the caret after the draft changes');
+  assert.equal(session.text, text + '\n后续输入');
+  session.text = text;
+  session.text += '\n~~~';
+  page.writes.save = async request => {
+    assert.equal(request.baseVersion, 'v1');
+    assert.equal(request.content, text + '\n~~~');
+    return { day: day('v2', request.content) };
+  };
+  await page.save();
+  assert.equal(page.saveError, '');
+  assert.equal(session.isDirty(), false);
+  assert.equal(session.baseVersion, 'v2');
+});
+
 test('save acknowledgement retains typing that arrived after the submitted snapshot', async () => {
   const { session, page } = subject();
   let release;

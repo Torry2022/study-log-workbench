@@ -1,3 +1,4 @@
+import { dayHeadingPrefix } from './LogDayBody';
 import { LogSearchResult as SearchResult } from './LogModels';
 
 export class SearchLocation {
@@ -24,8 +25,8 @@ export function searchLocation(content: string, match?: SearchResult, dirty: boo
   location.changed = dirty || (!!match.dayFingerprint && dayFingerprint(markdown) !== match.dayFingerprint);
   location.excerpt = match.matches[0] || '';
   // The reader receives only the editable body, without the date or leading blank lines.
-  const prefix = /^ {0,3}##[ \t]+\d{4}-\d{2}-\d{2}[ \t]*(?:\n|$)(?:[ \t]*\n)*/.exec(markdown);
-  const offset = prefix ? Math.max(1, prefix[0].split('\n').length - 1) : 0;
+  const prefix = dayHeadingPrefix(markdown, match.date);
+  const offset = prefix ? Math.max(1, prefix.split('\n').length - 1) : 0;
   location.dateLine = prefix ? markdown.split('\n', 1)[0] : '';
   location.hitLine = offset > 0 && match.hitLine === 1 ? -1 : match.hitLine - offset;
   location.sectionIndex = match.sectionIndex;
